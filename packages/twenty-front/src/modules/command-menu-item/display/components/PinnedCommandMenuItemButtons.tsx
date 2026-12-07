@@ -1,5 +1,6 @@
 import { CommandMenuItemContainerType } from '@/command-menu-item/types/CommandMenuItemContainerType';
 import { CommandMenuItemRenderer } from '@/command-menu-item/display/components/CommandMenuItemRenderer';
+import { SendLinkedInMessageCommandButton } from '@/command-menu-item/display/components/SendLinkedInMessageCommandButton';
 import { CommandMenuContext } from '@/command-menu-item/contexts/CommandMenuContext';
 import { PinnedCommandMenuItemsInlineMeasurements } from '@/command-menu-item/display/components/PinnedCommandMenuItemsInlineMeasurements';
 import { PINNED_COMMAND_MENU_ITEMS_GAP } from '@/command-menu-item/display/constants/PinnedCommandMenuItemsGap';
@@ -8,8 +9,9 @@ import { getLabelledPinnedCommandMenuItemId } from '@/command-menu-item/display/
 import { NodeDimension } from '@/ui/utilities/dimensions/components/NodeDimension';
 import { styled } from '@linaria/react';
 import { isDefined } from 'twenty-shared/utils';
-import { motion } from 'framer-motion';
-import { useContext, useMemo } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Fragment, useContext, useMemo } from 'react';
+import { StandardObjectNameSingular } from 'twenty-shared/types';
 import { useTheme } from 'twenty-ui/theme';
 import { useIsMobile } from 'twenty-ui/utilities';
 import {
@@ -55,8 +57,15 @@ export const PinnedCommandMenuItemButtons = ({
   hiddenEngineComponentKey?: EngineComponentKey;
 }) => {
   const theme = useTheme();
-  const { commandMenuItems, containerType } = useContext(CommandMenuContext);
+  const { commandMenuItems, commandMenuContextApi, containerType } =
+    useContext(CommandMenuContext);
   const isMobile = useIsMobile();
+
+  const isSinglePersonSelected =
+    commandMenuContextApi.objectMetadataItem.nameSingular ===
+      StandardObjectNameSingular.Person &&
+    commandMenuContextApi.numberOfSelectedRecords === 1 &&
+    typeof commandMenuContextApi.selectedRecords[0]?.id === 'string';
 
   const isSidePanelFooter =
     containerType === CommandMenuItemContainerType.SidePanelFooter;
@@ -110,30 +119,54 @@ export const PinnedCommandMenuItemButtons = ({
 
   const inlineItemsRow = (
     <StyledItemsContainer shouldReverse={!isSidePanelFooter}>
-      {displayedInlineCommandMenuItems.map((item) => (
-        <StyledCommandMenuItemContainer
-          key={item.id}
-          initial={{ width: 0, opacity: 0 }}
-          animate={{ width: 'unset', opacity: 1 }}
-          exit={{ width: 0, opacity: 0 }}
-          transition={{
-            duration: theme.animation.duration.instant,
-            ease: 'easeInOut',
-          }}
-        >
-          <CommandMenuItemRenderer
-            item={item}
-            shouldHideLabel={shouldHideCommandMenuItemLabel(item.id)}
-            isPrimaryAction={
-              item.engineComponentKey ===
-                EngineComponentKey.CREATE_NEW_RECORD ||
-              item.engineComponentKey === EngineComponentKey.COMPOSE_CAMPAIGN ||
-              item.engineComponentKey ===
-                EngineComponentKey.SEND_MESSAGE_CAMPAIGN
-            }
-          />
-        </StyledCommandMenuItemContainer>
-      ))}
+      <AnimatePresence initial={false}>
+        {displayedInlineCommandMenuItems.map((item) => (
+          <Fragment key={item.id}>
+            <StyledCommandMenuItemContainer
+              key={item.id}
+              layout
+              initial={{ width: 0, opacity: 0 }}
+              animate={{ width: 'unset', opacity: 1 }}
+              exit={{ width: 0, opacity: 0 }}
+              transition={{
+                duration: theme.animation.duration.instant,
+                ease: 'easeInOut',
+              }}
+            >
+              <CommandMenuItemRenderer
+                item={item}
+                shouldHideLabel={shouldHideCommandMenuItemLabel(item.id)}
+                isPrimaryAction={
+                  item.engineComponentKey ===
+                    EngineComponentKey.CREATE_NEW_RECORD ||
+                  item.engineComponentKey ===
+                    EngineComponentKey.COMPOSE_CAMPAIGN ||
+                  item.engineComponentKey ===
+                    EngineComponentKey.SEND_MESSAGE_CAMPAIGN
+                }
+              />
+            </StyledCommandMenuItemContainer>
+            {item.engineComponentKey === EngineComponentKey.COMPOSE_EMAIL &&
+            isSinglePersonSelected ? (
+              <StyledCommandMenuItemContainer
+                key="send-linkedin-message"
+                layout
+                initial={{ width: 0, opacity: 0 }}
+                animate={{ width: 'unset', opacity: 1 }}
+                exit={{ width: 0, opacity: 0 }}
+                transition={{
+                  duration: theme.animation.duration.instant,
+                  ease: 'easeInOut',
+                }}
+              >
+                <SendLinkedInMessageCommandButton
+                  shouldHideLabel={shouldHideCommandMenuItemLabel(item.id)}
+                />
+              </StyledCommandMenuItemContainer>
+            ) : null}
+          </Fragment>
+        ))}
+      </AnimatePresence>
     </StyledItemsContainer>
   );
 
