@@ -1,10 +1,16 @@
 import { styled } from '@linaria/react';
 import { useId } from 'react';
 import {
-  StandardObjectNameSingular,
+  ConnectedAccountProvider,
   MessageChannelType,
+  StandardObjectNameSingular,
 } from 'twenty-shared/types';
-import { isDefined } from 'twenty-shared/utils';
+import {
+  encodeLinkedInCampaignFromAddress,
+  isDefined,
+  isLinkedInCampaignFromAddress,
+} from 'twenty-shared/utils';
+import { IconBrandLinkedin, IconMail } from 'twenty-ui/icon';
 import { Avatar } from 'twenty-ui/primitives/data-display';
 import { type SelectOption } from 'twenty-ui/primitives/input';
 import { themeCssVariables } from 'twenty-ui/theme';
@@ -26,6 +32,13 @@ import { useOpenDropdown } from '@/ui/layout/dropdown/hooks/useOpenDropdown';
 import { useLingui } from '@lingui/react/macro';
 
 const StyledWarningContainer = styled.div`
+  padding: ${themeCssVariables.spacing[2]} ${themeCssVariables.spacing[3]};
+`;
+
+const StyledLinkedInHint = styled.div`
+  color: ${themeCssVariables.font.color.tertiary};
+  font-size: ${themeCssVariables.font.size.xs};
+  line-height: 1.4;
   padding: ${themeCssVariables.spacing[2]} ${themeCssVariables.spacing[3]};
 `;
 
@@ -64,7 +77,7 @@ export const CampaignDetailsFields = ({
     }
   };
 
-  const senderOptions: SelectOption<string>[] = channels
+  const emailSenderOptions: SelectOption<string>[] = channels
     .filter(
       (channel) =>
         channel.type === MessageChannelType.EMAIL_GROUP &&
@@ -72,7 +85,34 @@ export const CampaignDetailsFields = ({
     )
     .map((channel) => channel.connectedAccount?.handle)
     .filter(isDefined)
-    .map((handle) => ({ label: handle, value: handle }));
+    .map((handle) => ({ label: handle, value: handle, Icon: IconMail }));
+
+  const linkedInSenderOptions: SelectOption<string>[] = channels
+    .filter(
+      (channel) =>
+        channel.type === MessageChannelType.APP &&
+        channel.connectedAccount?.provider ===
+          ConnectedAccountProvider.LINKEDIN &&
+        channel.isSyncEnabled,
+    )
+    .map((channel) => {
+      const displayName =
+        channel.displayName ?? channel.connectedAccount?.handle ?? t`LinkedIn`;
+
+      return {
+        label: t`${displayName} (LinkedIn)`,
+        value: encodeLinkedInCampaignFromAddress(channel.id),
+        Icon: IconBrandLinkedin,
+      };
+    });
+
+  const senderOptions: SelectOption<string>[] = [
+    ...emailSenderOptions,
+    ...linkedInSenderOptions,
+  ];
+  const isLinkedInCampaign = isLinkedInCampaignFromAddress(
+    detailsState.fromAddress,
+  );
 
   const topicOptions: SelectOption<string>[] = unsubscribeTopics.map(
     (topic) => {
@@ -109,12 +149,15 @@ export const CampaignDetailsFields = ({
     <CampaignEnvelopeBox
       onBlur={() => detailsState.flush()}
       below={
-        hasLoaded &&
-        !hasSenderOptions && (
+        hasLoaded && !hasSenderOptions ? (
           <StyledWarningContainer>
             <CampaignMissingSenderBanner />
           </StyledWarningContainer>
-        )
+        ) : isLinkedInCampaign ? (
+          <StyledLinkedInHint>
+            {t`LinkedIn DM campaign: messages are personalized with {{variables}} and spaced 60-180s apart within your LinkedIn safety limits.`}
+          </StyledLinkedInHint>
+        ) : undefined
       }
     >
       <ComposerFieldRow
@@ -138,6 +181,7 @@ export const CampaignDetailsFields = ({
       </ComposerFieldRow>
       <ComposerFieldRow
         label={t`To`}
+        hasDivider={!isLinkedInCampaign}
         onClick={() => openDropdownById(listDropdownId)}
       >
         <FormSingleRecordPicker
@@ -150,7 +194,7 @@ export const CampaignDetailsFields = ({
           onCreate={handleCreateList}
         />
       </ComposerFieldRow>
-      {hasTopicOptions && (
+      {!isLinkedInCampaign && hasTopicOptions && (
         <ComposerFieldRow
           label={t`Topic`}
           onClick={
@@ -177,17 +221,19 @@ export const CampaignDetailsFields = ({
           />
         </ComposerFieldRow>
       )}
-      <ComposerFieldRow label={t`Subject`} hasDivider={false}>
-        <FormTextFieldInput
-          key={`subject-${detailsState.draftResyncKey}`}
-          ariaLabel={t`Subject`}
-          placeholder={t`Add a subject`}
-          defaultValue={detailsState.subject}
-          onChange={detailsState.setSubject}
-          VariablePicker={CampaignVariablePicker}
-          enableTemplateVariableFallback
-        />
-      </ComposerFieldRow>
+      {!isLinkedInCampaign && (
+        <ComposerFieldRow label={t`Subject`} hasDivider={false}>
+          <FormTextFieldInput
+            key={`subject-${detailsState.draftResyncKey}`}
+            ariaLabel={t`Subject`}
+            placeholder={t`Add a subject`}
+            defaultValue={detailsState.subject}
+            onChange={detailsState.setSubject}
+            VariablePicker={CampaignVariablePicker}
+            enableTemplateVariableFallback
+          />
+        </ComposerFieldRow>
+      )}
     </CampaignEnvelopeBox>
   );
 };

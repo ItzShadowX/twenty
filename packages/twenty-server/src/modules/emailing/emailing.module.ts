@@ -10,6 +10,7 @@ import { AddPeopleToMessageListService } from 'src/modules/emailing/services/add
 import { BillingModule } from 'src/engine/core-modules/billing/billing.module';
 import { EmailingDomainModule } from 'src/engine/core-modules/emailing-domain/emailing-domain.module';
 import { ShortLinkModule } from 'src/engine/core-modules/short-link/short-link.module';
+import { LinkedInChannelModule } from 'src/modules/messaging/linkedin/linkedin-channel.module';
 import { ClickHouseModule } from 'src/database/clickhouse/clickhouse.module';
 import { MetricsModule } from 'src/engine/core-modules/metrics/metrics.module';
 import { UnsubscribeTopicEntity } from 'src/engine/core-modules/emailing-domain/unsubscribe-topic.entity';
@@ -83,6 +84,7 @@ import { SendCampaignTool } from 'src/modules/emailing/tools/send-campaign.tool'
     ClickHouseModule,
     MetricsModule,
     ShortLinkModule,
+    LinkedInChannelModule,
     TypeOrmModule.forFeature([
       MessageChannelEntity,
       UnsubscribeTopicEntity,

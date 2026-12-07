@@ -60,7 +60,14 @@ export class EmailingSendResolver {
     @AuthApplication({ allowUndefined: true })
     application: FlatApplication | undefined,
   ): Promise<SendMessageCampaignOutputDTO> {
-    this.emailGroupAccessService.validateEmailGroupAccessOrThrow();
+    const isLinkedIn = await this.messageCampaignService.isLinkedInCampaign({
+      workspaceId: currentWorkspace.id,
+      campaignId: input.campaignId,
+    });
+
+    if (!isLinkedIn) {
+      this.emailGroupAccessService.validateEmailGroupAccessOrThrow();
+    }
 
     return this.messageCampaignScheduleService.sendNowOrScheduleOrThrow({
       workspaceId: currentWorkspace.id,
@@ -78,7 +85,14 @@ export class EmailingSendResolver {
     @AuthWorkspace() currentWorkspace: WorkspaceEntity,
     @AuthUserWorkspaceId() userWorkspaceId: string,
   ): Promise<CancelMessageCampaignOutputDTO> {
-    this.emailGroupAccessService.validateEmailGroupAccessOrThrow();
+    const isLinkedIn = await this.messageCampaignService.isLinkedInCampaign({
+      workspaceId: currentWorkspace.id,
+      campaignId: input.campaignId,
+    });
+
+    if (!isLinkedIn) {
+      this.emailGroupAccessService.validateEmailGroupAccessOrThrow();
+    }
 
     return this.messageCampaignLifecycleService.cancelCampaignOrThrow({
       workspaceId: currentWorkspace.id,
@@ -133,7 +147,14 @@ export class EmailingSendResolver {
     @AuthUserWorkspaceId() userWorkspaceId: string,
     @Context() context: I18nContext,
   ): Promise<PreviewMessageCampaignSendOutputDTO> {
-    this.emailGroupAccessService.validateEmailGroupAccessOrThrow();
+    const isLinkedIn = await this.messageCampaignService.isLinkedInCampaign({
+      workspaceId: currentWorkspace.id,
+      campaignId: input.campaignId,
+    });
+
+    if (!isLinkedIn) {
+      this.emailGroupAccessService.validateEmailGroupAccessOrThrow();
+    }
 
     return this.messageCampaignService.previewSend({
       workspaceId: currentWorkspace.id,

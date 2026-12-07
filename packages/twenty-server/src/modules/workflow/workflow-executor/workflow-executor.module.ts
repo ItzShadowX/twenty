@@ -23,6 +23,7 @@ import { LogicFunctionActionModule } from 'src/modules/workflow/workflow-executo
 import { McpToolActionModule } from 'src/modules/workflow/workflow-executor/workflow-actions/mcp-tool/mcp-tool-action.module';
 import { MailSenderActionModule } from 'src/modules/workflow/workflow-executor/workflow-actions/mail-sender/mail-sender-action.module';
 import { SendChatMessageActionModule } from 'src/modules/workflow/workflow-executor/workflow-actions/send-chat-message/send-chat-message-action.module';
+import { SendLinkedInDmActionModule } from 'src/modules/workflow/workflow-executor/workflow-actions/send-linkedin-dm/send-linkedin-dm-action.module';
 import { WaitForEventActionModule } from 'src/modules/workflow/workflow-executor/workflow-actions/wait-for-event/wait-for-event-action.module';
 import { RecordCRUDActionModule } from 'src/modules/workflow/workflow-executor/workflow-actions/record-crud/record-crud-action.module';
 import { WorkflowExecutorWorkspaceService } from 'src/modules/workflow/workflow-executor/workspace-services/workflow-executor.workspace-service';
@@ -51,6 +52,7 @@ import { WorkflowStepWaitModule } from 'src/modules/workflow/workflow-wait/workf
     HttpRequestActionModule,
     MailSenderActionModule,
     SendChatMessageActionModule,
+    SendLinkedInDmActionModule,
     CreateCalendarEventActionModule,
     MetricsModule,
     UsageLimitModule,

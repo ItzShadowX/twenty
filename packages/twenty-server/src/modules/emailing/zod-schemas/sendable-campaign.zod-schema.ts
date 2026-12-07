@@ -19,3 +19,16 @@ export const sendableCampaignSchema = z.object({
   scheduledAt: z.coerce.date().nullish(),
   unsubscribeTopicId: z.string().nullish(),
 });
+
+export const sendableLinkedInCampaignSchema = z.object({
+  status: z.enum([
+    MessageCampaignStatus.DRAFT,
+    MessageCampaignStatus.SCHEDULED,
+  ]),
+  listId: z.string().min(1),
+  fromAddress: z.object({ primaryEmail: z.string().min(1) }),
+  subject: z.string().nullish(),
+  bodyTemplate: z.string().min(1),
+  scheduledAt: z.coerce.date().nullish(),
+  unsubscribeTopicId: z.string().nullish(),
+});

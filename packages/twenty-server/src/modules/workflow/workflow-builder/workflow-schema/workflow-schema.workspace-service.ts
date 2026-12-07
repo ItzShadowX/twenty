@@ -111,6 +111,9 @@ export class WorkflowSchemaWorkspaceService {
       case WorkflowActionType.SEND_EMAIL: {
         return this.computeSendEmailActionOutputSchema();
       }
+      case WorkflowActionType.SEND_LINKEDIN_DM: {
+        return this.computeSendLinkedInDmActionOutputSchema();
+      }
       case WorkflowActionType.CREATE_RECORD:
       case WorkflowActionType.UPDATE_RECORD:
       case WorkflowActionType.DELETE_RECORD:
@@ -540,6 +543,24 @@ export class WorkflowSchemaWorkspaceService {
         label: 'Message-ID header',
         value: '<message-id@mail.example.com>',
       },
+      messageId: {
+        isLeaf: true,
+        type: 'string',
+        label: 'Message record ID',
+        value: '',
+      },
+      messageThreadId: {
+        isLeaf: true,
+        type: 'string',
+        label: 'Message thread ID',
+        value: '',
+      },
+    };
+  }
+
+  private computeSendLinkedInDmActionOutputSchema(): OutputSchema {
+    return {
+      success: { isLeaf: true, type: 'boolean', value: true },
       messageId: {
         isLeaf: true,
         type: 'string',

@@ -45,7 +45,10 @@ import {
   MessageCampaignStatus,
   MessageParticipantRole,
 } from 'twenty-shared/types';
-import { isDefined } from 'twenty-shared/utils';
+import {
+  isDefined,
+  isLinkedInCampaignFromAddress,
+} from 'twenty-shared/utils';
 
 const MATERIALIZATION_CHUNK_SIZE = 500;
 
@@ -226,7 +229,11 @@ export class MessageCampaignMaterializationService {
         return;
       }
 
-      if (shouldCreateMessages) {
+      const isLinkedIn = isLinkedInCampaignFromAddress(
+        campaign.fromAddress?.primaryEmail,
+      );
+
+      if (shouldCreateMessages && !isLinkedIn) {
         const { plainText: unrenderedText } = await compileCampaignEmailContent(
           campaign.bodyTemplate ?? '',
           null,

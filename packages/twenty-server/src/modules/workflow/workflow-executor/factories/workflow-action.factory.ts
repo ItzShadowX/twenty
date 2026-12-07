@@ -22,6 +22,7 @@ import { LogicFunctionWorkflowAction } from 'src/modules/workflow/workflow-execu
 import { DraftEmailWorkflowAction } from 'src/modules/workflow/workflow-executor/workflow-actions/mail-sender/draft-email.workflow-action';
 import { SendEmailWorkflowAction } from 'src/modules/workflow/workflow-executor/workflow-actions/mail-sender/send-email.workflow-action';
 import { SendChatMessageWorkflowAction } from 'src/modules/workflow/workflow-executor/workflow-actions/send-chat-message/send-chat-message.workflow-action';
+import { SendLinkedInDmWorkflowAction } from 'src/modules/workflow/workflow-executor/workflow-actions/send-linkedin-dm/send-linkedin-dm.workflow-action';
 import { CreateRecordWorkflowAction } from 'src/modules/workflow/workflow-executor/workflow-actions/record-crud/create-record.workflow-action';
 import { DeleteRecordWorkflowAction } from 'src/modules/workflow/workflow-executor/workflow-actions/record-crud/delete-record.workflow-action';
 import { FindRecordsWorkflowAction } from 'src/modules/workflow/workflow-executor/workflow-actions/record-crud/find-records.workflow-action';
@@ -51,6 +52,7 @@ export class WorkflowActionFactory {
     private readonly sendEmailWorkflowAction: SendEmailWorkflowAction,
     private readonly draftEmailWorkflowAction: DraftEmailWorkflowAction,
     private readonly sendChatMessageWorkflowAction: SendChatMessageWorkflowAction,
+    private readonly sendLinkedInDmWorkflowAction: SendLinkedInDmWorkflowAction,
     private readonly createCalendarEventWorkflowAction: CreateCalendarEventWorkflowAction,
     private readonly aiAgentWorkflowAction: AiAgentWorkflowAction,
     private readonly classifyWorkflowAction: ClassifyWorkflowAction,
@@ -73,6 +75,8 @@ export class WorkflowActionFactory {
         return this.draftEmailWorkflowAction;
       case WorkflowActionType.SEND_CHAT_MESSAGE:
         return this.sendChatMessageWorkflowAction;
+      case WorkflowActionType.SEND_LINKEDIN_DM:
+        return this.sendLinkedInDmWorkflowAction;
       case WorkflowActionType.CREATE_CALENDAR_EVENT:
         return this.createCalendarEventWorkflowAction;
       case WorkflowActionType.CREATE_RECORD:

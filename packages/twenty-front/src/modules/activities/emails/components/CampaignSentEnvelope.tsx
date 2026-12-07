@@ -4,7 +4,11 @@ import {
   StandardObjectNameSingular,
   MessageCampaignStatus,
 } from 'twenty-shared/types';
-import { isDefined, isValidUuid } from 'twenty-shared/utils';
+import {
+  extractLinkedInChannelIdFromCampaignFromAddress,
+  isDefined,
+  isValidUuid,
+} from 'twenty-shared/utils';
 import { themeCssVariables } from 'twenty-ui/theme';
 
 import { ComposerFieldRow } from '@/activities/components/ComposerFieldRow';
@@ -15,6 +19,7 @@ import { formatCampaignSendTime } from '@/activities/emails/utils/formatCampaign
 import { useDateTimeFormat } from '@/localization/hooks/useDateTimeFormat';
 import { RecordChip } from '@/object-record/components/RecordChip';
 import { useFindOneRecord } from '@/object-record/hooks/useFindOneRecord';
+import { useMyMessageChannels } from '@/settings/accounts/hooks/useMyMessageChannels';
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 import { dateLocaleState } from '@/localization/states/dateLocaleState';
 import { useLingui } from '@lingui/react/macro';
@@ -43,6 +48,7 @@ export const CampaignSentEnvelope = ({
   const { t } = useLingui();
   const { unsubscribeTopics, loading: areTopicsLoading } =
     useUnsubscribeTopics();
+  const { channels } = useMyMessageChannels();
   const { timeFormat, timeZone } = useDateTimeFormat();
   const { localeCatalog } = useAtomStateValue(dateLocaleState);
 
@@ -60,6 +66,15 @@ export const CampaignSentEnvelope = ({
   const isListUnresolved = hasList && !isDefined(list) && !isListLoading;
 
   const fromAddress = campaign.fromAddress?.primaryEmail;
+  const linkedInChannelId =
+    extractLinkedInChannelIdFromCampaignFromAddress(fromAddress);
+  const isLinkedInCampaign = isDefined(linkedInChannelId);
+  const linkedInChannel = isLinkedInCampaign
+    ? channels.find((channel) => channel.id === linkedInChannelId)
+    : undefined;
+  const formattedFromAddress = isLinkedInCampaign
+    ? `${linkedInChannel?.displayName ?? linkedInChannel?.connectedAccount?.handle ?? t`LinkedIn`} (LinkedIn)`
+    : fromAddress;
   const subject = campaign.subject;
 
   // Follows the sent id: a topic deleted afterwards must not erase that the send was scoped to one.
@@ -88,13 +103,16 @@ export const CampaignSentEnvelope = ({
   return (
     <CampaignEnvelopeBox>
       <ComposerFieldRow label={t`From`}>
-        {isNonEmptyString(fromAddress) ? (
-          <StyledValue>{fromAddress}</StyledValue>
+        {isNonEmptyString(formattedFromAddress) ? (
+          <StyledValue>{formattedFromAddress}</StyledValue>
         ) : (
           <StyledEmptyValue>{t`No sender`}</StyledEmptyValue>
         )}
       </ComposerFieldRow>
-      <ComposerFieldRow label={t`To`}>
+      <ComposerFieldRow
+        label={t`To`}
+        hasDivider={!isLinkedInCampaign || isNonEmptyString(scheduledSendTime)}
+      >
         {isDefined(list) ? (
           <RecordChip
             record={list}
@@ -108,7 +126,7 @@ export const CampaignSentEnvelope = ({
           )
         )}
       </ComposerFieldRow>
-      {hasUnsubscribeTopic && (
+      {!isLinkedInCampaign && hasUnsubscribeTopic && (
         <ComposerFieldRow label={t`Topic`}>
           {isDefined(unsubscribeTopic) ? (
             <StyledValue>
@@ -121,16 +139,18 @@ export const CampaignSentEnvelope = ({
           )}
         </ComposerFieldRow>
       )}
-      <ComposerFieldRow
-        label={t`Subject`}
-        hasDivider={isNonEmptyString(scheduledSendTime)}
-      >
-        {isNonEmptyString(subject) ? (
-          <StyledValue>{subject}</StyledValue>
-        ) : (
-          <StyledEmptyValue>{t`No subject`}</StyledEmptyValue>
-        )}
-      </ComposerFieldRow>
+      {!isLinkedInCampaign && (
+        <ComposerFieldRow
+          label={t`Subject`}
+          hasDivider={isNonEmptyString(scheduledSendTime)}
+        >
+          {isNonEmptyString(subject) ? (
+            <StyledValue>{subject}</StyledValue>
+          ) : (
+            <StyledEmptyValue>{t`No subject`}</StyledEmptyValue>
+          )}
+        </ComposerFieldRow>
+      )}
       {isNonEmptyString(scheduledSendTime) && (
         <ComposerFieldRow label={t`Send at`} hasDivider={false}>
           <StyledValue>{scheduledSendTime}</StyledValue>

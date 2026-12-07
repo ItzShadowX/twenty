@@ -333,6 +333,11 @@ export { getUniqueConstraintsFields } from './indexMetadata/getUniqueConstraints
 export { isAutoSelectModelId } from './isAutoSelectModelId';
 export { isFieldValueRestricted } from './isFieldValueRestricted';
 export { fastDeepEqual } from './json/fast-deep-equal';
+export {
+  encodeLinkedInCampaignFromAddress,
+  extractLinkedInChannelIdFromCampaignFromAddress,
+  isLinkedInCampaignFromAddress,
+} from './linkedin-campaign-from-address';
 export { getAppPath } from './navigation/getAppPath';
 export { getSettingsPath } from './navigation/getSettingsPath';
 export { isBuiltInSectionKey } from './navigation/isBuiltInSectionKey';

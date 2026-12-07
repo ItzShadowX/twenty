@@ -12,6 +12,7 @@ import { type WorkflowIteratorActionSettings } from 'src/modules/workflow/workfl
 import { type WorkflowLogicFunctionActionSettings } from 'src/modules/workflow/workflow-executor/workflow-actions/logic-function/types/workflow-logic-function-action-settings.type';
 import { type WorkflowSendEmailActionSettings } from 'src/modules/workflow/workflow-executor/workflow-actions/mail-sender/types/workflow-send-email-action-settings.type';
 import { type WorkflowSendChatMessageActionSettings } from 'src/modules/workflow/workflow-executor/workflow-actions/send-chat-message/types/workflow-send-chat-message-action-settings.type';
+import { type WorkflowSendLinkedInDmActionSettings } from 'src/modules/workflow/workflow-executor/workflow-actions/send-linkedin-dm/types/workflow-send-linkedin-dm-action-settings.type';
 import {
   type WorkflowCreateRecordActionSettings,
   type WorkflowDeleteRecordActionSettings,
@@ -41,6 +42,7 @@ export type WorkflowActionSettings =
   | WorkflowLogicFunctionActionSettings
   | WorkflowSendEmailActionSettings
   | WorkflowSendChatMessageActionSettings
+  | WorkflowSendLinkedInDmActionSettings
   | WorkflowCreateCalendarEventActionSettings
   | WorkflowCodeActionSettings
   | WorkflowCreateRecordActionSettings

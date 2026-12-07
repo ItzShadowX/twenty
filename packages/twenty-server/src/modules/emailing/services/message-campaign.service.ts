@@ -5,10 +5,15 @@ import { msg } from '@lingui/core/macro';
 import { isNonEmptyString } from '@sniptt/guards';
 import { type APP_LOCALES, SOURCE_LOCALE } from 'twenty-shared/translations';
 import {
+  ConnectedAccountProvider,
   MessageCampaignStatus,
   MessageChannelType,
 } from 'twenty-shared/types';
-import { isDefined } from 'twenty-shared/utils';
+import {
+  extractLinkedInChannelIdFromCampaignFromAddress,
+  isDefined,
+  isLinkedInCampaignFromAddress,
+} from 'twenty-shared/utils';
 import { Repository } from 'typeorm';
 import { z } from 'zod';
 
@@ -45,8 +50,12 @@ import { MessageCampaignWorkspaceEntity } from 'src/modules/emailing/standard-ob
 import { type PreparedCampaignSend } from 'src/modules/emailing/types/prepared-campaign-send.type';
 import { type SendCampaignResult } from 'src/modules/emailing/types/send-campaign-result.type';
 import { collectCampaignVariableNamesFromTemplatesOrThrow } from 'src/modules/emailing/utils/collect-campaign-variable-names-from-templates-or-throw.util';
+import { compileCampaignEmailContent } from 'src/modules/emailing/utils/compile-campaign-email-content.util';
 import { renderCampaignEmail } from 'src/modules/emailing/utils/render-campaign-email.util';
-import { sendableCampaignSchema } from 'src/modules/emailing/zod-schemas/sendable-campaign.zod-schema';
+import {
+  sendableCampaignSchema,
+  sendableLinkedInCampaignSchema,
+} from 'src/modules/emailing/zod-schemas/sendable-campaign.zod-schema';
 
 type SendableCampaign = z.infer<typeof sendableCampaignSchema>;
 
@@ -72,6 +81,26 @@ export class MessageCampaignService {
     private readonly i18nService: I18nService,
     private readonly twentyConfigService: TwentyConfigService,
   ) {}
+
+  async isLinkedInCampaign({
+    workspaceId,
+    campaignId,
+  }: {
+    workspaceId: string;
+    campaignId: string;
+  }): Promise<boolean> {
+    const campaign = await this.workspaceOrmManager.executeInWorkspaceContext(
+      () =>
+        this.workspaceOrmManager
+          .getRepository(MessageCampaignWorkspaceEntity)
+          .findOne({
+            where: { id: campaignId },
+            select: { id: true, fromAddress: true },
+          }),
+    );
+
+    return isLinkedInCampaignFromAddress(campaign?.fromAddress?.primaryEmail);
+  }
 
   async send({
     workspaceId,
@@ -251,30 +280,42 @@ export class MessageCampaignService {
         };
       });
 
-    const messageChannel = await this.findSendReadyEmailGroupChannelOrThrow({
-      workspaceId,
-      fromAddress,
-    });
+    const linkedInChannelId =
+      extractLinkedInChannelIdFromCampaignFromAddress(fromAddress);
+    const isLinkedIn = isDefined(linkedInChannelId);
+
+    const messageChannel = isLinkedIn
+      ? await this.findSendReadyLinkedInChannelOrThrow({
+          workspaceId,
+          messageChannelId: linkedInChannelId,
+        })
+      : await this.findSendReadyEmailGroupChannelOrThrow({
+          workspaceId,
+          fromAddress,
+        });
 
     const { sendableRecipients, audience } =
       await this.messageCampaignAudienceService.resolveNormalizedAudience({
         workspaceId,
         listId,
         unsubscribeTopicId: unsubscribeTopicId ?? undefined,
+        channelType: isLinkedIn ? 'linkedin' : 'email',
       });
 
-    const sendRefusal = await this.emailBillingService.findEmailSendRefusal({
-      workspaceId,
-      spenders: { userWorkspaceId },
-      emailCount: sendableRecipients.length,
-    });
-
-    if (sendableRecipients.length > 0 && isDefined(sendRefusal)) {
-      throw buildCampaignSendRefusalException({
-        campaignId,
-        recipientCount: sendableRecipients.length,
-        sendRefusal,
+    if (!isLinkedIn) {
+      const sendRefusal = await this.emailBillingService.findEmailSendRefusal({
+        workspaceId,
+        spenders: { userWorkspaceId },
+        emailCount: sendableRecipients.length,
       });
+
+      if (sendableRecipients.length > 0 && isDefined(sendRefusal)) {
+        throw buildCampaignSendRefusalException({
+          campaignId,
+          recipientCount: sendableRecipients.length,
+          sendRefusal,
+        });
+      }
     }
 
     return {
@@ -506,6 +547,52 @@ export class MessageCampaignService {
       });
   }
 
+  private async findSendReadyLinkedInChannelOrThrow({
+    workspaceId,
+    messageChannelId,
+  }: {
+    workspaceId: string;
+    messageChannelId: string;
+  }): Promise<MessageChannelEntity> {
+    const channel = await this.messageChannelRepository.findOne({
+      where: {
+        id: messageChannelId,
+        workspaceId,
+        type: MessageChannelType.APP,
+      },
+      relations: { connectedAccount: true },
+    });
+
+    if (
+      !isDefined(channel) ||
+      !isDefined(channel.connectedAccount) ||
+      channel.connectedAccount.provider !== ConnectedAccountProvider.LINKEDIN
+    ) {
+      throw new EmailingDomainException(
+        `No LinkedIn channel matches ${messageChannelId}`,
+        EmailingDomainExceptionCode.EMAILING_DOMAIN_NOT_VERIFIED,
+        {
+          userFriendlyMessage: msg`The selected LinkedIn account is no longer connected. Pick an active LinkedIn channel or reconnect it under Settings → Communications.`,
+        },
+      );
+    }
+
+    if (
+      !channel.isSyncEnabled ||
+      isDefined(channel.connectedAccount.authFailedAt)
+    ) {
+      throw new EmailingDomainException(
+        `LinkedIn channel ${messageChannelId} is paused or needs reconnection`,
+        EmailingDomainExceptionCode.EMAILING_DOMAIN_NOT_VERIFIED,
+        {
+          userFriendlyMessage: msg`This LinkedIn account is paused or requires reconnection under Settings → Communications before sending campaigns.`,
+        },
+      );
+    }
+
+    return channel;
+  }
+
   private async findSendReadyEmailGroupChannelOrThrow({
     workspaceId,
     fromAddress,
@@ -585,6 +672,11 @@ export class MessageCampaignService {
       workspaceId,
       listId: campaign.list.id,
       unsubscribeTopicId: campaign.unsubscribeTopicId ?? undefined,
+      channelType: isLinkedInCampaignFromAddress(
+        campaign.fromAddress?.primaryEmail,
+      )
+        ? 'linkedin'
+        : 'email',
     });
   }
 
@@ -623,6 +715,57 @@ export class MessageCampaignService {
           userFriendlyMessage: msg`This campaign's list is in the trash. Restore it or pick another list in the To field.`,
         },
       );
+    }
+
+    const isLinkedIn = isLinkedInCampaignFromAddress(
+      campaign.fromAddress?.primaryEmail,
+    );
+
+    if (isLinkedIn) {
+      const sendableLinkedInCampaign =
+        sendableLinkedInCampaignSchema.safeParse(campaign);
+
+      if (!sendableLinkedInCampaign.success) {
+        const [firstNotSendableException] = buildCampaignNotSendableExceptions({
+          campaignId,
+          issues: sendableLinkedInCampaign.error.issues,
+        });
+
+        throw firstNotSendableException;
+      }
+
+      let plainText = sendableLinkedInCampaign.data.bodyTemplate;
+
+      try {
+        const compiled = await compileCampaignEmailContent(plainText, null);
+
+        plainText = compiled.plainText;
+      } catch {
+        // Plain text templates are allowed directly for LinkedIn campaigns
+      }
+
+      if (!isNonEmptyString(plainText.trim())) {
+        throw new EmailingDomainException(
+          `Campaign ${campaignId} has an empty body`,
+          EmailingDomainExceptionCode.MESSAGE_CAMPAIGN_NOT_SENDABLE,
+          {
+            userFriendlyMessage: msg`Add a message body to this campaign first.`,
+          },
+        );
+      }
+
+      await this.campaignVariableService.assertKnownVariables(
+        workspaceId,
+        collectCampaignVariableNamesFromTemplatesOrThrow({
+          subject: sendableLinkedInCampaign.data.subject ?? '',
+          bodyTemplate: sendableLinkedInCampaign.data.bodyTemplate,
+        }),
+      );
+
+      return {
+        ...sendableLinkedInCampaign.data,
+        subject: sendableLinkedInCampaign.data.subject ?? '',
+      };
     }
 
     const sendableCampaign = sendableCampaignSchema.safeParse(campaign);

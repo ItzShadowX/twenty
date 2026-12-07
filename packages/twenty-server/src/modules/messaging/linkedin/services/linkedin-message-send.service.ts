@@ -467,6 +467,193 @@ export class LinkedInMessageSendService {
     };
   }
 
+  async sendToLinkedInUrl({
+    workspaceId,
+    messageChannelId,
+    linkedInUrl,
+    text,
+  }: {
+    workspaceId: string;
+    messageChannelId: string;
+    linkedInUrl: string;
+    text: string;
+  }): Promise<SendAppChannelMessageOutput> {
+    const vanitySlug = extractLinkedInVanitySlug(linkedInUrl);
+
+    if (!isDefined(vanitySlug)) {
+      throw new LinkedInChannelException(
+        `Invalid LinkedIn profile URL: ${linkedInUrl}`,
+        LinkedInChannelExceptionCode.RECIPIENT_NOT_FOUND,
+        {
+          userFriendlyMessage: msg`Recipient does not have a valid LinkedIn profile URL.`,
+        },
+      );
+    }
+
+    const normalizedUrl = normalizeLinkedInProfileUrl(vanitySlug);
+    const matchingPerson = await this.workspaceOrmManager.executeInWorkspaceContext(
+      async () => {
+        const personRepository =
+          this.workspaceOrmManager.getRepositoryWithoutPermissionChecks<PersonWorkspaceEntity>(
+            'person',
+          );
+
+        return personRepository
+          .createQueryBuilder('person')
+          .where(
+            'LOWER(person."linkedinLinkPrimaryLinkUrl") LIKE :slugPattern',
+            { slugPattern: `%/in/${vanitySlug.toLowerCase()}%` },
+          )
+          .getOne();
+      },
+      buildSystemAuthContext(workspaceId),
+    );
+
+    if (isDefined(matchingPerson)) {
+      return this.startConversation({
+        workspaceId,
+        messageChannelId,
+        personId: matchingPerson.id,
+        text,
+      });
+    }
+
+    const trimmedText = text.trim();
+
+    if (!isNonEmptyString(trimmedText)) {
+      throw new LinkedInChannelException(
+        'Message text is required',
+        LinkedInChannelExceptionCode.INVALID_INPUT,
+        { userFriendlyMessage: msg`Please enter a message before sending.` },
+      );
+    }
+
+    const messageChannel = await this.loadActiveLinkedInChannelOrThrow({
+      workspaceId,
+      messageChannelId,
+    });
+    const { connectedAccount } = messageChannel;
+    const config = this.credentialsService.readConfig(connectedAccount);
+
+    await this.safetyGuard.assertWithinHardLimitsOrThrow({
+      connectedAccountId: connectedAccount.id,
+      dailySendLimit: config.dailySendLimit,
+      hourlySendLimit: config.hourlySendLimit,
+      dailyNewConversationLimit: config.dailyNewConversationLimit,
+      isWarmupEnabled: config.isWarmupEnabled,
+      accountCreatedAt: connectedAccount.createdAt,
+      isNewConversation: true,
+    });
+
+    const credentials =
+      this.credentialsService.extractCredentialsOrThrow(connectedAccount);
+    const clientOptions =
+      this.credentialsService.buildClientOptions(connectedAccount);
+
+    const resolved = await this.voyagerClient.resolveProfileUrnByVanity(
+      credentials,
+      vanitySlug,
+      clientOptions,
+    );
+
+    await this.persistVanityMapping({
+      workspaceId,
+      connectedAccount,
+      profileUrn: resolved.profileUrn,
+      vanityUrl: normalizedUrl,
+    });
+
+    const queueDelayMs = await this.safetyGuard.getSendQueueDelayMs(
+      connectedAccount.id,
+    );
+
+    if (queueDelayMs > 0) {
+      const slot = await this.safetyGuard.reserveQueuedSendSlot(
+        connectedAccount.id,
+      );
+      const queuedToken = randomUUID();
+      const persisted = await this.persistSentMessage({
+        workspaceId,
+        messageChannel,
+        externalId: `linkedin-queued:${queuedToken}`,
+        conversationUrn: `urn:li:msg_conversation:queued:${queuedToken}`,
+        text: trimmedText,
+        sentAt: new Date().toISOString(),
+        recipients: [
+          {
+            handle: normalizedUrl,
+            displayName: resolved.fullName || vanitySlug,
+          },
+        ],
+      });
+
+      await this.messageQueueService.add<LinkedInMessageSendJobData>(
+        LINKEDIN_MESSAGE_SEND_JOB_NAME,
+        {
+          workspaceId,
+          messageChannelId,
+          kind: 'start',
+          text: trimmedText,
+          persistedMessageId: persisted.messageId,
+          persistedMessageThreadId: persisted.messageThreadId,
+          recipientProfileUrn: resolved.profileUrn,
+          recipientHandle: normalizedUrl,
+        },
+        {
+          workspaceId,
+          isWorkspaceJob: true,
+          delay: slot.delayMs,
+          retryLimit: 1,
+        },
+      );
+
+      return {
+        messageId: persisted.messageId,
+        messageThreadId: persisted.messageThreadId,
+      };
+    }
+
+    const memberUrn =
+      connectedAccount.externalAccountId ??
+      (await this.voyagerClient.verifySession(credentials, clientOptions))
+        .memberUrn;
+
+    const started = await this.voyagerClient.startConversationWithRecipient(
+      credentials,
+      memberUrn,
+      resolved.profileUrn,
+      trimmedText,
+      clientOptions,
+    );
+
+    await this.safetyGuard.recordSuccessfulSend(
+      connectedAccount.id,
+      Math.random,
+      { isNewConversation: true },
+    );
+    await this.schedulePostSendFollowUpSync({ workspaceId, messageChannelId });
+
+    const persisted = await this.persistSentMessage({
+      workspaceId,
+      messageChannel,
+      externalId: started.externalId,
+      conversationUrn: started.conversationUrn,
+      text: trimmedText,
+      sentAt: started.sentAt,
+      recipients: [
+        {
+          handle: normalizedUrl,
+          displayName: resolved.fullName || vanitySlug,
+        },
+      ],
+    });
+
+    return {
+      messageId: persisted.messageId,
+      messageThreadId: persisted.messageThreadId,
+    };
+  }
+
   async executeQueuedSend(data: LinkedInMessageSendJobData): Promise<void> {
     const messageChannel = await this.loadActiveLinkedInChannelOrThrow({
       workspaceId: data.workspaceId,

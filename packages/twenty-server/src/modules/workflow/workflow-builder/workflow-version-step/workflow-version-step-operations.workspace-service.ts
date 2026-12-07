@@ -310,6 +310,24 @@ export class WorkflowVersionStepOperationsWorkspaceService {
           },
         };
       }
+      case WorkflowActionType.SEND_LINKEDIN_DM: {
+        return {
+          builtStep: {
+            ...baseStep,
+            name: 'Send LinkedIn DM',
+            type: WorkflowActionType.SEND_LINKEDIN_DM,
+            settings: {
+              ...BASE_STEP_DEFINITION,
+              input: {
+                messageChannelId: '',
+                recipientPersonId: '',
+                recipientLinkedInUrl: '',
+                message: '',
+              },
+            },
+          },
+        };
+      }
       case WorkflowActionType.CREATE_CALENDAR_EVENT: {
         return {
           builtStep: {

@@ -1,0 +1,152 @@
+import {
+  encodeLinkedInCampaignFromAddress,
+  extractLinkedInChannelIdFromCampaignFromAddress,
+  isLinkedInCampaignFromAddress,
+} from 'twenty-shared/utils';
+
+import { CAMPAIGN_DELIVERY_STATE } from 'src/engine/core-modules/emailing-domain/constants/campaign-delivery-state.constant';
+import { CAMPAIGN_FAILURE_REASON } from 'src/engine/core-modules/emailing-domain/constants/campaign-failure-reason.constant';
+import { MessageCampaignBatchDeliveryService } from 'src/modules/emailing/services/message-campaign-batch-delivery.service';
+import {
+  LinkedInChannelException,
+  LinkedInChannelExceptionCode,
+} from 'src/modules/messaging/linkedin/linkedin.exception';
+
+describe('LinkedIn Campaigns', () => {
+  const channelId = '56f1f938-a46c-4bf0-adf7-0a81719bb80a';
+
+  it('encodes and extracts LinkedIn channel IDs from campaign fromAddress', () => {
+    const encoded = encodeLinkedInCampaignFromAddress(channelId);
+
+    expect(encoded).toBe(`linkedin+${channelId}@twenty.linkedin`);
+    expect(isLinkedInCampaignFromAddress(encoded)).toBe(true);
+    expect(extractLinkedInChannelIdFromCampaignFromAddress(encoded)).toBe(
+      channelId,
+    );
+    expect(isLinkedInCampaignFromAddress('sales@company.com')).toBe(false);
+    expect(
+      extractLinkedInChannelIdFromCampaignFromAddress('sales@company.com'),
+    ).toBeNull();
+  });
+
+  it('renders per-person variables and dispatches LinkedIn campaign batches via LinkedInMessageSendService', async () => {
+    const executeRaw = jest.fn().mockResolvedValue([{ id: 'del-1' }, { id: 'del-2' }]);
+    const updateDelivery = jest.fn().mockResolvedValue({
+      generatedMaps: [{ id: 'del-1' }, { id: 'del-2' }],
+    });
+    const findPeople = jest.fn().mockResolvedValue([
+      { id: 'person-1', name: { firstName: 'Ada', lastName: 'Lovelace' } },
+      { id: 'person-2', name: { firstName: 'Grace', lastName: 'Hopper' } },
+    ]);
+
+    const workspaceOrmManager = {
+      executeInWorkspaceContext: jest.fn((fn: () => Promise<unknown>) => fn()),
+      getRepositoryWithoutPermissionChecks: jest.fn((entity: { name?: string }) => {
+        if (entity?.name === 'PersonWorkspaceEntity') {
+          return { find: findPeople };
+        }
+
+        return {
+          update: updateDelivery,
+          executeRaw,
+        };
+      }),
+    };
+
+    const startConversation = jest
+      .fn()
+      .mockResolvedValueOnce({ messageId: 'li-msg-1', messageThreadId: 'th-1' })
+      .mockRejectedValueOnce(
+        new LinkedInChannelException(
+          'Daily limit reached',
+          LinkedInChannelExceptionCode.RATE_LIMITED,
+        ),
+      );
+
+    const campaignVariableService = {
+      buildVariablesForPerson: jest.fn(
+        async (_ws: string, person: { name?: { firstName?: string } } | null) => ({
+          'name.firstName': person?.name?.firstName ?? '',
+        }),
+      ),
+    };
+
+    const service = new MessageCampaignBatchDeliveryService(
+      {} as never,
+      workspaceOrmManager as never,
+      {} as never,
+      {} as never,
+      campaignVariableService as never,
+      {} as never,
+      {} as never,
+      {
+        findRunningCampaign: jest.fn().mockResolvedValue({
+          id: 'camp-1',
+          fromAddress: {
+            primaryEmail: encodeLinkedInCampaignFromAddress(channelId),
+          },
+          bodyTemplate: 'Hey {{name.firstName}}, quick LinkedIn note!',
+        }),
+        finalizeCampaignIfComplete: jest.fn().mockResolvedValue(undefined),
+      } as never,
+      {
+        scheduleRefresh: jest.fn().mockResolvedValue(undefined),
+      } as never,
+      {} as never,
+      { startConversation } as never,
+    );
+
+    const workspaceId = '20202020-1c25-4d02-bf25-6aeccf7ea419';
+
+    await service.processSendBatchJob({
+      workspaceId,
+      campaignId: 'camp-1',
+      messageChannelId: channelId,
+      userWorkspaceId: 'uw-1',
+      recipients: [
+        {
+          messageId: 'del-1',
+          personId: 'person-1',
+          email: 'https://www.linkedin.com/in/ada',
+        },
+        {
+          messageId: 'del-2',
+          personId: 'person-2',
+          email: 'https://www.linkedin.com/in/grace',
+        },
+      ],
+    });
+
+    expect(startConversation).toHaveBeenNthCalledWith(1, {
+      workspaceId,
+      messageChannelId: channelId,
+      personId: 'person-1',
+      text: 'Hey Ada, quick LinkedIn note!',
+    });
+    expect(startConversation).toHaveBeenNthCalledWith(2, {
+      workspaceId,
+      messageChannelId: channelId,
+      personId: 'person-2',
+      text: 'Hey Grace, quick LinkedIn note!',
+    });
+    expect(executeRaw).toHaveBeenCalledTimes(1);
+    const [, params] = executeRaw.mock.calls[0] as [
+      string,
+      {
+        states: string[];
+        failureReasons: Array<string | null>;
+        providerMessageIds: Array<string | null>;
+      },
+    ];
+
+    expect(params.states).toEqual([
+      CAMPAIGN_DELIVERY_STATE.SENT,
+      CAMPAIGN_DELIVERY_STATE.FAILED,
+    ]);
+    expect(params.failureReasons).toEqual([
+      null,
+      CAMPAIGN_FAILURE_REASON.RATE_LIMITED,
+    ]);
+    expect(params.providerMessageIds).toEqual(['li-msg-1', null]);
+  });
+});

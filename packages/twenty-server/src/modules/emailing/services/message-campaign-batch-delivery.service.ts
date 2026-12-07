@@ -1,7 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
 
+import { isNonEmptyString } from '@sniptt/guards';
 import { In } from 'typeorm';
-import { isDefined } from 'twenty-shared/utils';
+import {
+  extractLinkedInChannelIdFromCampaignFromAddress,
+  isDefined,
+} from 'twenty-shared/utils';
 import { v4 } from 'uuid';
 
 import { CampaignDeliveryWorkspaceEntity } from 'src/modules/emailing/standard-objects/campaign-delivery.workspace-entity';
@@ -35,6 +39,13 @@ import { ExceptionHandlerService } from 'src/engine/core-modules/exception-handl
 import { CampaignTrackingContentService } from 'src/modules/emailing/services/campaign-tracking-content.service';
 import { buildCampaignBatchReplacements } from 'src/modules/emailing/utils/build-campaign-batch-replacements.util';
 import { buildCampaignThreadExternalId } from 'src/modules/emailing/utils/build-campaign-thread-external-id.util';
+import { compileCampaignEmailContent } from 'src/modules/emailing/utils/compile-campaign-email-content.util';
+import { renderCampaignTemplate } from 'src/modules/emailing/utils/render-campaign-template.util';
+import {
+  LinkedInChannelException,
+  LinkedInChannelExceptionCode,
+} from 'src/modules/messaging/linkedin/linkedin.exception';
+import { LinkedInMessageSendService } from 'src/modules/messaging/linkedin/services/linkedin-message-send.service';
 import { getCampaignDeliveryTableName } from 'src/modules/emailing/utils/get-campaign-delivery-table-name.util';
 import { buildCampaignDeliverySettleQuery } from 'src/modules/emailing/utils/build-campaign-delivery-settle-query.util';
 import { compileCampaignBatchTemplate } from 'src/modules/emailing/utils/compile-campaign-batch-template.util';
@@ -67,6 +78,7 @@ export class MessageCampaignBatchDeliveryService {
     private readonly messageCampaignLifecycleService: MessageCampaignLifecycleService,
     private readonly messageCampaignStatisticsService: MessageCampaignStatisticsService,
     private readonly campaignSendSlotService: CampaignSendSlotService,
+    private readonly linkedInMessageSendService: LinkedInMessageSendService,
   ) {}
 
   async processSendBatchJob(
@@ -143,6 +155,22 @@ export class MessageCampaignBatchDeliveryService {
         recipients: claimedRecipients,
         state: CAMPAIGN_DELIVERY_STATE.SKIPPED,
         skipReason: CAMPAIGN_SKIP_REASON.CAMPAIGN_CANCELED,
+      });
+
+      return;
+    }
+
+    const linkedInChannelId = extractLinkedInChannelIdFromCampaignFromAddress(
+      campaign.fromAddress?.primaryEmail,
+    );
+
+    if (isDefined(linkedInChannelId)) {
+      await this.processClaimedLinkedInBatch({
+        workspaceId,
+        campaign,
+        linkedInChannelId,
+        claimToken,
+        claimedRecipients,
       });
 
       return;
@@ -576,6 +604,118 @@ export class MessageCampaignBatchDeliveryService {
     );
 
     return { shouldRetry };
+  }
+
+  private async processClaimedLinkedInBatch({
+    workspaceId,
+    campaign,
+    linkedInChannelId,
+    claimToken,
+    claimedRecipients,
+  }: {
+    workspaceId: string;
+    campaign: MessageCampaignWorkspaceEntity;
+    linkedInChannelId: string;
+    claimToken: string;
+    claimedRecipients: BatchRecipient[];
+  }): Promise<void> {
+    let rawPlainTextTemplate = campaign.bodyTemplate ?? '';
+
+    try {
+      const compiled = await compileCampaignEmailContent(
+        rawPlainTextTemplate,
+        null,
+      );
+
+      if (isNonEmptyString(compiled.plainText.trim())) {
+        rawPlainTextTemplate = compiled.plainText;
+      }
+    } catch {
+      // Allow plain-text templates directly if not serialized TipTap JSON
+    }
+
+    const personRepository =
+      this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(
+        PersonWorkspaceEntity,
+      );
+    const people = await personRepository.find({
+      where: {
+        id: In(claimedRecipients.map((recipient) => recipient.personId)),
+      },
+    });
+    const personById = new Map(people.map((person) => [person.id, person]));
+    const settlements: CampaignDeliverySettlement[] = [];
+
+    for (const recipient of claimedRecipients) {
+      const person = personById.get(recipient.personId) ?? null;
+
+      try {
+        const variables =
+          await this.campaignVariableService.buildVariablesForPerson(
+            workspaceId,
+            person,
+          );
+        const renderedText = renderCampaignTemplate(
+          rawPlainTextTemplate,
+          variables,
+          { escapeValues: false },
+        ).trim();
+
+        if (!isNonEmptyString(renderedText)) {
+          settlements.push({
+            deliveryId: recipient.messageId,
+            state: CAMPAIGN_DELIVERY_STATE.FAILED,
+            skipReason: null,
+            failureReason: CAMPAIGN_FAILURE_REASON.CONFIGURATION_ERROR,
+            providerMessageId: null,
+            sentAt: null,
+          });
+          continue;
+        }
+
+        const sent = await this.linkedInMessageSendService.startConversation({
+          workspaceId,
+          messageChannelId: linkedInChannelId,
+          personId: recipient.personId,
+          text: renderedText,
+        });
+
+        settlements.push({
+          deliveryId: recipient.messageId,
+          state: CAMPAIGN_DELIVERY_STATE.SENT,
+          skipReason: null,
+          failureReason: null,
+          providerMessageId: sent.messageId,
+          sentAt: new Date(),
+        });
+      } catch (error) {
+        const failureReason =
+          error instanceof LinkedInChannelException &&
+          error.code === LinkedInChannelExceptionCode.RATE_LIMITED
+            ? CAMPAIGN_FAILURE_REASON.RATE_LIMITED
+            : CAMPAIGN_FAILURE_REASON.UNKNOWN;
+
+        this.logger.warn(
+          `LinkedIn campaign ${campaign.id} delivery for person ${recipient.personId} failed: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+        settlements.push({
+          deliveryId: recipient.messageId,
+          state: CAMPAIGN_DELIVERY_STATE.FAILED,
+          skipReason: null,
+          failureReason,
+          providerMessageId: null,
+          sentAt: null,
+        });
+      }
+    }
+
+    await this.settleClaimedBatch({
+      workspaceId,
+      claimToken,
+      settlements,
+    });
   }
 
   private async claimBatch({

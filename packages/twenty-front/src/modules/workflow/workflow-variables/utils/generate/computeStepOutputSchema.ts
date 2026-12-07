@@ -320,6 +320,29 @@ export const computeStepOutputSchema = ({
       };
     }
 
+    case 'SEND_LINKEDIN_DM': {
+      return {
+        success: {
+          isLeaf: true,
+          type: FieldMetadataType.BOOLEAN,
+          label: t`Success`,
+          value: true,
+        },
+        messageId: {
+          isLeaf: true,
+          type: FieldMetadataType.TEXT,
+          label: t`Message record ID`,
+          value: '',
+        },
+        messageThreadId: {
+          isLeaf: true,
+          type: FieldMetadataType.TEXT,
+          label: t`Message thread ID`,
+          value: '',
+        },
+      };
+    }
+
     case 'DRAFT_EMAIL': {
       return {
         success: {
