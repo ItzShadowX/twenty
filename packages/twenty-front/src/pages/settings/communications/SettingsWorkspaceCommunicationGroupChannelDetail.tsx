@@ -6,7 +6,7 @@ import { MessageChannelType, SettingsPath } from 'twenty-shared/types';
 import { getSettingsPath, isDefined } from 'twenty-shared/utils';
 import { useToast } from 'twenty-ui/components/feedback';
 import { Section } from 'twenty-ui/components/layout';
-import { IconTrash } from 'twenty-ui/icon';
+import { IconMail, IconPlug, IconTrash } from 'twenty-ui/icon';
 import { Button } from 'twenty-ui/primitives/input';
 import { themeCssVariables } from 'twenty-ui/theme';
 
@@ -18,6 +18,8 @@ import { SettingsEditableTitle } from '@/settings/components/SettingsEditableTit
 import { SettingsPageContainer } from '@/settings/components/SettingsPageContainer';
 import { SettingsSkeletonLoader } from '@/settings/components/SettingsSkeletonLoader';
 import { SettingsPageLayout } from '@/settings/components/layout/SettingsPageLayout';
+import { SettingsTabBar } from '@/settings/components/layout/SettingsTabBar';
+import { useSettingsActiveTabId } from '@/settings/components/layout/useSettingsActiveTabId';
 import {
   buildWorkspaceConnectionParametersPayload,
   createInitialWorkspaceSmtpImapFormState,
@@ -33,6 +35,12 @@ import { useNavigateSettings } from '~/hooks/useNavigateSettings';
 import { NotFound } from '~/pages/not-found/NotFound';
 
 const DELETE_EMAIL_GROUP_MODAL_ID = 'delete-email-group-channel-modal';
+const EMAIL_GROUP_CHANNEL_TAB_LIST_ID = 'email-group-channel-detail-tabs';
+
+const EMAIL_GROUP_CHANNEL_TAB_IDS = {
+  CONNECTION: 'connection',
+  SYNC: 'sync',
+} as const;
 
 const StyledSaveRow = styled.div`
   display: flex;
@@ -55,6 +63,24 @@ export const SettingsWorkspaceCommunicationGroupChannelDetail = () => {
   const [displayNameDraft, setDisplayNameDraft] = useState<string | null>(null);
   const [connectionState, setConnectionState] =
     useState<WorkspaceSmtpImapFormState | null>(null);
+
+  const tabListComponentInstanceId = `${EMAIL_GROUP_CHANNEL_TAB_LIST_ID}-${messageChannelId}`;
+  const tabs = [
+    {
+      id: EMAIL_GROUP_CHANNEL_TAB_IDS.CONNECTION,
+      title: t`Connection`,
+      Icon: IconPlug,
+    },
+    {
+      id: EMAIL_GROUP_CHANNEL_TAB_IDS.SYNC,
+      title: t`Sync`,
+      Icon: IconMail,
+    },
+  ];
+  const activeTabId = useSettingsActiveTabId(
+    tabListComponentInstanceId,
+    tabs.map((tab) => tab.id),
+  );
 
   const channel = channels.find(
     (item) =>
@@ -183,43 +209,54 @@ export const SettingsWorkspaceCommunicationGroupChannelDetail = () => {
           color="danger"
         >{t`Delete`}</Button>
       }
+      secondaryBar={
+        <SettingsTabBar
+          aria-label={t`Email channel settings`}
+          tabs={tabs}
+          componentInstanceId={tabListComponentInstanceId}
+        />
+      }
     >
       <SettingsPageContainer>
-        <Section.Root>
-          <Section.Header
-            title={t`Shared email`}
-            description={t`The workspace email address used for sending and receiving messages on this channel.`}
-          />
-          <SettingsTextInput
-            instanceId="email-group-source"
-            value={sourceHandle}
-            disabled
-            fullWidth
-          />
-        </Section.Root>
+        {activeTabId === EMAIL_GROUP_CHANNEL_TAB_IDS.SYNC ? (
+          <SettingsAccountsMessageChannelDetails messageChannel={channel} />
+        ) : (
+          <>
+            <Section.Root>
+              <Section.Header
+                title={t`Shared email`}
+                description={t`The workspace email address used for sending and receiving messages on this channel.`}
+              />
+              <SettingsTextInput
+                instanceId="email-group-source"
+                value={sourceHandle}
+                disabled
+                fullWidth
+              />
+            </Section.Root>
 
-        <Section.Root>
-          <SettingsWorkspaceEmailChannelSmtpImapForm
-            value={effectiveConnectionState}
-            onChange={setConnectionState}
-            existing={existingConnectionParameters}
-            disabled={updating}
-          />
-          <StyledSaveRow>
-            <Button
-              variant="solid"
-              color="accent"
-              size="sm"
-              loading={updating}
-              disabled={!canSaveConnection}
-              onClick={handleSaveConnection}
-            >
-              {t`Save connection settings`}
-            </Button>
-          </StyledSaveRow>
-        </Section.Root>
-
-        <SettingsAccountsMessageChannelDetails messageChannel={channel} />
+            <Section.Root>
+              <SettingsWorkspaceEmailChannelSmtpImapForm
+                value={effectiveConnectionState}
+                onChange={setConnectionState}
+                existing={existingConnectionParameters}
+                disabled={updating}
+              />
+              <StyledSaveRow>
+                <Button
+                  variant="solid"
+                  color="accent"
+                  size="sm"
+                  loading={updating}
+                  disabled={!canSaveConnection}
+                  onClick={handleSaveConnection}
+                >
+                  {t`Save connection settings`}
+                </Button>
+              </StyledSaveRow>
+            </Section.Root>
+          </>
+        )}
       </SettingsPageContainer>
       <ConfirmationDialog
         dialogId={DELETE_EMAIL_GROUP_MODAL_ID}
