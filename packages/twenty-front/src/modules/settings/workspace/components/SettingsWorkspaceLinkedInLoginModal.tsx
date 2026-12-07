@@ -56,15 +56,11 @@ const FORWARDED_SPECIAL_KEYS = new Set([
 
 const StyledPopupShell = styled.div`
   background: ${themeCssVariables.background.primary};
-  border: 1px solid ${themeCssVariables.border.color.medium};
-  border-radius: ${themeCssVariables.border.radius.md};
-  box-shadow: ${themeCssVariables.boxShadow.strong};
   display: flex;
   flex-direction: column;
-  max-height: 92vh;
-  max-width: 96vw;
+  max-height: 90vh;
   overflow: hidden;
-  width: 920px;
+  width: 100%;
 `;
 
 const StyledHeader = styled.div`
@@ -546,7 +542,7 @@ const SettingsWorkspaceLinkedInLoginSessionContent = ({
   const isInteractive = sessionStatus === 'ACTIVE';
 
   return (
-    <Dialog.Popup>
+    <Dialog.Popup size="xl">
       <StyledPopupShell>
         <StyledHeader>
           <StyledHeaderTitle>
