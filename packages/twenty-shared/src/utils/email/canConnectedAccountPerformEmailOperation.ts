@@ -20,7 +20,10 @@ export const canConnectedAccountPerformEmailOperation = ({
     return false;
   }
 
-  if (provider !== ConnectedAccountProvider.IMAP_SMTP_CALDAV) {
+  if (
+    provider !== ConnectedAccountProvider.IMAP_SMTP_CALDAV &&
+    provider !== ConnectedAccountProvider.EMAIL_GROUP
+  ) {
     return true;
   }
 

@@ -130,22 +130,50 @@ describe('canConnectedAccountPerformEmailOperation', () => {
       ).toBe(true);
     });
 
-    it('lets an email group send but never draft', () => {
-      const connectedAccount = {
-        provider: ConnectedAccountProvider.EMAIL_GROUP,
-        connectionParameters: null,
-      };
-
+    it('allows EMAIL_GROUP to send with SMTP and draft with IMAP', () => {
       expect(
         canConnectedAccountPerformEmailOperation({
-          connectedAccount,
+          connectedAccount: {
+            provider: ConnectedAccountProvider.EMAIL_GROUP,
+            connectionParameters: { SMTP: connectionParameters },
+          },
           operation: EmailOperation.SEND,
         }),
       ).toBe(true);
       expect(
         canConnectedAccountPerformEmailOperation({
-          connectedAccount,
+          connectedAccount: {
+            provider: ConnectedAccountProvider.EMAIL_GROUP,
+            connectionParameters: { SMTP: connectionParameters },
+          },
           operation: EmailOperation.DRAFT,
+        }),
+      ).toBe(false);
+      expect(
+        canConnectedAccountPerformEmailOperation({
+          connectedAccount: {
+            provider: ConnectedAccountProvider.EMAIL_GROUP,
+            connectionParameters: { IMAP: connectionParameters },
+          },
+          operation: EmailOperation.SEND,
+        }),
+      ).toBe(false);
+      expect(
+        canConnectedAccountPerformEmailOperation({
+          connectedAccount: {
+            provider: ConnectedAccountProvider.EMAIL_GROUP,
+            connectionParameters: { IMAP: connectionParameters },
+          },
+          operation: EmailOperation.DRAFT,
+        }),
+      ).toBe(true);
+      expect(
+        canConnectedAccountPerformEmailOperation({
+          connectedAccount: {
+            provider: ConnectedAccountProvider.EMAIL_GROUP,
+            connectionParameters: null,
+          },
+          operation: EmailOperation.SEND,
         }),
       ).toBe(false);
     });

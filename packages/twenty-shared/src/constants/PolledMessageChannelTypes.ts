@@ -1,4 +1,8 @@
 import { MessageChannelType } from '../types/MessageChannelType';
 
-// Only cron-polled types: push channels (EMAIL_GROUP, APP) and driverless SMS would be scheduled forever.
-export const POLLED_MESSAGE_CHANNEL_TYPES = [MessageChannelType.EMAIL] as const;
+// Cron-polled message channel types: personal email channels and workspace-owned IMAP email channels.
+// Channels without IMAP configured have isSyncEnabled = false and are skipped by polling crons.
+export const POLLED_MESSAGE_CHANNEL_TYPES = [
+  MessageChannelType.EMAIL,
+  MessageChannelType.EMAIL_GROUP,
+] as const;

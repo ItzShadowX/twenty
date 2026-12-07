@@ -1941,13 +1941,13 @@ export type CreateCommandMenuItemInput = {
 };
 
 export type CreateEmailGroupChannelInput = {
+  connectionParameters: EmailAccountConnectionParameters;
   displayName?: InputMaybe<Scalars['String']['input']>;
   handle: Scalars['String']['input'];
 };
 
 export type CreateEmailGroupChannelOutput = {
   __typename?: 'CreateEmailGroupChannelOutput';
-  forwardingAddress: Scalars['String']['output'];
   messageChannel: MessageChannel;
 };
 
@@ -8212,6 +8212,7 @@ export type UpdateCommandMenuItemInput = {
 };
 
 export type UpdateEmailGroupChannelInput = {
+  connectionParameters?: InputMaybe<EmailAccountConnectionParameters>;
   displayName?: InputMaybe<Scalars['String']['input']>;
   id: Scalars['UUID']['input'];
 };

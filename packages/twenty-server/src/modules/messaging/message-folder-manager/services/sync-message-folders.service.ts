@@ -104,6 +104,7 @@ export class SyncMessageFoldersService {
           messageChannel,
         );
       case ConnectedAccountProvider.IMAP_SMTP_CALDAV:
+      case ConnectedAccountProvider.EMAIL_GROUP:
         return this.imapGetAllFoldersService.getAllMessageFolders(
           connectedAccount,
           messageChannel,

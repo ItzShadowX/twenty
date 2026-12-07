@@ -10,7 +10,6 @@ import { NoteQueryHookModule } from 'src/modules/note/query-hooks/note-query-hoo
 import { TaskQueryHookModule } from 'src/modules/task/query-hooks/task-query-hook.module';
 import { TimelineQueryHookModule } from 'src/modules/timeline/query-hooks/timeline-query-hook.module';
 import { EmailingModule } from 'src/modules/emailing/emailing.module';
-import { MessagingWebhooksModule } from 'src/modules/messaging-webhooks/messaging-webhooks.module';
 import { ConnectedAccountSyncWebhooksModule } from 'src/modules/connected-account-sync-webhooks/connected-account-sync-webhooks.module';
 import { ChannelSyncModule } from 'src/modules/connected-account/channel-sync/channel-sync.module';
 import { CreateCalendarEventModule } from 'src/modules/calendar/calendar-event-creation-manager/create-calendar-event.module';
@@ -34,7 +33,6 @@ import { RecordReadCustomPermissionHandlersModule } from 'src/engine/permissions
     WorkflowModule,
     WorkspaceMemberModule,
     EmailingModule,
-    MessagingWebhooksModule,
     ConnectedAccountSyncWebhooksModule,
     ChannelSyncModule,
     CreateCalendarEventModule,

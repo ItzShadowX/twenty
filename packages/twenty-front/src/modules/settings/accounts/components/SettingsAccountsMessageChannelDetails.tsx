@@ -5,6 +5,7 @@ import {
   MessageChannelType,
   type MessageFolderImportPolicy,
 } from 'twenty-shared/types';
+import { isDefined } from 'twenty-shared/utils';
 import { Section } from 'twenty-ui/components/layout';
 import { IconBriefcase, IconUsers } from 'twenty-ui/icon';
 import { Card } from 'twenty-ui/primitives/surfaces';
@@ -31,7 +32,9 @@ type SettingsAccountsMessageChannelDetailsProps = {
     | 'isSyncEnabled'
     | 'messageFolderImportPolicy'
     | 'type'
-  >;
+  > & {
+    connectedAccount?: MessageChannel['connectedAccount'];
+  };
 };
 
 type MessageChannelUpdateInput = Partial<{
@@ -90,7 +93,9 @@ export const SettingsAccountsMessageChannelDetails = ({
   };
 
   const supportsFolderImportPolicy =
-    messageChannel.type === MessageChannelType.EMAIL;
+    messageChannel.type === MessageChannelType.EMAIL ||
+    (messageChannel.type === MessageChannelType.EMAIL_GROUP &&
+      isDefined(messageChannel.connectedAccount?.connectionParameters?.IMAP));
 
   return (
     <StyledDetailsContainer>

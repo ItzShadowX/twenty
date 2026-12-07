@@ -9,7 +9,6 @@ import { AddPeopleToMessageListJobService } from 'src/modules/emailing/services/
 import { AddPeopleToMessageListService } from 'src/modules/emailing/services/add-people-to-message-list.service';
 import { BillingModule } from 'src/engine/core-modules/billing/billing.module';
 import { EmailingDomainModule } from 'src/engine/core-modules/emailing-domain/emailing-domain.module';
-import { EmailingDomainEntity } from 'src/engine/core-modules/emailing-domain/emailing-domain.entity';
 import { ShortLinkModule } from 'src/engine/core-modules/short-link/short-link.module';
 import { ClickHouseModule } from 'src/database/clickhouse/clickhouse.module';
 import { MetricsModule } from 'src/engine/core-modules/metrics/metrics.module';
@@ -86,7 +85,6 @@ import { SendCampaignTool } from 'src/modules/emailing/tools/send-campaign.tool'
     ShortLinkModule,
     TypeOrmModule.forFeature([
       MessageChannelEntity,
-      EmailingDomainEntity,
       UnsubscribeTopicEntity,
       WorkspaceEntity,
     ]),
@@ -123,7 +121,6 @@ import { SendCampaignTool } from 'src/modules/emailing/tools/send-campaign.tool'
     MessageListResolver,
     MessageSuppressionResolver,
     UnsubscribeTopicResolver,
-    provideWorkspaceScopedRepository(EmailingDomainEntity),
     CampaignTrackingContentService,
     CampaignEngagementCaptureService,
     CampaignEngagementRecordingService,

@@ -65,7 +65,11 @@ export const CampaignDetailsFields = ({
   };
 
   const senderOptions: SelectOption<string>[] = channels
-    .filter((channel) => channel.type === MessageChannelType.EMAIL_GROUP)
+    .filter(
+      (channel) =>
+        channel.type === MessageChannelType.EMAIL_GROUP &&
+        isDefined(channel.connectedAccount?.connectionParameters?.SMTP),
+    )
     .map((channel) => channel.connectedAccount?.handle)
     .filter(isDefined)
     .map((handle) => ({ label: handle, value: handle }));

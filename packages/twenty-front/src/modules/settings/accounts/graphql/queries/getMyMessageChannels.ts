@@ -24,6 +24,9 @@ export const GET_MY_MESSAGE_CHANNELS = gql`
       connectedAccount {
         id
         handle
+        provider
+        authFailedAt
+        connectionParameters
       }
       createdAt
       updatedAt

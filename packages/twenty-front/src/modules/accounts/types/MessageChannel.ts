@@ -1,11 +1,28 @@
 import {
-  type MessageChannelType,
+  type ConnectedAccountProvider,
   type MessageChannelContactAutoCreationPolicy,
   type MessageChannelSyncStage,
   type MessageChannelSyncStatus,
+  type MessageChannelType,
   type MessageFolderImportPolicy,
 } from 'twenty-shared/types';
-import { type MessageChannelVisibility } from '~/generated-metadata/graphql';
+import {
+  type EmailConnectionSecurity,
+  type MessageChannelVisibility,
+} from '~/generated-metadata/graphql';
+
+export type PublicProtocolConnectionParameters = {
+  host: string;
+  port: number;
+  username?: string;
+  connectionSecurity?: EmailConnectionSecurity;
+};
+
+export type PublicEmailConnectionParameters = {
+  name?: string | null;
+  IMAP?: PublicProtocolConnectionParameters;
+  SMTP?: PublicProtocolConnectionParameters;
+};
 
 export type MessageChannel = {
   id: string;
@@ -28,6 +45,9 @@ export type MessageChannel = {
   connectedAccount: {
     id: string;
     handle: string;
+    provider?: ConnectedAccountProvider;
+    authFailedAt?: string | null;
+    connectionParameters?: PublicEmailConnectionParameters | null;
   } | null;
   createdAt: string;
   updatedAt: string;

@@ -52,6 +52,13 @@ export class ImapSmtpMessageOutboundService implements MessageOutboundDriver {
 
     this.assertHandleIsDefined(handle);
 
+    const messageChannel = await this.messageChannelRepository.findOne({
+      where: {
+        connectedAccountId: connectedAccount.id,
+        handle: handle,
+      },
+    });
+
     const from = formatMessageFromHeader({
       fromEmail: isNonEmptyString(sendMessageInput.fromHandle)
         ? getConnectedAccountSendableHandleOrThrow({
@@ -59,7 +66,7 @@ export class ImapSmtpMessageOutboundService implements MessageOutboundDriver {
             requestedFromHandle: sendMessageInput.fromHandle,
           })
         : handle,
-      fromName: connectionParameters?.name,
+      fromName: messageChannel?.displayName ?? connectionParameters?.name,
     });
 
     const messageBuffer = await this.compileRawMessage(from, sendMessageInput);
@@ -77,37 +84,32 @@ export class ImapSmtpMessageOutboundService implements MessageOutboundDriver {
         connectedAccount.id,
       );
 
-      const messageChannel = await this.messageChannelRepository.findOne({
-        where: {
-          connectedAccountId: connectedAccount.id,
-          handle: handle,
-        },
-      });
+      try {
+        let sentFolder: MessageFolderEntity | null = null;
 
-      let sentFolder: MessageFolderEntity | null = null;
-
-      if (isDefined(messageChannel)) {
-        sentFolder = await this.messageFolderRepository.findOne(
-          connectedAccount.workspaceId,
-          {
-            where: {
-              messageChannelId: messageChannel.id,
-              isSentFolder: true,
+        if (isDefined(messageChannel)) {
+          sentFolder = await this.messageFolderRepository.findOne(
+            connectedAccount.workspaceId,
+            {
+              where: {
+                messageChannelId: messageChannel.id,
+                isSentFolder: true,
+              },
             },
-          },
+          );
+        }
+
+        const sentFolderPath = getImapFolderPath(
+          sentFolder?.externalId,
+          imapClient,
         );
+
+        if (isDefined(sentFolderPath)) {
+          await imapClient.append(sentFolderPath, messageBuffer);
+        }
+      } finally {
+        await this.imapClientProvider.closeClient(imapClient);
       }
-
-      const sentFolderPath = getImapFolderPath(
-        sentFolder?.externalId,
-        imapClient,
-      );
-
-      if (isDefined(sentFolderPath)) {
-        await imapClient.append(sentFolderPath, messageBuffer);
-      }
-
-      await this.imapClientProvider.closeClient(imapClient);
     }
 
     return {

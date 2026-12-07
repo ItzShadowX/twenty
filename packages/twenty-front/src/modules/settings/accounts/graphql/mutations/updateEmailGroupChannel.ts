@@ -5,6 +5,16 @@ export const UPDATE_EMAIL_GROUP_CHANNEL = gql`
     updateEmailGroupChannel(input: $input) {
       id
       displayName
+      isSyncEnabled
+      syncStatus
+      syncStage
+      connectedAccount {
+        id
+        handle
+        provider
+        authFailedAt
+        connectionParameters
+      }
     }
   }
 `;

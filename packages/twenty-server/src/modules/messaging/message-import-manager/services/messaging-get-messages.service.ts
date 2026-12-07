@@ -55,6 +55,7 @@ export class MessagingGetMessagesService {
           connectedAccount,
         );
       case ConnectedAccountProvider.IMAP_SMTP_CALDAV:
+      case ConnectedAccountProvider.EMAIL_GROUP:
         return this.imapGetMessagesService.getMessages(
           messageIds,
           connectedAccount,

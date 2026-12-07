@@ -25,11 +25,8 @@ import { MessagingOngoingStaleCronJob } from 'src/modules/messaging/message-impo
 import { MessagingRelaunchFailedMessageChannelsCronJob } from 'src/modules/messaging/message-import-manager/crons/jobs/messaging-relaunch-failed-message-channels.cron.job';
 import { MessagingGmailDriverModule } from 'src/modules/messaging/message-import-manager/drivers/gmail/messaging-gmail-driver.module';
 import { MessagingIMAPDriverModule } from 'src/modules/messaging/message-import-manager/drivers/imap/messaging-imap-driver.module';
-import { MessagingInboundEmailDriverModule } from 'src/modules/messaging/message-import-manager/drivers/inbound-email/messaging-inbound-email-driver.module';
-import { InboundEmailImportService } from 'src/modules/messaging/message-import-manager/drivers/inbound-email/services/inbound-email-import.service';
 import { MessagingMicrosoftDriverModule } from 'src/modules/messaging/message-import-manager/drivers/microsoft/messaging-microsoft-driver.module';
 import { MessagingCleanCacheJob } from 'src/modules/messaging/message-import-manager/jobs/messaging-clean-cache';
-import { MessagingInboundEmailImportJob } from 'src/modules/messaging/message-import-manager/jobs/messaging-inbound-email-import.job';
 import { MessagingMessageListFetchJob } from 'src/modules/messaging/message-import-manager/jobs/messaging-message-list-fetch.job';
 import { MessagingMessagesImportJob } from 'src/modules/messaging/message-import-manager/jobs/messaging-messages-import.job';
 import { MessagingOngoingStaleJob } from 'src/modules/messaging/message-import-manager/jobs/messaging-ongoing-stale.job';
@@ -63,7 +60,6 @@ import { BlocklistRepository } from 'src/modules/blocklist/repositories/blocklis
     MessagingGmailDriverModule,
     MessagingMicrosoftDriverModule,
     MessagingIMAPDriverModule,
-    MessagingInboundEmailDriverModule,
     MessagingRemoteAttachmentModule,
     MessagingCommonModule,
     TypeOrmModule.forFeature([
@@ -98,7 +94,6 @@ import { BlocklistRepository } from 'src/modules/blocklist/repositories/blocklis
     MessagingOngoingStaleCronJob,
     MessagingRelaunchFailedMessageChannelsCronJob,
     MessagingCleanCacheJob,
-    MessagingInboundEmailImportJob,
     MessagingMessageService,
     MessagingMessageFolderAssociationService,
     MessagingMessageAttachmentService,
@@ -114,7 +109,6 @@ import { BlocklistRepository } from 'src/modules/blocklist/repositories/blocklis
     MessagingDeleteFolderMessagesService,
     MessagingImportFolderMessagesService,
     MessagingDeleteGroupEmailMessagesService,
-    InboundEmailImportService,
     provideWorkspaceScopedRepository(MessageFolderEntity),
     provideWorkspaceScopedRepository(FileEntity),
   ],

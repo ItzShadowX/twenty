@@ -1,20 +1,23 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
 
 import { msg } from '@lingui/core/macro';
 import { isNonEmptyString } from '@sniptt/guards';
 import { type APP_LOCALES, SOURCE_LOCALE } from 'twenty-shared/translations';
-import { MessageCampaignStatus } from 'twenty-shared/types';
-import { getDomainFromEmail, isDefined } from 'twenty-shared/utils';
+import {
+  MessageCampaignStatus,
+  MessageChannelType,
+} from 'twenty-shared/types';
+import { isDefined } from 'twenty-shared/utils';
+import { Repository } from 'typeorm';
 import { z } from 'zod';
 
 import { CAMPAIGN_SEND_RETRY_BACKOFF } from 'src/engine/core-modules/emailing-domain/constants/campaign-send-retry-backoff.constant';
 import { CAMPAIGN_SEND_RETRY_LIMIT } from 'src/engine/core-modules/emailing-domain/constants/campaign-send-retry-limit.constant';
 import { MATERIALIZE_CAMPAIGN_JOB } from 'src/engine/core-modules/emailing-domain/constants/campaign.constant';
-import { type PreviewMessageCampaignSendOutputDTO } from 'src/engine/core-modules/emailing-domain/dtos/preview-message-campaign-send-output.dto';
-import { EmailingDomainStatus } from 'src/engine/core-modules/emailing-domain/drivers/types/emailing-domain-status.type';
+import { EmailingDomainDriver } from 'src/engine/core-modules/emailing-domain/drivers/types/emailing-domain-driver.type';
 import { type EmailingDomainSendEmailResult } from 'src/engine/core-modules/emailing-domain/drivers/types/emailing-domain-send-email-result.type';
-import { UnsubscribeHostnameStatus } from 'src/engine/core-modules/emailing-domain/drivers/types/unsubscribe-hostname-status.type';
-import { EmailingDomainEntity } from 'src/engine/core-modules/emailing-domain/emailing-domain.entity';
+import { type PreviewMessageCampaignSendOutputDTO } from 'src/engine/core-modules/emailing-domain/dtos/preview-message-campaign-send-output.dto';
 import {
   EmailingDomainException,
   EmailingDomainExceptionCode,
@@ -26,12 +29,11 @@ import { InjectMessageQueue } from 'src/engine/core-modules/message-queue/decora
 import { MessageQueue } from 'src/engine/core-modules/message-queue/message-queue.constants';
 import { MessageQueueService } from 'src/engine/core-modules/message-queue/services/message-queue.service';
 import { ThrottlerService } from 'src/engine/core-modules/throttler/throttler.service';
+import { TwentyConfigService } from 'src/engine/core-modules/twenty-config/twenty-config.service';
 import { type UsageSpenders } from 'src/engine/core-modules/usage/types/usage-spenders.type';
-import { MessageChannelMetadataService } from 'src/engine/metadata-modules/message-channel/message-channel-metadata.service';
+import { MessageChannelEntity } from 'src/engine/metadata-modules/message-channel/entities/message-channel.entity';
 import { RolePermissionsService } from 'src/engine/permissions/role-permissions.service';
 import { WorkspaceOrmManager } from 'src/engine/twenty-orm/workspace-orm.manager';
-import { InjectWorkspaceScopedRepository } from 'src/engine/twenty-orm/workspace-scoped-repository/inject-workspace-scoped-repository.decorator';
-import { WorkspaceScopedRepository } from 'src/engine/twenty-orm/workspace-scoped-repository/workspace-scoped-repository';
 import { CampaignVariableService } from 'src/modules/emailing/services/campaign-variable.service';
 import { EmailBillingService } from 'src/modules/emailing/services/email-billing.service';
 import { buildCampaignNotSendableExceptions } from 'src/modules/emailing/utils/build-campaign-not-sendable-exceptions.util';
@@ -55,13 +57,12 @@ export class MessageCampaignService {
   private readonly logger = new Logger(MessageCampaignService.name);
 
   constructor(
-    @InjectWorkspaceScopedRepository(EmailingDomainEntity)
-    private readonly emailingDomainRepository: WorkspaceScopedRepository<EmailingDomainEntity>,
+    @InjectRepository(MessageChannelEntity)
+    private readonly messageChannelRepository: Repository<MessageChannelEntity>,
     @InjectMessageQueue(MessageQueue.campaignQueue)
     private readonly messageQueueService: MessageQueueService,
     private readonly emailingDomainSenderService: EmailingDomainSenderService,
     private readonly workspaceOrmManager: WorkspaceOrmManager,
-    private readonly messageChannelMetadataService: MessageChannelMetadataService,
     private readonly rolePermissionsService: RolePermissionsService,
     private readonly campaignVariableService: CampaignVariableService,
     private readonly messageCampaignAudienceService: MessageCampaignAudienceService,
@@ -69,6 +70,7 @@ export class MessageCampaignService {
     private readonly throttlerService: ThrottlerService,
     private readonly emailBillingService: EmailBillingService,
     private readonly i18nService: I18nService,
+    private readonly twentyConfigService: TwentyConfigService,
   ) {}
 
   async send({
@@ -179,10 +181,9 @@ export class MessageCampaignService {
       });
 
     const {
-      fromAddress,
       status,
       scheduledAt: currentScheduledAt,
-      emailingDomain,
+      messageChannel,
       sendableRecipients,
       audience,
     } = await this.checkCampaignSendOrThrow({
@@ -202,16 +203,8 @@ export class MessageCampaignService {
       );
     }
 
-    const messageChannel =
-      await this.messageChannelMetadataService.getOrCreateEmailGroupChannel({
-        fromAddress,
-        userWorkspaceId,
-        workspaceId,
-      });
-
     return {
       roleIds,
-      emailingDomainId: emailingDomain.id,
       messageChannelId: messageChannel.id,
       sendableRecipients,
       audience,
@@ -258,7 +251,7 @@ export class MessageCampaignService {
         };
       });
 
-    const emailingDomain = await this.findSendReadyEmailingDomainOrThrow({
+    const messageChannel = await this.findSendReadyEmailGroupChannelOrThrow({
       workspaceId,
       fromAddress,
     });
@@ -288,7 +281,7 @@ export class MessageCampaignService {
       fromAddress,
       status,
       scheduledAt,
-      emailingDomain,
+      messageChannel,
       sendableRecipients,
       audience,
     };
@@ -309,8 +302,7 @@ export class MessageCampaignService {
     from: MessageCampaignStatus;
     fromScheduledAt?: Date;
   }): Promise<SendCampaignResult> {
-    const { roleIds, emailingDomainId, messageChannelId, sendableRecipients } =
-      prepared;
+    const { roleIds, messageChannelId, sendableRecipients } = prepared;
 
     const claimed =
       await this.messageCampaignLifecycleService.transitionCampaignStatus({
@@ -337,7 +329,6 @@ export class MessageCampaignService {
           workspaceId,
           campaignId,
           messageChannelId,
-          emailingDomainId,
           userWorkspaceId,
           recipients: sendableRecipients,
         },
@@ -437,7 +428,7 @@ export class MessageCampaignService {
       spenders,
     });
 
-    const emailingDomain = await this.findSendReadyEmailingDomainOrThrow({
+    const messageChannel = await this.findSendReadyEmailGroupChannelOrThrow({
       workspaceId,
       fromAddress,
     });
@@ -470,7 +461,7 @@ export class MessageCampaignService {
 
     const result = await this.emailingDomainSenderService.sendEmail(
       workspaceId,
-      emailingDomain.id,
+      messageChannel.id,
       {
         from: fromAddress,
         to: [toAddress],
@@ -515,42 +506,57 @@ export class MessageCampaignService {
       });
   }
 
-  private async findSendReadyEmailingDomainOrThrow({
+  private async findSendReadyEmailGroupChannelOrThrow({
     workspaceId,
     fromAddress,
   }: {
     workspaceId: string;
     fromAddress: string;
-  }): Promise<EmailingDomainEntity> {
-    const emailingDomain = await this.emailingDomainRepository.findOne(
-      workspaceId,
-      {
-        where: {
-          domain: getDomainFromEmail(fromAddress)?.toLowerCase(),
-          status: EmailingDomainStatus.VERIFIED,
-        },
+  }): Promise<MessageChannelEntity> {
+    const normalizedFrom = fromAddress.trim().toLowerCase();
+    const channels = await this.messageChannelRepository.find({
+      where: {
+        workspaceId,
+        type: MessageChannelType.EMAIL_GROUP,
       },
+      relations: { connectedAccount: true },
+    });
+
+    const channel = channels.find(
+      (candidate) =>
+        isDefined(candidate.connectedAccount) &&
+        candidate.connectedAccount.handle.trim().toLowerCase() ===
+          normalizedFrom,
     );
 
-    if (!isDefined(emailingDomain)) {
+    if (!isDefined(channel) || !isDefined(channel.connectedAccount)) {
       throw new EmailingDomainException(
-        `No verified emailing domain matches the from address ${fromAddress}`,
+        `No communication email channel matches the from address ${fromAddress}`,
         EmailingDomainExceptionCode.EMAILING_DOMAIN_NOT_VERIFIED,
+        {
+          userFriendlyMessage: msg`No communication email channel is configured for ${fromAddress}. Add it under Settings → Communications.`,
+        },
       );
     }
+
+    const isLogDriver =
+      this.twentyConfigService.get('EMAILING_DOMAIN_DRIVER') ===
+      EmailingDomainDriver.LOG;
 
     if (
-      emailingDomain.unsubscribeHostnameStatus !==
-        UnsubscribeHostnameStatus.ACTIVE ||
-      !isNonEmptyString(emailingDomain.unsubscribeHostname)
+      !isLogDriver &&
+      !isDefined(channel.connectedAccount.connectionParameters?.SMTP)
     ) {
       throw new EmailingDomainException(
-        `Cannot send email for ${emailingDomain.domain}: unsubscribe domain is not active (status: ${emailingDomain.unsubscribeHostnameStatus})`,
-        EmailingDomainExceptionCode.EMAILING_DOMAIN_UNSUBSCRIBE_NOT_READY,
+        `Communication email channel ${fromAddress} does not have SMTP configured`,
+        EmailingDomainExceptionCode.EMAILING_DOMAIN_NOT_VERIFIED,
+        {
+          userFriendlyMessage: msg`Configure SMTP settings for ${fromAddress} under Settings → Communications before sending campaigns.`,
+        },
       );
     }
 
-    return emailingDomain;
+    return channel;
   }
 
   private async previewCampaignAudienceOrNull({

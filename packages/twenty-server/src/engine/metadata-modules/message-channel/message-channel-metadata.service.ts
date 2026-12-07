@@ -1,10 +1,9 @@
-import { randomBytes } from 'crypto';
-
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 
+import { msg } from '@lingui/core/macro';
 import { isNonEmptyString } from '@sniptt/guards';
-import { getDomainFromEmail, isDefined } from 'twenty-shared/utils';
+import { isDefined } from 'twenty-shared/utils';
 import { In, Repository } from 'typeorm';
 
 import {
@@ -17,12 +16,14 @@ import {
   MessageChannelVisibility,
 } from 'twenty-shared/types';
 
-import { ChannelVisibilityRuleSyncSchedulerService } from 'src/engine/permissions/channel-visibility/services/channel-visibility-rule-sync-scheduler.service';
-import { EmailingDomainDriver } from 'src/engine/core-modules/emailing-domain/drivers/types/emailing-domain-driver.type';
 import { EmailingDomainService } from 'src/engine/core-modules/emailing-domain/services/emailing-domain.service';
-import { StorageDriverType } from 'src/engine/core-modules/file-storage/interfaces/file-storage.interface';
-import { TwentyConfigService } from 'src/engine/core-modules/twenty-config/twenty-config.service';
+import { type EmailAccountConnectionParametersInput } from 'src/engine/core-modules/imap-smtp-caldav-connection/dtos/imap-smtp-caldav-connection.input';
+import { ImapSmtpCaldavService } from 'src/engine/core-modules/imap-smtp-caldav-connection/services/imap-smtp-caldav-connection.service';
+import { InjectMessageQueue } from 'src/engine/core-modules/message-queue/decorators/message-queue.decorator';
+import { MessageQueue } from 'src/engine/core-modules/message-queue/message-queue.constants';
+import { MessageQueueService } from 'src/engine/core-modules/message-queue/services/message-queue.service';
 import { ConnectedAccountMetadataService } from 'src/engine/metadata-modules/connected-account/connected-account-metadata.service';
+import { ConnectedAccountTokenEncryptionService } from 'src/engine/metadata-modules/connected-account/services/connected-account-token-encryption.service';
 import { MESSAGE_CHANNEL_DELETED_EVENT } from 'src/engine/metadata-modules/message-channel/constants/message-channel-deleted.constant';
 import { CreateEmailGroupChannelOutput } from 'src/engine/metadata-modules/message-channel/dtos/create-email-group-channel.output';
 import { MessageChannelDTO } from 'src/engine/metadata-modules/message-channel/dtos/message-channel.dto';
@@ -32,22 +33,32 @@ import {
   MessageChannelExceptionCode,
 } from 'src/engine/metadata-modules/message-channel/message-channel.exception';
 import { type MessageChannelDeletedEvent } from 'src/engine/metadata-modules/message-channel/types/message-channel-deleted.type';
+import { ChannelVisibilityRuleSyncSchedulerService } from 'src/engine/permissions/channel-visibility/services/channel-visibility-rule-sync-scheduler.service';
 import { WorkspaceEventEmitter } from 'src/engine/workspace-event-emitter/workspace-event-emitter';
-import { INBOUND_EMAIL_LOCAL_PART_PREFIX } from 'src/modules/messaging/message-import-manager/drivers/inbound-email/constants/inbound-email-local-part-prefix.constant';
-import { INBOUND_EMAIL_LOCAL_PART_RANDOM_BYTES } from 'src/modules/messaging/message-import-manager/drivers/inbound-email/constants/inbound-email-local-part-random-bytes.constant';
 import { MessageChannelSyncStatusService } from 'src/modules/messaging/common/services/message-channel-sync-status.service';
+import { SyncMessageFoldersService } from 'src/modules/messaging/message-folder-manager/services/sync-message-folders.service';
+import {
+  MessagingMessageListFetchJob,
+  type MessagingMessageListFetchJobData,
+} from 'src/modules/messaging/message-import-manager/jobs/messaging-message-list-fetch.job';
 
 @Injectable()
 export class MessageChannelMetadataService {
+  private readonly logger = new Logger(MessageChannelMetadataService.name);
+
   constructor(
     @InjectRepository(MessageChannelEntity)
     private readonly repository: Repository<MessageChannelEntity>,
     private readonly connectedAccountMetadataService: ConnectedAccountMetadataService,
-    private readonly twentyConfigService: TwentyConfigService,
     private readonly emailingDomainService: EmailingDomainService,
     private readonly workspaceEventEmitter: WorkspaceEventEmitter,
     private readonly channelVisibilityRuleSyncSchedulerService: ChannelVisibilityRuleSyncSchedulerService,
     private readonly messageChannelSyncStatusService: MessageChannelSyncStatusService,
+    private readonly imapSmtpCaldavService: ImapSmtpCaldavService,
+    private readonly connectedAccountTokenEncryptionService: ConnectedAccountTokenEncryptionService,
+    private readonly syncMessageFoldersService: SyncMessageFoldersService,
+    @InjectMessageQueue(MessageQueue.messagingQueue)
+    private readonly messageQueueService: MessageQueueService,
   ) {}
 
   async getImportProgress({
@@ -276,83 +287,90 @@ export class MessageChannelMetadataService {
   async createEmailGroupChannel({
     handle,
     displayName,
+    connectionParameters,
     userWorkspaceId,
     workspaceId,
   }: {
     handle: string;
     displayName?: string;
+    connectionParameters: EmailAccountConnectionParametersInput;
     userWorkspaceId: string;
     workspaceId: string;
   }): Promise<CreateEmailGroupChannelOutput> {
-    const inboundEmailDomain = this.twentyConfigService.get(
-      'INBOUND_EMAIL_DOMAIN',
-    );
-    const emailingDomainDriver = this.twentyConfigService.get(
-      'EMAILING_DOMAIN_DRIVER',
-    );
-    const isEmailingDomainInDemoMode =
-      emailingDomainDriver === EmailingDomainDriver.LOG;
+    const normalizedHandle = handle.trim().toLowerCase();
 
-    const isInboundMessageStoreConfigured =
-      emailingDomainDriver === EmailingDomainDriver.RESEND
-        ? isNonEmptyString(this.twentyConfigService.get('RESEND_API_KEY'))
-        : this.twentyConfigService.get('STORAGE_TYPE') ===
-          StorageDriverType.S_3;
+    this.assertEmailGroupConnectionProtocolsOrThrow(connectionParameters);
 
-    if (
-      !isEmailingDomainInDemoMode &&
-      (!isNonEmptyString(inboundEmailDomain) ||
-        !isInboundMessageStoreConfigured)
-    ) {
+    const existingChannels = await this.repository.find({
+      where: { workspaceId, type: MessageChannelType.EMAIL_GROUP },
+      relations: { connectedAccount: true },
+    });
+
+    const duplicateChannel = existingChannels.find(
+      (channel) =>
+        channel.connectedAccount?.handle.trim().toLowerCase() ===
+        normalizedHandle,
+    );
+
+    if (isDefined(duplicateChannel)) {
       throw new MessageChannelException(
-        'Email handles are not configured: INBOUND_EMAIL_DOMAIN must be set, plus S3 storage for the AWS_SES driver or RESEND_API_KEY for the RESEND driver',
-        MessageChannelExceptionCode.EMAIL_GROUP_NOT_CONFIGURED,
+        `Email channel for ${normalizedHandle} already exists in workspace ${workspaceId}`,
+        MessageChannelExceptionCode.INVALID_MESSAGE_CHANNEL_INPUT,
+        {
+          userFriendlyMessage: msg`An email channel for ${normalizedHandle} already exists in this workspace.`,
+        },
       );
     }
 
-    const sendDomain = getDomainFromEmail(handle)?.toLowerCase();
+    const trimmedDisplayName = displayName?.trim();
+    const resolvedDisplayName = isNonEmptyString(trimmedDisplayName)
+      ? trimmedDisplayName
+      : null;
 
-    if (isNonEmptyString(sendDomain)) {
-      await this.emailingDomainService.ensureEmailingDomain(
-        sendDomain,
+    const validatedConnectionParameters =
+      await this.imapSmtpCaldavService.validateAndTestConnectionParameters({
+        connectionParameters: {
+          name: resolvedDisplayName,
+          IMAP: connectionParameters.IMAP,
+          SMTP: connectionParameters.SMTP,
+        },
+        handle: normalizedHandle,
+        existingConnectionParameters: null,
+      });
+
+    const encryptedConnectionParameters =
+      this.connectedAccountTokenEncryptionService.encryptConnectionParameters({
+        connectionParameters: validatedConnectionParameters,
         workspaceId,
-      );
-    }
-
-    const localPart =
-      INBOUND_EMAIL_LOCAL_PART_PREFIX +
-      randomBytes(INBOUND_EMAIL_LOCAL_PART_RANDOM_BYTES).toString('hex');
-
-    const forwardingDomain = isNonEmptyString(inboundEmailDomain)
-      ? inboundEmailDomain
-      : 'demo.invalid';
-
-    const forwardingAddress = `${localPart}@${forwardingDomain}`;
+      });
 
     const connectedAccount = await this.connectedAccountMetadataService.create({
       workspaceId,
-      handle,
+      handle: normalizedHandle,
       provider: ConnectedAccountProvider.EMAIL_GROUP,
       userWorkspaceId,
       accessToken: null,
       refreshToken: null,
+      connectionParameters: encryptedConnectionParameters,
       scope: 'WORKSPACE',
     });
 
-    const trimmedDisplayName = displayName?.trim();
+    const hasImap = isDefined(validatedConnectionParameters.IMAP);
 
     const messageChannel = await this.create({
       workspaceId,
-      handle: forwardingAddress,
-      displayName: isNonEmptyString(trimmedDisplayName)
-        ? trimmedDisplayName
-        : null,
+      handle: normalizedHandle,
+      displayName: resolvedDisplayName,
       connectedAccountId: connectedAccount.id,
       type: MessageChannelType.EMAIL_GROUP,
       visibility: MessageChannelVisibility.SHARE_EVERYTHING,
-      syncStage: MessageChannelSyncStage.MESSAGE_LIST_FETCH_PENDING,
-      syncStatus: MessageChannelSyncStatus.ACTIVE,
-      isSyncEnabled: true,
+      syncStage: hasImap
+        ? MessageChannelSyncStage.MESSAGE_LIST_FETCH_PENDING
+        : MessageChannelSyncStage.PENDING_CONFIGURATION,
+      syncStatus: hasImap
+        ? MessageChannelSyncStatus.ACTIVE
+        : MessageChannelSyncStatus.NOT_SYNCED,
+      isSyncEnabled: hasImap,
       isContactAutoCreationEnabled: true,
       contactAutoCreationPolicy:
         MessageChannelContactAutoCreationPolicy.SENT_AND_RECEIVED,
@@ -361,37 +379,14 @@ export class MessageChannelMetadataService {
       pendingGroupEmailsAction: MessageChannelPendingGroupEmailsAction.NONE,
     });
 
-    return { messageChannel, forwardingAddress };
-  }
-
-  async getOrCreateEmailGroupChannel({
-    fromAddress,
-    userWorkspaceId,
-    workspaceId,
-  }: {
-    fromAddress: string;
-    userWorkspaceId: string;
-    workspaceId: string;
-  }): Promise<MessageChannelDTO> {
-    const existingChannel = await this.repository.findOne({
-      where: {
+    if (hasImap) {
+      await this.triggerInitialImapSync({
+        messageChannelId: messageChannel.id,
         workspaceId,
-        type: MessageChannelType.EMAIL_GROUP,
-        connectedAccount: { handle: fromAddress },
-      },
-    });
-
-    if (existingChannel) {
-      return existingChannel;
+      });
     }
 
-    const { messageChannel } = await this.createEmailGroupChannel({
-      handle: fromAddress,
-      userWorkspaceId,
-      workspaceId,
-    });
-
-    return messageChannel;
+    return { messageChannel };
   }
 
   async delete({
@@ -423,11 +418,13 @@ export class MessageChannelMetadataService {
   async updateEmailGroupChannel({
     id,
     displayName,
+    connectionParameters,
     userWorkspaceId,
     workspaceId,
   }: {
     id: string;
     displayName?: string | null;
+    connectionParameters?: EmailAccountConnectionParametersInput;
     userWorkspaceId: string;
     workspaceId: string;
   }): Promise<MessageChannelDTO> {
@@ -444,20 +441,118 @@ export class MessageChannelMetadataService {
       );
     }
 
-    // An omitted displayName leaves the current one untouched; an explicit null clears it
+    const connectedAccount =
+      await this.connectedAccountMetadataService.findById({
+        id: messageChannel.connectedAccountId,
+        workspaceId,
+      });
+
+    if (!isDefined(connectedAccount)) {
+      throw new MessageChannelException(
+        `Connected account ${messageChannel.connectedAccountId} of message channel ${id} not found`,
+        MessageChannelExceptionCode.MESSAGE_CHANNEL_NOT_FOUND,
+      );
+    }
+
+    const resolvedDisplayName =
+      displayName === undefined
+        ? messageChannel.displayName
+        : isNonEmptyString(displayName?.trim())
+          ? displayName.trim()
+          : null;
+
+    if (isDefined(connectionParameters)) {
+      this.assertEmailGroupConnectionProtocolsOrThrow(connectionParameters);
+
+      const existingPlaintextConnectionParameters = isDefined(
+        connectedAccount.connectionParameters,
+      )
+        ? this.connectedAccountTokenEncryptionService.decryptConnectionParameters(
+            {
+              connectionParameters: connectedAccount.connectionParameters,
+              workspaceId,
+            },
+          )
+        : null;
+
+      const validatedConnectionParameters =
+        await this.imapSmtpCaldavService.validateAndTestConnectionParameters({
+          connectionParameters: {
+            name: resolvedDisplayName,
+            IMAP: connectionParameters.IMAP,
+            SMTP: connectionParameters.SMTP,
+          },
+          handle: connectedAccount.handle,
+          existingConnectionParameters: existingPlaintextConnectionParameters,
+        });
+
+      const encryptedConnectionParameters =
+        this.connectedAccountTokenEncryptionService.encryptConnectionParameters(
+          {
+            connectionParameters: validatedConnectionParameters,
+            workspaceId,
+          },
+        );
+
+      await this.connectedAccountMetadataService.update({
+        id: connectedAccount.id,
+        workspaceId,
+        data: {
+          connectionParameters: encryptedConnectionParameters,
+          authFailedAt: null,
+          authFailedReason: null,
+        },
+      });
+
+      const hasImap = isDefined(validatedConnectionParameters.IMAP);
+
+      const updatedChannel = await this.update({
+        id,
+        workspaceId,
+        data: {
+          displayName: resolvedDisplayName,
+          isSyncEnabled: hasImap,
+          syncStage: hasImap
+            ? MessageChannelSyncStage.MESSAGE_LIST_FETCH_PENDING
+            : MessageChannelSyncStage.PENDING_CONFIGURATION,
+          syncStatus: hasImap
+            ? MessageChannelSyncStatus.ACTIVE
+            : MessageChannelSyncStatus.NOT_SYNCED,
+        },
+      });
+
+      if (hasImap) {
+        await this.triggerInitialImapSync({
+          messageChannelId: updatedChannel.id,
+          workspaceId,
+        });
+      }
+
+      return updatedChannel;
+    }
+
     if (displayName === undefined) {
       return messageChannel;
     }
 
-    const trimmedDisplayName = displayName?.trim();
+    if (isDefined(connectedAccount.connectionParameters)) {
+      await this.connectedAccountMetadataService.update({
+        id: connectedAccount.id,
+        workspaceId,
+        data: {
+          connectionParameters: {
+            ...connectedAccount.connectionParameters,
+            name: resolvedDisplayName,
+          },
+        },
+      });
+    }
 
     return this.update({
       id,
       workspaceId,
       data: {
-        displayName: isNonEmptyString(trimmedDisplayName)
-          ? trimmedDisplayName
-          : null,
+        displayName: resolvedDisplayName,
       },
     });
   }
@@ -488,47 +583,78 @@ export class MessageChannelMetadataService {
       workspaceId,
     );
 
-    const connectedAccount =
-      await this.connectedAccountMetadataService.findById({
-        id: messageChannel.connectedAccountId,
-        workspaceId,
-      });
-    const sendDomain = getDomainFromEmail(
-      connectedAccount?.handle ?? '',
-    )?.toLowerCase();
-
     await this.connectedAccountMetadataService.delete({
       id: messageChannel.connectedAccountId,
       workspaceId,
     });
 
-    if (
-      isNonEmptyString(sendDomain) &&
-      !(await this.hasEmailGroupChannelForDomain(workspaceId, sendDomain))
-    ) {
-      await this.emailingDomainService.deleteEmailingDomainByDomainIfExists(
-        workspaceId,
-        sendDomain,
-      );
-    }
-
     return messageChannel;
   }
 
-  private async hasEmailGroupChannelForDomain(
-    workspaceId: string,
-    domain: string,
-  ): Promise<boolean> {
-    const emailGroupChannels = await this.repository.find({
-      where: { workspaceId, type: MessageChannelType.EMAIL_GROUP },
-      relations: { connectedAccount: true },
+  private assertEmailGroupConnectionProtocolsOrThrow(
+    connectionParameters: EmailAccountConnectionParametersInput,
+  ): void {
+    if (isDefined(connectionParameters.CALDAV)) {
+      throw new MessageChannelException(
+        'CalDAV is not supported on workspace communication email channels',
+        MessageChannelExceptionCode.INVALID_MESSAGE_CHANNEL_INPUT,
+        {
+          userFriendlyMessage: msg`Only SMTP and IMAP settings are supported for workspace email channels.`,
+        },
+      );
+    }
+
+    if (
+      !isDefined(connectionParameters.SMTP) &&
+      !isDefined(connectionParameters.IMAP)
+    ) {
+      throw new MessageChannelException(
+        'At least SMTP or IMAP connection parameters must be provided',
+        MessageChannelExceptionCode.INVALID_MESSAGE_CHANNEL_INPUT,
+        {
+          userFriendlyMessage: msg`Please configure at least SMTP or IMAP settings for this email channel.`,
+        },
+      );
+    }
+  }
+
+  private async triggerInitialImapSync({
+    messageChannelId,
+    workspaceId,
+  }: {
+    messageChannelId: string;
+    workspaceId: string;
+  }): Promise<void> {
+    const channelWithRelations = await this.repository.findOne({
+      where: { id: messageChannelId, workspaceId },
+      relations: ['connectedAccount', 'messageFolders'],
     });
 
-    return emailGroupChannels.some(
-      (channel) =>
-        isDefined(channel.connectedAccount) &&
-        getDomainFromEmail(channel.connectedAccount.handle)?.toLowerCase() ===
-          domain,
+    if (isDefined(channelWithRelations)) {
+      try {
+        await this.syncMessageFoldersService.syncMessageFolders({
+          messageChannel: channelWithRelations,
+          workspaceId,
+        });
+      } catch (error) {
+        this.logger.warn(
+          `Initial IMAP folder sync failed for email channel ${messageChannelId}, will retry on next scheduled sync: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
+
+    await this.messageChannelSyncStatusService.resetAndMarkAsMessagesListFetchPending(
+      [messageChannelId],
+      workspaceId,
+    );
+
+    await this.messageQueueService.add<MessagingMessageListFetchJobData>(
+      MessagingMessageListFetchJob.name,
+      { workspaceId, messageChannelId },
+      {
+        workspaceId,
+        isWorkspaceJob: true,
+      },
     );
   }
 }

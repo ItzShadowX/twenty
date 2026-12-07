@@ -309,7 +309,7 @@ export class MessageCampaignBatchDeliveryService {
     claimToken: string;
     claimedRecipients: BatchRecipient[];
   }): Promise<void> {
-    const { workspaceId, campaignId, emailingDomainId } = data;
+    const { workspaceId, campaignId, messageChannelId } = data;
 
     const { template, plainTextSourceHtml, campaignVariables } =
       await compileCampaignBatchTemplate({
@@ -347,7 +347,6 @@ export class MessageCampaignBatchDeliveryService {
     const trackedBatch = await this.campaignTrackingContentService
       .prepareBatch({
         workspaceId,
-        emailingDomainId,
         template,
         plainTextSourceHtml,
         campaignVariables,
@@ -373,7 +372,7 @@ export class MessageCampaignBatchDeliveryService {
     const providerOutcome = await this.emailingDomainSenderService
       .sendEmailBatch({
         workspaceId,
-        emailingDomainId,
+        messageChannelId,
         sendKind: 'MARKETING',
         from: fromAddress,
         template: trackedBatch.template,

@@ -4,16 +4,6 @@ export interface BaseDriverConfig {
   driver: EmailingDomainDriver;
 }
 
-export interface AwsSesDriverConfig extends BaseDriverConfig {
-  driver: EmailingDomainDriver.AWS_SES;
-  region: string;
-  accountId: string;
-  accessKeyId?: string;
-  secretAccessKey?: string;
-  sessionToken?: string;
-}
-
-export interface ResendDriverConfig extends BaseDriverConfig {
-  driver: EmailingDomainDriver.RESEND;
-  domainRegion?: string;
+export interface WorkspaceSmtpDriverConfig extends BaseDriverConfig {
+  driver: EmailingDomainDriver.SMTP;
 }

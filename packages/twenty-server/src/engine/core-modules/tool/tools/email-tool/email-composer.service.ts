@@ -411,7 +411,9 @@ export class EmailComposerService {
           );
 
     const isSmtpOnlyAccount =
-      connectedAccount.provider === ConnectedAccountProvider.IMAP_SMTP_CALDAV &&
+      (connectedAccount.provider ===
+        ConnectedAccountProvider.IMAP_SMTP_CALDAV ||
+        connectedAccount.provider === ConnectedAccountProvider.EMAIL_GROUP) &&
       !isDefined(connectedAccount.connectionParameters?.IMAP);
 
     if (!isSmtpOnlyAccount && !isDefined(messageChannel)) {

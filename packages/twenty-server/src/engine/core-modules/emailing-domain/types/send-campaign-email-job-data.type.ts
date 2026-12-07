@@ -4,7 +4,7 @@ export type SendCampaignEmailJobData = {
   messageId: string;
   personId: string;
   recipientEmail: string;
-  emailingDomainId: string;
+  messageChannelId: string;
   userWorkspaceId: string;
   rateLimitedAttemptCount?: number;
 };
