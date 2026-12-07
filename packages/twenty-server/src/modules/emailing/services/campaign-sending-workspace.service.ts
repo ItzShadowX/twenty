@@ -3,15 +3,16 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 
 import chunk from 'lodash.chunk';
+import { MessageChannelType } from 'twenty-shared/types';
 import { WorkspaceActivationStatus } from 'twenty-shared/workspace';
 import { IsNull, Repository } from 'typeorm';
 
-import { EmailingDomainEntity } from 'src/engine/core-modules/emailing-domain/emailing-domain.entity';
 import { type CampaignWorkspaceJobData } from 'src/engine/core-modules/emailing-domain/types/campaign-workspace-job-data.type';
 import { ExceptionHandlerService } from 'src/engine/core-modules/exception-handler/exception-handler.service';
 import { InjectMessageQueue } from 'src/engine/core-modules/message-queue/decorators/message-queue.decorator';
 import { MessageQueue } from 'src/engine/core-modules/message-queue/message-queue.constants';
 import { MessageQueueService } from 'src/engine/core-modules/message-queue/services/message-queue.service';
+import { MessageChannelEntity } from 'src/engine/metadata-modules/message-channel/entities/message-channel.entity';
 
 const ENQUEUE_BATCH_SIZE = 500;
 
@@ -19,8 +20,8 @@ const ENQUEUE_BATCH_SIZE = 500;
 export class CampaignSendingWorkspaceService {
   constructor(
     // eslint-disable-next-line twenty/prefer-workspace-scoped-repository
-    @InjectRepository(EmailingDomainEntity)
-    private readonly emailingDomainRepository: Repository<EmailingDomainEntity>,
+    @InjectRepository(MessageChannelEntity)
+    private readonly messageChannelRepository: Repository<MessageChannelEntity>,
     @InjectMessageQueue(MessageQueue.campaignQueue)
     private readonly messageQueueService: MessageQueueService,
     private readonly exceptionHandlerService: ExceptionHandlerService,
@@ -47,9 +48,10 @@ export class CampaignSendingWorkspaceService {
   }
 
   private async findSendingWorkspaceIds(): Promise<string[]> {
-    const emailingDomains = await this.emailingDomainRepository.find({
+    const emailGroupChannels = await this.messageChannelRepository.find({
       select: { workspaceId: true },
       where: {
+        type: MessageChannelType.EMAIL_GROUP,
         workspace: {
           deletedAt: IsNull(),
           activationStatus: WorkspaceActivationStatus.ACTIVE,
@@ -57,6 +59,8 @@ export class CampaignSendingWorkspaceService {
       },
     });
 
-    return [...new Set(emailingDomains.map(({ workspaceId }) => workspaceId))];
+    return [
+      ...new Set(emailGroupChannels.map(({ workspaceId }) => workspaceId)),
+    ];
   }
 }
