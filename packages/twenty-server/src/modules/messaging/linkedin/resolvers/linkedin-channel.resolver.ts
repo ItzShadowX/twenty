@@ -1,5 +1,5 @@
 import { UseFilters, UseGuards, UsePipes } from '@nestjs/common';
-import { Args, Mutation, Query } from '@nestjs/graphql';
+import { Args, Int, Mutation, Query } from '@nestjs/graphql';
 
 import { PermissionFlagType } from 'twenty-shared/constants';
 
@@ -14,8 +14,12 @@ import { AccessPolicyGuard } from 'src/engine/guards/access-policy.guard';
 import { type AccessPolicy } from 'src/engine/guards/types/access-policy.type';
 import { CreateLinkedInChannelInput } from 'src/modules/messaging/linkedin/dtos/create-linkedin-channel.input';
 import { LinkedInChannelDTO } from 'src/modules/messaging/linkedin/dtos/linkedin-channel.dto';
+import { LinkedInLoginInput } from 'src/modules/messaging/linkedin/dtos/linkedin-login-input.input';
+import { LinkedInLoginSessionDTO } from 'src/modules/messaging/linkedin/dtos/linkedin-login-session.dto';
+import { StartLinkedInLoginSessionInput } from 'src/modules/messaging/linkedin/dtos/start-linkedin-login-session.input';
 import { UpdateLinkedInChannelInput } from 'src/modules/messaging/linkedin/dtos/update-linkedin-channel.input';
 import { LinkedInChannelGraphqlApiExceptionFilter } from 'src/modules/messaging/linkedin/filters/linkedin-channel-graphql-api-exception.filter';
+import { LinkedInBrowserLoginService } from 'src/modules/messaging/linkedin/services/linkedin-browser-login.service';
 import { LinkedInChannelMetadataService } from 'src/modules/messaging/linkedin/services/linkedin-channel-metadata.service';
 
 const LINKEDIN_CHANNEL_ACCESS_POLICY: AccessPolicy = {
@@ -43,6 +47,7 @@ const LINKEDIN_CHANNEL_ACCESS_POLICY: AccessPolicy = {
 export class LinkedInChannelResolver {
   constructor(
     private readonly linkedInChannelMetadataService: LinkedInChannelMetadataService,
+    private readonly linkedInBrowserLoginService: LinkedInBrowserLoginService,
   ) {}
 
   @Query(() => [LinkedInChannelDTO])
@@ -111,6 +116,79 @@ export class LinkedInChannelResolver {
     return this.linkedInChannelMetadataService.triggerSync({
       id,
       workspaceId: workspace.id,
+    });
+  }
+
+  @Mutation(() => LinkedInLoginSessionDTO)
+  async startLinkedInLoginSession(
+    @Args('input', { nullable: true }) input: StartLinkedInLoginSessionInput,
+    @AuthUserWorkspaceId() userWorkspaceId: string,
+    @AuthWorkspace() workspace: WorkspaceEntity,
+  ): Promise<LinkedInLoginSessionDTO> {
+    return this.linkedInBrowserLoginService.startSession({
+      workspaceId: workspace.id,
+      userWorkspaceId,
+      existingChannelId: input?.existingChannelId,
+      displayName: input?.displayName,
+      proxyUrl: input?.proxyUrl,
+      userAgent: input?.userAgent,
+      dailySendLimit: input?.dailySendLimit,
+      pollIntervalMinutes: input?.pollIntervalMinutes,
+    });
+  }
+
+  @Query(() => LinkedInLoginSessionDTO)
+  async linkedinLoginSessionState(
+    @Args('sessionId', { type: () => String }) sessionId: string,
+    @Args('lastFrameSeq', { type: () => Int, nullable: true })
+    lastFrameSeq: number | undefined,
+    @AuthUserWorkspaceId() userWorkspaceId: string,
+    @AuthWorkspace() workspace: WorkspaceEntity,
+  ): Promise<LinkedInLoginSessionDTO> {
+    return this.linkedInBrowserLoginService.getSessionState({
+      sessionId,
+      workspaceId: workspace.id,
+      userWorkspaceId,
+      lastFrameSeq,
+    });
+  }
+
+  @Mutation(() => LinkedInLoginSessionDTO)
+  async sendLinkedInLoginInput(
+    @Args('input') input: LinkedInLoginInput,
+    @AuthUserWorkspaceId() userWorkspaceId: string,
+    @AuthWorkspace() workspace: WorkspaceEntity,
+  ): Promise<LinkedInLoginSessionDTO> {
+    return this.linkedInBrowserLoginService.sendInput({
+      workspaceId: workspace.id,
+      userWorkspaceId,
+      input,
+    });
+  }
+
+  @Mutation(() => LinkedInLoginSessionDTO)
+  async completeLinkedInLoginSession(
+    @Args('sessionId', { type: () => String }) sessionId: string,
+    @AuthUserWorkspaceId() userWorkspaceId: string,
+    @AuthWorkspace() workspace: WorkspaceEntity,
+  ): Promise<LinkedInLoginSessionDTO> {
+    return this.linkedInBrowserLoginService.completeSession({
+      sessionId,
+      workspaceId: workspace.id,
+      userWorkspaceId,
+    });
+  }
+
+  @Mutation(() => Boolean)
+  async cancelLinkedInLoginSession(
+    @Args('sessionId', { type: () => String }) sessionId: string,
+    @AuthUserWorkspaceId() userWorkspaceId: string,
+    @AuthWorkspace() workspace: WorkspaceEntity,
+  ): Promise<boolean> {
+    return this.linkedInBrowserLoginService.cancelSession({
+      sessionId,
+      workspaceId: workspace.id,
+      userWorkspaceId,
     });
   }
 }

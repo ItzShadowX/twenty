@@ -9,6 +9,7 @@ import { useToast } from 'twenty-ui/components/feedback';
 import { Section } from 'twenty-ui/components/layout';
 import {
   IconAlertTriangle,
+  IconBrandLinkedin,
   IconPlug,
   IconRefresh,
   IconTrash,
@@ -35,6 +36,7 @@ import {
   type LinkedInChannelFormState,
   SettingsWorkspaceLinkedInForm,
 } from '@/settings/workspace/components/SettingsWorkspaceLinkedInForm';
+import { SettingsWorkspaceLinkedInLoginModal } from '@/settings/workspace/components/SettingsWorkspaceLinkedInLoginModal';
 import { SETTINGS_COMMUNICATION_PAGE } from '@/settings/workspace/constants/SettingsCommunicationPage';
 import { SETTINGS_COMMUNICATION_TABS } from '@/settings/workspace/constants/SettingsCommunicationTabs';
 import { SettingsTextInput } from '@/ui/input/components/SettingsTextInput';
@@ -44,6 +46,8 @@ import { useNavigateSettings } from '~/hooks/useNavigateSettings';
 import { NotFound } from '~/pages/not-found/NotFound';
 
 const DELETE_LINKEDIN_CHANNEL_MODAL_ID = 'delete-linkedin-channel-modal';
+const RECONNECT_LINKEDIN_BROWSER_LOGIN_MODAL_ID =
+  'reconnect-linkedin-browser-login-modal';
 const LINKEDIN_CHANNEL_TAB_LIST_ID = 'linkedin-channel-detail-tabs';
 
 const LINKEDIN_CHANNEL_TAB_IDS = {
@@ -59,16 +63,23 @@ const StyledSaveRow = styled.div`
 `;
 
 const StyledAlertBanner = styled.div`
-  align-items: flex-start;
+  align-items: center;
   background: ${themeCssVariables.background.danger};
   border: 1px solid ${themeCssVariables.border.color.danger};
   border-radius: ${themeCssVariables.border.radius.md};
   color: ${themeCssVariables.font.color.danger};
   display: flex;
   font-size: ${themeCssVariables.font.size.sm};
-  gap: ${themeCssVariables.spacing[2]};
+  gap: ${themeCssVariables.spacing[3]};
+  justify-content: space-between;
   line-height: 1.5;
   padding: ${themeCssVariables.spacing[3]};
+`;
+
+const StyledAlertContent = styled.div`
+  align-items: flex-start;
+  display: flex;
+  gap: ${themeCssVariables.spacing[2]};
 `;
 
 const StyledSyncMetaRow = styled.div`
@@ -304,12 +315,25 @@ export const SettingsWorkspaceLinkedInChannelDetail = () => {
       <SettingsPageContainer>
         {isDefined(channel.authFailedAt) ? (
           <StyledAlertBanner>
-            <IconAlertTriangle size={theme.icon.size.md} />
-            <div>
-              {channel.authFailedReason
-                ? t`Sync paused automatically: ${channel.authFailedReason}. Replace your li_at and JSESSIONID cookies below to resume.`
-                : t`Sync paused automatically due to a LinkedIn session error or security checkpoint. Replace your li_at and JSESSIONID cookies below to resume.`}
-            </div>
+            <StyledAlertContent>
+              <IconAlertTriangle size={theme.icon.size.md} />
+              <div>
+                {channel.authFailedReason
+                  ? t`Sync paused automatically: ${channel.authFailedReason}. Sign in again or replace your cookies below to resume.`
+                  : t`Sync paused automatically due to a LinkedIn session error or security checkpoint. Sign in again or replace your cookies below to resume.`}
+              </div>
+            </StyledAlertContent>
+            <Button
+              startIcon={<IconBrandLinkedin />}
+              variant="solid"
+              color="accent"
+              size="sm"
+              onClick={() =>
+                openDialog(RECONNECT_LINKEDIN_BROWSER_LOGIN_MODAL_ID)
+              }
+            >
+              {t`Sign in again`}
+            </Button>
           </StyledAlertBanner>
         ) : null}
 
@@ -394,6 +418,17 @@ export const SettingsWorkspaceLinkedInChannelDetail = () => {
               />
               <StyledSaveRow>
                 <Button
+                  startIcon={<IconBrandLinkedin />}
+                  variant="outline"
+                  size="sm"
+                  disabled={updating}
+                  onClick={() =>
+                    openDialog(RECONNECT_LINKEDIN_BROWSER_LOGIN_MODAL_ID)
+                  }
+                >
+                  {t`Sign in with LinkedIn`}
+                </Button>
+                <Button
                   variant="solid"
                   color="accent"
                   size="sm"
@@ -408,6 +443,22 @@ export const SettingsWorkspaceLinkedInChannelDetail = () => {
           </>
         )}
       </SettingsPageContainer>
+
+      <SettingsWorkspaceLinkedInLoginModal
+        dialogId={RECONNECT_LINKEDIN_BROWSER_LOGIN_MODAL_ID}
+        sessionOptions={{
+          existingChannelId: channel.id,
+          ...(isNonEmptyString(effectiveFormState.proxyUrl.trim())
+            ? { proxyUrl: effectiveFormState.proxyUrl.trim() }
+            : {}),
+          ...(isNonEmptyString(effectiveFormState.userAgent.trim())
+            ? { userAgent: effectiveFormState.userAgent.trim() }
+            : {}),
+        }}
+        onAuthenticated={(updatedChannel) => {
+          setFormState(createInitialLinkedInFormState(updatedChannel));
+        }}
+      />
 
       <ConfirmationDialog
         dialogId={DELETE_LINKEDIN_CHANNEL_MODAL_ID}

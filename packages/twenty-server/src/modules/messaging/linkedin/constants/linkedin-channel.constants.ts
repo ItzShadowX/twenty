@@ -17,3 +17,11 @@ export const LINKEDIN_VOYAGER_BASE_URL = 'https://www.linkedin.com/voyager/api';
 export const LINKEDIN_REQUEST_TIMEOUT_MS = 20_000;
 export const LINKEDIN_MAX_CONVERSATIONS_PER_SYNC = 20;
 export const LINKEDIN_MAX_EVENTS_PER_CONVERSATION = 20;
+
+export const LINKEDIN_LOGIN_URL = 'https://www.linkedin.com/login';
+export const LINKEDIN_LOGIN_VIEWPORT_WIDTH = 1024;
+export const LINKEDIN_LOGIN_VIEWPORT_HEIGHT = 680;
+export const LINKEDIN_LOGIN_SESSION_TTL_MS = 5 * 60_000;
+export const LINKEDIN_LOGIN_FINISHED_RETENTION_MS = 60_000;
+export const LINKEDIN_LOGIN_MAX_SESSIONS_PER_WORKSPACE = 2;
+export const LINKEDIN_LOGIN_MAX_GLOBAL_SESSIONS = 5;

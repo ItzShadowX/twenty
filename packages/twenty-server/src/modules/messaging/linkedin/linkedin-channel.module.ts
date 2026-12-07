@@ -14,6 +14,7 @@ import { LinkedInMessagesFetchCronCommand } from 'src/modules/messaging/linkedin
 import { LinkedInMessagesFetchCronJob } from 'src/modules/messaging/linkedin/crons/jobs/linkedin-messages-fetch.cron.job';
 import { LinkedInMessagesFetchJob } from 'src/modules/messaging/linkedin/jobs/linkedin-messages-fetch.job';
 import { LinkedInChannelResolver } from 'src/modules/messaging/linkedin/resolvers/linkedin-channel.resolver';
+import { LinkedInBrowserLoginService } from 'src/modules/messaging/linkedin/services/linkedin-browser-login.service';
 import { LinkedInChannelCredentialsService } from 'src/modules/messaging/linkedin/services/linkedin-channel-credentials.service';
 import { LinkedInChannelMetadataService } from 'src/modules/messaging/linkedin/services/linkedin-channel-metadata.service';
 import { LinkedInMessageImportService } from 'src/modules/messaging/linkedin/services/linkedin-message-import.service';
@@ -39,6 +40,7 @@ import { LinkedInVoyagerClientService } from 'src/modules/messaging/linkedin/ser
     LinkedInMessageImportService,
     LinkedInMessageSendService,
     LinkedInChannelMetadataService,
+    LinkedInBrowserLoginService,
     LinkedInChannelResolver,
     LinkedInMessagesFetchJob,
     LinkedInMessagesFetchCronJob,
