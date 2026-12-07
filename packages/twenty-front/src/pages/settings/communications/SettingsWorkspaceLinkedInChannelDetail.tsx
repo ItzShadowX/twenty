@@ -148,8 +148,7 @@ export const SettingsWorkspaceLinkedInChannelDetail = () => {
 
   const effectiveFormState =
     formState ?? createInitialLinkedInFormState(channel);
-  const canSaveConnection =
-    isLinkedInFormValid(effectiveFormState, channel) && !updating;
+  const canSaveConnection = isLinkedInFormValid(effectiveFormState) && !updating;
 
   const commitDisplayName = async () => {
     const trimmed = (displayNameDraft ?? channel.displayName ?? '').trim();
@@ -175,22 +174,15 @@ export const SettingsWorkspaceLinkedInChannelDetail = () => {
   };
 
   const handleSaveConnection = async () => {
-    const trimmedLiAt = effectiveFormState.liAt.trim();
-    const trimmedJsession = effectiveFormState.jsessionId.trim();
     const trimmedProxy = effectiveFormState.proxyUrl.trim();
-    const trimmedUserAgent = effectiveFormState.userAgent.trim();
 
     const result = await updateLinkedInChannel({
       id: channel.id,
-      ...(isNonEmptyString(trimmedLiAt) && isNonEmptyString(trimmedJsession)
-        ? { liAt: trimmedLiAt, jsessionId: trimmedJsession }
-        : {}),
       ...(effectiveFormState.clearProxy
         ? { clearProxy: true }
         : isNonEmptyString(trimmedProxy)
           ? { proxyUrl: trimmedProxy }
           : {}),
-      userAgent: isNonEmptyString(trimmedUserAgent) ? trimmedUserAgent : null,
       dailySendLimit: Number.parseInt(effectiveFormState.dailySendLimit, 10),
       pollIntervalMinutes: Number.parseInt(
         effectiveFormState.pollIntervalMinutes,
@@ -319,8 +311,8 @@ export const SettingsWorkspaceLinkedInChannelDetail = () => {
               <IconAlertTriangle size={theme.icon.size.md} />
               <div>
                 {channel.authFailedReason
-                  ? t`Sync paused automatically: ${channel.authFailedReason}. Sign in again or replace your cookies below to resume.`
-                  : t`Sync paused automatically due to a LinkedIn session error or security checkpoint. Sign in again or replace your cookies below to resume.`}
+                  ? t`Sync paused automatically: ${channel.authFailedReason}. Sign in again to resume.`
+                  : t`Sync paused automatically due to a LinkedIn session error or security checkpoint. Sign in again to resume.`}
               </div>
             </StyledAlertContent>
             <Button
@@ -450,9 +442,6 @@ export const SettingsWorkspaceLinkedInChannelDetail = () => {
           existingChannelId: channel.id,
           ...(isNonEmptyString(effectiveFormState.proxyUrl.trim())
             ? { proxyUrl: effectiveFormState.proxyUrl.trim() }
-            : {}),
-          ...(isNonEmptyString(effectiveFormState.userAgent.trim())
-            ? { userAgent: effectiveFormState.userAgent.trim() }
             : {}),
         }}
         onAuthenticated={(updatedChannel) => {

@@ -2,17 +2,14 @@ import { styled } from '@linaria/react';
 import { useLingui } from '@lingui/react/macro';
 import { useCallback, useMemo, useState } from 'react';
 import { SettingsPath } from 'twenty-shared/types';
-import { getSettingsPath, isDefined } from 'twenty-shared/utils';
-import { useToast } from 'twenty-ui/components/feedback';
+import { getSettingsPath } from 'twenty-shared/utils';
 import { Section } from 'twenty-ui/components/layout';
 import { IconBrandLinkedin } from 'twenty-ui/icon';
 import { Button } from 'twenty-ui/primitives/input';
 import { Card } from 'twenty-ui/primitives/surfaces';
 import { themeCssVariables } from 'twenty-ui/theme';
 
-import { useCreateLinkedInChannel } from '@/settings/accounts/hooks/useCreateLinkedInChannel';
 import { type LinkedInChannel } from '@/settings/accounts/types/LinkedInChannel';
-import { SaveAndCancelButtons } from '@/settings/components/SaveAndCancelButtons/SaveAndCancelButtons';
 import { SettingsPageContainer } from '@/settings/components/SettingsPageContainer';
 import { SettingsPageLayout } from '@/settings/components/layout/SettingsPageLayout';
 import {
@@ -47,21 +44,28 @@ const StyledQuickConnectCopy = styled.div`
 export const SettingsWorkspaceNewLinkedInChannel = () => {
   const { t } = useLingui();
   const navigate = useNavigateSettings();
-  const { enqueueToast } = useToast();
   const { openDialog } = useDialog();
-  const { createLinkedInChannel, loading } = useCreateLinkedInChannel();
 
   const [displayName, setDisplayName] = useState('');
   const [formState, setFormState] = useState(() =>
     createInitialLinkedInFormState(),
   );
 
-  const canSave = isLinkedInFormValid(formState) && !loading;
+  const canSignIn = isLinkedInFormValid(formState);
+
+  const navigateBackToLinkedInTab = useCallback(() => {
+    navigate(
+      SettingsPath.WorkspaceCommunications,
+      undefined,
+      undefined,
+      undefined,
+      SETTINGS_COMMUNICATION_TABS.TABS_IDS.LINKEDIN,
+    );
+  }, [navigate]);
 
   const browserLoginSessionOptions = useMemo(() => {
     const trimmedDisplayName = displayName.trim();
     const trimmedProxy = formState.proxyUrl.trim();
-    const trimmedUserAgent = formState.userAgent.trim();
     const dailySendLimit = Number.parseInt(formState.dailySendLimit, 10);
     const pollIntervalMinutes = Number.parseInt(
       formState.pollIntervalMinutes,
@@ -73,7 +77,6 @@ export const SettingsWorkspaceNewLinkedInChannel = () => {
         ? { displayName: trimmedDisplayName }
         : {}),
       ...(trimmedProxy.length > 0 ? { proxyUrl: trimmedProxy } : {}),
-      ...(trimmedUserAgent.length > 0 ? { userAgent: trimmedUserAgent } : {}),
       ...(Number.isInteger(dailySendLimit) ? { dailySendLimit } : {}),
       ...(Number.isInteger(pollIntervalMinutes) ? { pollIntervalMinutes } : {}),
     };
@@ -87,52 +90,6 @@ export const SettingsWorkspaceNewLinkedInChannel = () => {
     },
     [navigate],
   );
-
-  const navigateBackToLinkedInTab = useCallback(() => {
-    navigate(
-      SettingsPath.WorkspaceCommunications,
-      undefined,
-      undefined,
-      undefined,
-      SETTINGS_COMMUNICATION_TABS.TABS_IDS.LINKEDIN,
-    );
-  }, [navigate]);
-
-  const handleSave = useCallback(async () => {
-    const trimmedDisplayName = displayName.trim();
-    const trimmedProxy = formState.proxyUrl.trim();
-    const trimmedUserAgent = formState.userAgent.trim();
-
-    const result = await createLinkedInChannel({
-      liAt: formState.liAt.trim(),
-      jsessionId: formState.jsessionId.trim(),
-      displayName:
-        trimmedDisplayName.length > 0 ? trimmedDisplayName : undefined,
-      proxyUrl: trimmedProxy.length > 0 ? trimmedProxy : undefined,
-      userAgent: trimmedUserAgent.length > 0 ? trimmedUserAgent : undefined,
-      dailySendLimit: Number.parseInt(formState.dailySendLimit, 10),
-      pollIntervalMinutes: Number.parseInt(formState.pollIntervalMinutes, 10),
-    });
-
-    const createdChannel = result.data?.createLinkedInChannel;
-
-    if (isDefined(createdChannel)) {
-      enqueueToast({
-        status: 'success',
-        children: t`LinkedIn account connected`,
-      });
-      navigate(SettingsPath.LinkedInChannelDetail, {
-        messageChannelId: createdChannel.id,
-      });
-    }
-  }, [
-    createLinkedInChannel,
-    displayName,
-    enqueueToast,
-    formState,
-    navigate,
-    t,
-  ]);
 
   return (
     <SettingsPageLayout
@@ -149,32 +106,32 @@ export const SettingsWorkspaceNewLinkedInChannel = () => {
         { children: t`New LinkedIn Account` },
       ]}
       actionButton={
-        <SaveAndCancelButtons
-          isSaveDisabled={!canSave}
-          isCancelDisabled={loading}
-          isLoading={loading}
-          onCancel={navigateBackToLinkedInTab}
-          onSave={handleSave}
-        />
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={navigateBackToLinkedInTab}
+        >
+          {t`Cancel`}
+        </Button>
       }
     >
       <SettingsPageContainer>
         <Section.Root>
           <Section.Header
             title={t`Sign in with LinkedIn`}
-            description={t`Sign in directly inside an isolated browser window—including 2FA and verification—without copying cookies manually. Configure an optional proxy below first if you want the login routed through your proxy.`}
+            description={t`Sign in directly inside an isolated browser window—including 2FA and verification. Configure an optional proxy or custom limits below before signing in.`}
           />
           <Card.Root>
             <StyledQuickConnectRow>
               <StyledQuickConnectCopy>
-                {t`Opens a secure, temporary LinkedIn login browser. Once your feed loads, session cookies are encrypted and saved automatically.`}
+                {t`Opens a secure, temporary LinkedIn login browser. Once your feed loads, your session is encrypted and saved automatically.`}
               </StyledQuickConnectCopy>
               <Button
                 startIcon={<IconBrandLinkedin />}
                 variant="solid"
                 color="accent"
                 size="sm"
-                disabled={loading}
+                disabled={!canSignIn}
                 onClick={() => openDialog(NEW_LINKEDIN_BROWSER_LOGIN_MODAL_ID)}
               >
                 {t`Sign in with LinkedIn`}
@@ -186,7 +143,7 @@ export const SettingsWorkspaceNewLinkedInChannel = () => {
         <Section.Root>
           <Section.Header
             title={t`Display Name (optional)`}
-            description={t`Defaults to your LinkedIn profile name automatically after verifying your session.`}
+            description={t`Defaults to your LinkedIn profile name automatically after signing in.`}
           />
           <SettingsTextInput
             instanceId="linkedin-channel-display-name"
@@ -195,7 +152,6 @@ export const SettingsWorkspaceNewLinkedInChannel = () => {
             value={displayName}
             maxLength={255}
             onChange={setDisplayName}
-            disabled={loading}
             fullWidth
           />
         </Section.Root>
@@ -203,7 +159,6 @@ export const SettingsWorkspaceNewLinkedInChannel = () => {
         <SettingsWorkspaceLinkedInForm
           value={formState}
           onChange={setFormState}
-          disabled={loading}
         />
       </SettingsPageContainer>
       <SettingsWorkspaceLinkedInLoginModal
