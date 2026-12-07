@@ -19,7 +19,26 @@ export const CREATE_EMAIL_GROUP_CHANNEL = gql`
           handle
           provider
           authFailedAt
-          connectionParameters
+          connectionParameters {
+            IMAP {
+              host
+              port
+              connectionSecurity
+              username
+            }
+            SMTP {
+              host
+              port
+              connectionSecurity
+              username
+            }
+            CALDAV {
+              host
+              port
+              connectionSecurity
+              username
+            }
+          }
         }
       }
     }

@@ -26,7 +26,26 @@ export const GET_MY_MESSAGE_CHANNELS = gql`
         handle
         provider
         authFailedAt
-        connectionParameters
+        connectionParameters {
+          IMAP {
+            host
+            port
+            connectionSecurity
+            username
+          }
+          SMTP {
+            host
+            port
+            connectionSecurity
+            username
+          }
+          CALDAV {
+            host
+            port
+            connectionSecurity
+            username
+          }
+        }
       }
       createdAt
       updatedAt
