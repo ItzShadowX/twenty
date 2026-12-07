@@ -60,7 +60,14 @@ type ActiveLoginSession = {
   proxyUrl?: string;
   userAgent: string;
   dailySendLimit?: number;
+  hourlySendLimit?: number;
+  dailyNewConversationLimit?: number;
+  isWarmupEnabled?: boolean;
   pollIntervalMinutes?: number;
+  activeHoursEnabled?: boolean;
+  activeHoursStart?: number;
+  activeHoursEnd?: number;
+  timezone?: string;
   status: LinkedInLoginSessionStatus;
   currentUrl: string;
   latestFrameBase64: string | null;
@@ -163,7 +170,14 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
     proxyUrl,
     userAgent,
     dailySendLimit,
+    hourlySendLimit,
+    dailyNewConversationLimit,
+    isWarmupEnabled,
     pollIntervalMinutes,
+    activeHoursEnabled,
+    activeHoursStart,
+    activeHoursEnd,
+    timezone,
   }: {
     workspaceId: string;
     userWorkspaceId: string;
@@ -172,7 +186,14 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
     proxyUrl?: string;
     userAgent?: string;
     dailySendLimit?: number;
+    hourlySendLimit?: number;
+    dailyNewConversationLimit?: number;
+    isWarmupEnabled?: boolean;
     pollIntervalMinutes?: number;
+    activeHoursEnabled?: boolean;
+    activeHoursStart?: number;
+    activeHoursEnd?: number;
+    timezone?: string;
   }): Promise<LinkedInLoginSessionDTO> {
     this.enforceSessionLimitsOrThrow(workspaceId);
 
@@ -244,7 +265,14 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
       proxyUrl: resolvedProxyUrl,
       userAgent: resolvedUserAgent,
       dailySendLimit,
+      hourlySendLimit,
+      dailyNewConversationLimit,
+      isWarmupEnabled,
       pollIntervalMinutes,
+      activeHoursEnabled,
+      activeHoursStart,
+      activeHoursEnd,
+      timezone,
       status: LinkedInLoginSessionStatus.LAUNCHING,
       currentUrl: LINKEDIN_LOGIN_URL,
       latestFrameBase64: null,
@@ -663,8 +691,32 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
               ...(isDefined(session.dailySendLimit)
                 ? { dailySendLimit: session.dailySendLimit }
                 : {}),
+              ...(isDefined(session.hourlySendLimit)
+                ? { hourlySendLimit: session.hourlySendLimit }
+                : {}),
+              ...(isDefined(session.dailyNewConversationLimit)
+                ? {
+                    dailyNewConversationLimit:
+                      session.dailyNewConversationLimit,
+                  }
+                : {}),
+              ...(isDefined(session.isWarmupEnabled)
+                ? { isWarmupEnabled: session.isWarmupEnabled }
+                : {}),
               ...(isDefined(session.pollIntervalMinutes)
                 ? { pollIntervalMinutes: session.pollIntervalMinutes }
+                : {}),
+              ...(isDefined(session.activeHoursEnabled)
+                ? { activeHoursEnabled: session.activeHoursEnabled }
+                : {}),
+              ...(isDefined(session.activeHoursStart)
+                ? { activeHoursStart: session.activeHoursStart }
+                : {}),
+              ...(isDefined(session.activeHoursEnd)
+                ? { activeHoursEnd: session.activeHoursEnd }
+                : {}),
+              ...(isDefined(session.timezone)
+                ? { timezone: session.timezone }
                 : {}),
             })
           : await this.linkedInChannelMetadataService.createChannel({
@@ -676,7 +728,14 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
               proxyUrl: session.proxyUrl,
               userAgent: session.userAgent,
               dailySendLimit: session.dailySendLimit,
+              hourlySendLimit: session.hourlySendLimit,
+              dailyNewConversationLimit: session.dailyNewConversationLimit,
+              isWarmupEnabled: session.isWarmupEnabled,
               pollIntervalMinutes: session.pollIntervalMinutes,
+              activeHoursEnabled: session.activeHoursEnabled,
+              activeHoursStart: session.activeHoursStart,
+              activeHoursEnd: session.activeHoursEnd,
+              timezone: session.timezone,
             });
 
         session.channel = channel;

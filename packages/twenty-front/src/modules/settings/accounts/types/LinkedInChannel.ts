@@ -11,7 +11,18 @@ export type LinkedInChannel = {
   authFailedReason: string | null;
   dailySendCount: number;
   dailySendLimit: number;
+  effectiveDailySendLimit: number;
+  hourlySendCount: number;
+  hourlySendLimit: number;
+  dailyNewConversationCount: number;
+  dailyNewConversationLimit: number;
+  effectiveDailyNewConversationLimit: number;
+  isWarmupEnabled: boolean;
   pollIntervalMinutes: number;
+  activeHoursEnabled: boolean;
+  activeHoursStart: number;
+  activeHoursEnd: number;
+  timezone: string;
   proxyHostDisplay: string | null;
   hasProxy: boolean;
   userAgent: string | null;

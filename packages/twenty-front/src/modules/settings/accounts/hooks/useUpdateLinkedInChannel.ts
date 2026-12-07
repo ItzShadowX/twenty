@@ -17,7 +17,14 @@ export type UpdateLinkedInChannelVariablesInput = {
   clearProxy?: boolean;
   userAgent?: string | null;
   dailySendLimit?: number;
+  hourlySendLimit?: number;
+  dailyNewConversationLimit?: number;
+  isWarmupEnabled?: boolean;
   pollIntervalMinutes?: number;
+  activeHoursEnabled?: boolean;
+  activeHoursStart?: number;
+  activeHoursEnd?: number;
+  timezone?: string;
   isSyncEnabled?: boolean;
   isContactAutoCreationEnabled?: boolean;
 };

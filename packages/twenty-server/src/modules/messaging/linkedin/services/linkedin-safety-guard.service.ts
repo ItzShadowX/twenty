@@ -14,8 +14,18 @@ import { CacheStorageNamespace } from 'src/engine/core-modules/cache-storage/typ
 import { ConnectedAccountEntity } from 'src/engine/metadata-modules/connected-account/entities/connected-account.entity';
 import { MessageChannelEntity } from 'src/engine/metadata-modules/message-channel/entities/message-channel.entity';
 import {
+  LINKEDIN_DEFAULT_DAILY_NEW_CONVERSATION_LIMIT,
+  LINKEDIN_DEFAULT_HOURLY_SEND_LIMIT,
   LINKEDIN_SEND_COOLDOWN_MAX_MS,
   LINKEDIN_SEND_COOLDOWN_MIN_MS,
+  LINKEDIN_TRANSIENT_BACKOFF_BASE_MINUTES,
+  LINKEDIN_TRANSIENT_BACKOFF_MAX_MINUTES,
+  LINKEDIN_WARMUP_STAGE_1_DAILY_CAP,
+  LINKEDIN_WARMUP_STAGE_1_DAYS,
+  LINKEDIN_WARMUP_STAGE_1_NEW_CONV_CAP,
+  LINKEDIN_WARMUP_STAGE_2_DAILY_CAP,
+  LINKEDIN_WARMUP_STAGE_2_DAYS,
+  LINKEDIN_WARMUP_STAGE_2_NEW_CONV_CAP,
 } from 'src/modules/messaging/linkedin/constants/linkedin-channel.constants';
 import {
   LinkedInChannelException,
@@ -23,6 +33,122 @@ import {
 } from 'src/modules/messaging/linkedin/linkedin.exception';
 
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+const TWO_HOURS_MS = 2 * 60 * 60 * 1000;
+
+export const computeEffectiveLinkedInLimits = ({
+  dailySendLimit,
+  dailyNewConversationLimit,
+  isWarmupEnabled,
+  accountCreatedAt,
+  nowMs = Date.now(),
+}: {
+  dailySendLimit: number;
+  dailyNewConversationLimit: number;
+  isWarmupEnabled: boolean;
+  accountCreatedAt?: Date | null;
+  nowMs?: number;
+}): {
+  effectiveDailySendLimit: number;
+  effectiveDailyNewConversationLimit: number;
+} => {
+  if (!isWarmupEnabled || !accountCreatedAt) {
+    return {
+      effectiveDailySendLimit: dailySendLimit,
+      effectiveDailyNewConversationLimit: dailyNewConversationLimit,
+    };
+  }
+
+  const ageDays = Math.max(
+    0,
+    (nowMs - accountCreatedAt.getTime()) / ONE_DAY_MS,
+  );
+
+  if (ageDays < LINKEDIN_WARMUP_STAGE_1_DAYS) {
+    return {
+      effectiveDailySendLimit: Math.min(
+        dailySendLimit,
+        LINKEDIN_WARMUP_STAGE_1_DAILY_CAP,
+      ),
+      effectiveDailyNewConversationLimit: Math.min(
+        dailyNewConversationLimit,
+        LINKEDIN_WARMUP_STAGE_1_NEW_CONV_CAP,
+      ),
+    };
+  }
+
+  if (ageDays < LINKEDIN_WARMUP_STAGE_2_DAYS) {
+    return {
+      effectiveDailySendLimit: Math.min(
+        dailySendLimit,
+        LINKEDIN_WARMUP_STAGE_2_DAILY_CAP,
+      ),
+      effectiveDailyNewConversationLimit: Math.min(
+        dailyNewConversationLimit,
+        LINKEDIN_WARMUP_STAGE_2_NEW_CONV_CAP,
+      ),
+    };
+  }
+
+  return {
+    effectiveDailySendLimit: dailySendLimit,
+    effectiveDailyNewConversationLimit: dailyNewConversationLimit,
+  };
+};
+
+export const isWithinLinkedInActiveHours = ({
+  activeHoursEnabled,
+  activeHoursStart,
+  activeHoursEnd,
+  timezone,
+  now = new Date(),
+}: {
+  activeHoursEnabled: boolean;
+  activeHoursStart: number;
+  activeHoursEnd: number;
+  timezone: string;
+  now?: Date;
+}): boolean => {
+  if (!activeHoursEnabled || activeHoursStart === activeHoursEnd) {
+    return true;
+  }
+
+  let currentHour = now.getUTCHours();
+
+  try {
+    const formatted = new Intl.DateTimeFormat('en-US', {
+      hour: '2-digit',
+      hourCycle: 'h23',
+      timeZone: timezone,
+    }).format(now);
+    const parsed = Number.parseInt(formatted, 10);
+
+    if (Number.isInteger(parsed) && parsed >= 0 && parsed <= 23) {
+      currentHour = parsed;
+    }
+  } catch {
+    currentHour = now.getUTCHours();
+  }
+
+  if (activeHoursStart < activeHoursEnd) {
+    return currentHour >= activeHoursStart && currentHour < activeHoursEnd;
+  }
+
+  // Handle overnight active windows (e.g. 22:00 to 06:00)
+  return currentHour >= activeHoursStart || currentHour < activeHoursEnd;
+};
+
+export const computeTransientBackoffDate = (
+  nextFailureCount: number,
+  nowMs: number = Date.now(),
+): Date => {
+  const exponent = Math.max(0, nextFailureCount - 1);
+  const backoffMinutes = Math.min(
+    LINKEDIN_TRANSIENT_BACKOFF_MAX_MINUTES,
+    LINKEDIN_TRANSIENT_BACKOFF_BASE_MINUTES * 2 ** exponent,
+  );
+
+  return new Date(nowMs + backoffMinutes * 60_000);
+};
 
 @Injectable()
 export class LinkedInSafetyGuardService {
@@ -43,33 +169,114 @@ export class LinkedInSafetyGuardService {
     return `linkedin:daily-send-count:${connectedAccountId}:${utcDay}`;
   }
 
+  private getHourlyCountKey(connectedAccountId: string): string {
+    const utcHour = new Date().toISOString().slice(0, 13);
+
+    return `linkedin:hourly-send-count:${connectedAccountId}:${utcHour}`;
+  }
+
+  private getDailyNewConversationKey(connectedAccountId: string): string {
+    const utcDay = new Date().toISOString().slice(0, 10);
+
+    return `linkedin:daily-new-conv-count:${connectedAccountId}:${utcDay}`;
+  }
+
   private getCooldownKey(connectedAccountId: string): string {
     return `linkedin:send-cooldown:${connectedAccountId}`;
   }
 
   async getDailySendCount(connectedAccountId: string): Promise<number> {
-    const stored = await this.cacheStorage.get<number>(
-      this.getDailyCountKey(connectedAccountId),
-    );
+    return this.readCounter(this.getDailyCountKey(connectedAccountId));
+  }
 
-    return typeof stored === 'number' && Number.isFinite(stored) ? stored : 0;
+  async getHourlySendCount(connectedAccountId: string): Promise<number> {
+    return this.readCounter(this.getHourlyCountKey(connectedAccountId));
+  }
+
+  async getDailyNewConversationCount(
+    connectedAccountId: string,
+  ): Promise<number> {
+    return this.readCounter(
+      this.getDailyNewConversationKey(connectedAccountId),
+    );
+  }
+
+  async getQuotaUsage(connectedAccountId: string): Promise<{
+    dailySendCount: number;
+    hourlySendCount: number;
+    dailyNewConversationCount: number;
+  }> {
+    const [dailySendCount, hourlySendCount, dailyNewConversationCount] =
+      await Promise.all([
+        this.getDailySendCount(connectedAccountId),
+        this.getHourlySendCount(connectedAccountId),
+        this.getDailyNewConversationCount(connectedAccountId),
+      ]);
+
+    return {
+      dailySendCount,
+      hourlySendCount,
+      dailyNewConversationCount,
+    };
   }
 
   async assertCanSendOrThrow({
     connectedAccountId,
     dailySendLimit,
+    hourlySendLimit = LINKEDIN_DEFAULT_HOURLY_SEND_LIMIT,
+    dailyNewConversationLimit = LINKEDIN_DEFAULT_DAILY_NEW_CONVERSATION_LIMIT,
+    isWarmupEnabled = false,
+    accountCreatedAt,
+    isNewConversation = false,
   }: {
     connectedAccountId: string;
     dailySendLimit: number;
+    hourlySendLimit?: number;
+    dailyNewConversationLimit?: number;
+    isWarmupEnabled?: boolean;
+    accountCreatedAt?: Date | null;
+    isNewConversation?: boolean;
   }): Promise<void> {
-    const dailyCount = await this.getDailySendCount(connectedAccountId);
+    const { effectiveDailySendLimit, effectiveDailyNewConversationLimit } =
+      computeEffectiveLinkedInLimits({
+        dailySendLimit,
+        dailyNewConversationLimit,
+        isWarmupEnabled,
+        accountCreatedAt,
+      });
 
-    if (dailyCount >= dailySendLimit) {
+    const { dailySendCount, hourlySendCount, dailyNewConversationCount } =
+      await this.getQuotaUsage(connectedAccountId);
+
+    if (dailySendCount >= effectiveDailySendLimit) {
       throw new LinkedInChannelException(
-        `Daily LinkedIn send limit (${dailySendLimit}) reached for connected account ${connectedAccountId}`,
+        `Daily LinkedIn send limit (${effectiveDailySendLimit}) reached for connected account ${connectedAccountId}`,
         LinkedInChannelExceptionCode.RATE_LIMITED,
         {
-          userFriendlyMessage: msg`Daily LinkedIn message limit (${dailySendLimit}) reached for this account. Try again tomorrow or adjust the limit in channel settings.`,
+          userFriendlyMessage: msg`Daily LinkedIn message limit (${effectiveDailySendLimit}) reached for this account. Try again tomorrow or adjust safety limits in channel settings.`,
+        },
+      );
+    }
+
+    if (hourlySendCount >= hourlySendLimit) {
+      throw new LinkedInChannelException(
+        `Hourly LinkedIn send limit (${hourlySendLimit}) reached for connected account ${connectedAccountId}`,
+        LinkedInChannelExceptionCode.RATE_LIMITED,
+        {
+          userFriendlyMessage: msg`Hourly LinkedIn message limit (${hourlySendLimit}/hr) reached for this account. Try again in the next hour.`,
+        },
+      );
+    }
+
+    if (
+      isNewConversation &&
+      dailyNewConversationCount >= effectiveDailyNewConversationLimit
+    ) {
+      throw new LinkedInChannelException(
+        `Daily LinkedIn new conversation limit (${effectiveDailyNewConversationLimit}) reached for connected account ${connectedAccountId}`,
+        LinkedInChannelExceptionCode.RATE_LIMITED,
+        {
+          userFriendlyMessage: msg`Daily limit for starting new LinkedIn conversations (${effectiveDailyNewConversationLimit}/day) reached. You can still reply to existing threads.`,
         },
       );
     }
@@ -97,26 +304,71 @@ export class LinkedInSafetyGuardService {
   async recordSuccessfulSend(
     connectedAccountId: string,
     random: () => number = Math.random,
+    options?: { isNewConversation?: boolean },
   ): Promise<number> {
-    const nextCount = (await this.getDailySendCount(connectedAccountId)) + 1;
+    const usage = await this.getQuotaUsage(connectedAccountId);
+    const nextDailyCount = usage.dailySendCount + 1;
+    const nextHourlyCount = usage.hourlySendCount + 1;
     const cooldownDurationMs = Math.round(
       LINKEDIN_SEND_COOLDOWN_MIN_MS +
         random() *
           (LINKEDIN_SEND_COOLDOWN_MAX_MS - LINKEDIN_SEND_COOLDOWN_MIN_MS),
     );
 
-    await this.cacheStorage.set(
-      this.getDailyCountKey(connectedAccountId),
-      nextCount,
-      ONE_DAY_MS,
-    );
-    await this.cacheStorage.set(
-      this.getCooldownKey(connectedAccountId),
-      Date.now() + cooldownDurationMs,
-      cooldownDurationMs,
+    const writes: Promise<unknown>[] = [
+      this.cacheStorage.set(
+        this.getDailyCountKey(connectedAccountId),
+        nextDailyCount,
+        ONE_DAY_MS,
+      ),
+      this.cacheStorage.set(
+        this.getHourlyCountKey(connectedAccountId),
+        nextHourlyCount,
+        TWO_HOURS_MS,
+      ),
+      this.cacheStorage.set(
+        this.getCooldownKey(connectedAccountId),
+        Date.now() + cooldownDurationMs,
+        cooldownDurationMs,
+      ),
+    ];
+
+    if (options?.isNewConversation === true) {
+      writes.push(
+        this.cacheStorage.set(
+          this.getDailyNewConversationKey(connectedAccountId),
+          usage.dailyNewConversationCount + 1,
+          ONE_DAY_MS,
+        ),
+      );
+    }
+
+    await Promise.all(writes);
+
+    return nextDailyCount;
+  }
+
+  async recordTransientSyncFailure({
+    workspaceId,
+    messageChannelId,
+    currentFailureCount,
+  }: {
+    workspaceId: string;
+    messageChannelId: string;
+    currentFailureCount: number;
+  }): Promise<Date> {
+    const nextFailureCount = currentFailureCount + 1;
+    const retryAfter = computeTransientBackoffDate(nextFailureCount);
+
+    await this.messageChannelRepository.update(
+      { id: messageChannelId, workspaceId },
+      {
+        throttleFailureCount: nextFailureCount,
+        throttleRetryAfter: retryAfter,
+      },
     );
 
-    return nextCount;
+    return retryAfter;
   }
 
   async tripCircuitBreaker({
@@ -150,5 +402,11 @@ export class LinkedInSafetyGuardService {
         syncStage: MessageChannelSyncStage.FAILED,
       },
     );
+  }
+
+  private async readCounter(key: string): Promise<number> {
+    const stored = await this.cacheStorage.get<number>(key);
+
+    return typeof stored === 'number' && Number.isFinite(stored) ? stored : 0;
   }
 }

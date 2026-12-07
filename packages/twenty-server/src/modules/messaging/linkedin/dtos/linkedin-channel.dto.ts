@@ -43,7 +43,40 @@ export class LinkedInChannelDTO {
   dailySendLimit: number;
 
   @Field(() => Int)
+  effectiveDailySendLimit: number;
+
+  @Field(() => Int)
+  hourlySendCount: number;
+
+  @Field(() => Int)
+  hourlySendLimit: number;
+
+  @Field(() => Int)
+  dailyNewConversationCount: number;
+
+  @Field(() => Int)
+  dailyNewConversationLimit: number;
+
+  @Field(() => Int)
+  effectiveDailyNewConversationLimit: number;
+
+  @Field(() => Boolean)
+  isWarmupEnabled: boolean;
+
+  @Field(() => Int)
   pollIntervalMinutes: number;
+
+  @Field(() => Boolean)
+  activeHoursEnabled: boolean;
+
+  @Field(() => Int)
+  activeHoursStart: number;
+
+  @Field(() => Int)
+  activeHoursEnd: number;
+
+  @Field(() => String)
+  timezone: string;
 
   @Field(() => String, { nullable: true })
   proxyHostDisplay: string | null;

@@ -1,6 +1,7 @@
 import { InjectRepository } from '@nestjs/typeorm';
 
 import { ConnectedAccountProvider, MessageChannelType } from 'twenty-shared/types';
+import { isDefined } from 'twenty-shared/utils';
 import { WorkspaceActivationStatus } from 'twenty-shared/workspace';
 import { IsNull, Repository } from 'typeorm';
 
@@ -52,7 +53,16 @@ export class LinkedInMessagesFetchCronJob {
       relations: { connectedAccount: true },
     });
 
+    const nowMs = Date.now();
+
     for (const channel of channels) {
+      if (
+        isDefined(channel.throttleRetryAfter) &&
+        channel.throttleRetryAfter.getTime() > nowMs
+      ) {
+        continue;
+      }
+
       try {
         await this.messageQueueService.add<LinkedInMessagesFetchJobData>(
           LinkedInMessagesFetchJob.name,

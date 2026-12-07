@@ -66,11 +66,19 @@ export const SettingsWorkspaceNewLinkedInChannel = () => {
   const browserLoginSessionOptions = useMemo(() => {
     const trimmedDisplayName = displayName.trim();
     const trimmedProxy = formState.proxyUrl.trim();
+    const trimmedTimezone = formState.timezone.trim();
     const dailySendLimit = Number.parseInt(formState.dailySendLimit, 10);
+    const hourlySendLimit = Number.parseInt(formState.hourlySendLimit, 10);
+    const dailyNewConversationLimit = Number.parseInt(
+      formState.dailyNewConversationLimit,
+      10,
+    );
     const pollIntervalMinutes = Number.parseInt(
       formState.pollIntervalMinutes,
       10,
     );
+    const activeHoursStart = Number.parseInt(formState.activeHoursStart, 10);
+    const activeHoursEnd = Number.parseInt(formState.activeHoursEnd, 10);
 
     return {
       ...(trimmedDisplayName.length > 0
@@ -78,7 +86,16 @@ export const SettingsWorkspaceNewLinkedInChannel = () => {
         : {}),
       ...(trimmedProxy.length > 0 ? { proxyUrl: trimmedProxy } : {}),
       ...(Number.isInteger(dailySendLimit) ? { dailySendLimit } : {}),
+      ...(Number.isInteger(hourlySendLimit) ? { hourlySendLimit } : {}),
+      ...(Number.isInteger(dailyNewConversationLimit)
+        ? { dailyNewConversationLimit }
+        : {}),
+      isWarmupEnabled: formState.isWarmupEnabled,
       ...(Number.isInteger(pollIntervalMinutes) ? { pollIntervalMinutes } : {}),
+      activeHoursEnabled: formState.activeHoursEnabled,
+      ...(Number.isInteger(activeHoursStart) ? { activeHoursStart } : {}),
+      ...(Number.isInteger(activeHoursEnd) ? { activeHoursEnd } : {}),
+      ...(trimmedTimezone.length > 0 ? { timezone: trimmedTimezone } : {}),
     };
   }, [displayName, formState]);
 

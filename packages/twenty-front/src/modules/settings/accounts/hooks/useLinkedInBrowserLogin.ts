@@ -24,7 +24,14 @@ export type StartLinkedInLoginSessionVariablesInput = {
   proxyUrl?: string;
   userAgent?: string;
   dailySendLimit?: number;
+  hourlySendLimit?: number;
+  dailyNewConversationLimit?: number;
+  isWarmupEnabled?: boolean;
   pollIntervalMinutes?: number;
+  activeHoursEnabled?: boolean;
+  activeHoursStart?: number;
+  activeHoursEnd?: number;
+  timezone?: string;
 };
 
 export type SendLinkedInLoginInputVariablesInput = {

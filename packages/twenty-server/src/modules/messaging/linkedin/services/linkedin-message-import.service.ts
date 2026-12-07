@@ -19,9 +19,18 @@ import { PersonHandleFieldService } from 'src/modules/match-participant/person-h
 import { MessageDirection } from 'src/modules/messaging/common/enums/message-direction.enum';
 import { MessagingSaveMessagesAndEnqueueContactCreationService } from 'src/modules/messaging/message-import-manager/services/messaging-save-messages-and-enqueue-contact-creation.service';
 import { type MessageWithParticipants } from 'src/modules/messaging/message-import-manager/types/message.type';
+import {
+  LINKEDIN_INITIAL_SYNC_MAX_CONVERSATIONS,
+  LINKEDIN_OFF_HOURS_POLL_INTERVAL_MINUTES,
+  LINKEDIN_SYNC_INTER_REQUEST_DELAY_MAX_MS,
+  LINKEDIN_SYNC_INTER_REQUEST_DELAY_MIN_MS,
+} from 'src/modules/messaging/linkedin/constants/linkedin-channel.constants';
 import { LinkedInChannelException } from 'src/modules/messaging/linkedin/linkedin.exception';
 import { LinkedInChannelCredentialsService } from 'src/modules/messaging/linkedin/services/linkedin-channel-credentials.service';
-import { LinkedInSafetyGuardService } from 'src/modules/messaging/linkedin/services/linkedin-safety-guard.service';
+import {
+  isWithinLinkedInActiveHours,
+  LinkedInSafetyGuardService,
+} from 'src/modules/messaging/linkedin/services/linkedin-safety-guard.service';
 import { LinkedInVoyagerClientService } from 'src/modules/messaging/linkedin/services/linkedin-voyager-client.service';
 import { type LinkedInVoyagerMessage } from 'src/modules/messaging/linkedin/types/linkedin-channel-config.type';
 import {
@@ -76,6 +85,14 @@ export class LinkedInMessageImportService {
       return { syncedCount: 0 };
     }
 
+    if (
+      !force &&
+      isDefined(messageChannel.throttleRetryAfter) &&
+      messageChannel.throttleRetryAfter.getTime() > Date.now()
+    ) {
+      return { syncedCount: 0 };
+    }
+
     const config = this.credentialsService.readConfig(connectedAccount);
 
     if (
@@ -97,14 +114,20 @@ export class LinkedInMessageImportService {
         (await this.voyagerClient.verifySession(credentials, clientOptions))
           .memberUrn;
 
-      const conversations = await this.voyagerClient.fetchConversations(
+      const allConversations = await this.voyagerClient.fetchConversations(
         credentials,
         memberUrn,
         clientOptions,
       );
       const lastCursorMs = config.lastSyncCursorMs ?? 0;
+      const isInitialSync = lastCursorMs === 0;
+      const conversations = isInitialSync
+        ? allConversations.slice(0, LINKEDIN_INITIAL_SYNC_MAX_CONVERSATIONS)
+        : allConversations;
+
       const messagesToPersist: LinkedInVoyagerMessage[] = [];
       let newestCursorMs = lastCursorMs;
+      let eventFetchCount = 0;
 
       for (const conversation of conversations) {
         if (
@@ -115,12 +138,34 @@ export class LinkedInMessageImportService {
           continue;
         }
 
-        const events = await this.voyagerClient.fetchConversationEvents(
-          credentials,
-          conversation.conversationUrn,
-          conversation.participants,
-          clientOptions,
+        const embeddedMessages = conversation.embeddedMessages ?? [];
+        const newEmbeddedMessages = embeddedMessages.filter(
+          (message) => lastCursorMs === 0 || message.createdAtMs > lastCursorMs,
         );
+        const embeddedCoversLatestActivity =
+          !isInitialSync &&
+          newEmbeddedMessages.length > 0 &&
+          embeddedMessages.some(
+            (message) => message.createdAtMs <= lastCursorMs,
+          );
+
+        let events: LinkedInVoyagerMessage[];
+
+        if (embeddedCoversLatestActivity) {
+          events = newEmbeddedMessages;
+        } else {
+          if (eventFetchCount > 0) {
+            await this.sleepBetweenRequests();
+          }
+
+          events = await this.voyagerClient.fetchConversationEvents(
+            credentials,
+            conversation.conversationUrn,
+            conversation.participants,
+            clientOptions,
+          );
+          eventFetchCount += 1;
+        }
 
         for (const event of events) {
           if (lastCursorMs > 0 && event.createdAtMs <= lastCursorMs) {
@@ -175,8 +220,20 @@ export class LinkedInMessageImportService {
         );
       }
 
+      const inActiveHours = isWithinLinkedInActiveHours({
+        activeHoursEnabled: config.activeHoursEnabled,
+        activeHoursStart: config.activeHoursStart,
+        activeHoursEnd: config.activeHoursEnd,
+        timezone: config.timezone,
+      });
+      const effectiveIntervalMinutes = inActiveHours
+        ? config.pollIntervalMinutes
+        : Math.max(
+            config.pollIntervalMinutes,
+            LINKEDIN_OFF_HOURS_POLL_INTERVAL_MINUTES,
+          );
       const nextPollAfter = computeJitteredNextPollDate(
-        config.pollIntervalMinutes,
+        effectiveIntervalMinutes,
       ).toISOString();
 
       await this.connectedAccountRepository.update(
@@ -196,6 +253,8 @@ export class LinkedInMessageImportService {
           syncedAt: new Date(),
           syncStatus: MessageChannelSyncStatus.ACTIVE,
           syncStage: MessageChannelSyncStage.MESSAGE_LIST_FETCH_PENDING,
+          throttleFailureCount: 0,
+          throttleRetryAfter: null,
         },
       );
 
@@ -212,13 +271,30 @@ export class LinkedInMessageImportService {
           reason: error.message,
         });
       } else {
+        const retryAfter = await this.safetyGuard.recordTransientSyncFailure({
+          workspaceId,
+          messageChannelId: messageChannel.id,
+          currentFailureCount: messageChannel.throttleFailureCount,
+        });
+
         this.logger.warn(
-          `LinkedIn sync failed for channel ${messageChannelId}: ${error instanceof Error ? error.message : String(error)}`,
+          `LinkedIn sync failed for channel ${messageChannelId} (backing off until ${retryAfter.toISOString()}): ${error instanceof Error ? error.message : String(error)}`,
         );
       }
 
       throw error;
     }
+  }
+
+  private async sleepBetweenRequests(): Promise<void> {
+    const delayMs = Math.round(
+      LINKEDIN_SYNC_INTER_REQUEST_DELAY_MIN_MS +
+        Math.random() *
+          (LINKEDIN_SYNC_INTER_REQUEST_DELAY_MAX_MS -
+            LINKEDIN_SYNC_INTER_REQUEST_DELAY_MIN_MS),
+    );
+
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
   }
 
   private toMessageWithParticipants({

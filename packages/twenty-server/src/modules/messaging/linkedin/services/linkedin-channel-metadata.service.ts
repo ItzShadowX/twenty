@@ -32,7 +32,10 @@ import {
   LinkedInChannelExceptionCode,
 } from 'src/modules/messaging/linkedin/linkedin.exception';
 import { LinkedInChannelCredentialsService } from 'src/modules/messaging/linkedin/services/linkedin-channel-credentials.service';
-import { LinkedInSafetyGuardService } from 'src/modules/messaging/linkedin/services/linkedin-safety-guard.service';
+import {
+  computeEffectiveLinkedInLimits,
+  LinkedInSafetyGuardService,
+} from 'src/modules/messaging/linkedin/services/linkedin-safety-guard.service';
 import { LinkedInVoyagerClientService } from 'src/modules/messaging/linkedin/services/linkedin-voyager-client.service';
 import { type LinkedInChannelConfig } from 'src/modules/messaging/linkedin/types/linkedin-channel-config.type';
 import {
@@ -81,7 +84,14 @@ export class LinkedInChannelMetadataService {
     proxyUrl,
     userAgent,
     dailySendLimit,
+    hourlySendLimit,
+    dailyNewConversationLimit,
+    isWarmupEnabled,
     pollIntervalMinutes,
+    activeHoursEnabled,
+    activeHoursStart,
+    activeHoursEnd,
+    timezone,
   }: {
     workspaceId: string;
     userWorkspaceId: string;
@@ -91,7 +101,14 @@ export class LinkedInChannelMetadataService {
     proxyUrl?: string;
     userAgent?: string;
     dailySendLimit?: number;
+    hourlySendLimit?: number;
+    dailyNewConversationLimit?: number;
+    isWarmupEnabled?: boolean;
     pollIntervalMinutes?: number;
+    activeHoursEnabled?: boolean;
+    activeHoursStart?: number;
+    activeHoursEnd?: number;
+    timezone?: string;
   }): Promise<LinkedInChannelDTO> {
     const trimmedLiAt = liAt.trim();
     const trimmedJsessionId = jsessionId.trim();
@@ -143,8 +160,22 @@ export class LinkedInChannelMetadataService {
 
     const clampedDailyLimit =
       this.credentialsService.clampDailySendLimit(dailySendLimit);
+    const clampedHourlyLimit =
+      this.credentialsService.clampHourlySendLimit(hourlySendLimit);
+    const clampedDailyNewConvLimit =
+      this.credentialsService.clampDailyNewConversationLimit(
+        dailyNewConversationLimit,
+      );
     const clampedPollInterval =
       this.credentialsService.clampPollIntervalMinutes(pollIntervalMinutes);
+    const clampedActiveStart = this.credentialsService.clampHour(
+      activeHoursStart ?? 8,
+    );
+    const clampedActiveEnd = this.credentialsService.clampHour(
+      activeHoursEnd ?? 20,
+    );
+    const normalizedTimezone =
+      this.credentialsService.normalizeTimezone(timezone);
 
     const config: LinkedInChannelConfig = {
       userAgent: isNonEmptyString(trimmedUserAgent) ? trimmedUserAgent : null,
@@ -153,7 +184,14 @@ export class LinkedInChannelMetadataService {
         : null,
       proxyHostDisplay,
       dailySendLimit: clampedDailyLimit,
+      hourlySendLimit: clampedHourlyLimit,
+      dailyNewConversationLimit: clampedDailyNewConvLimit,
+      isWarmupEnabled: isWarmupEnabled ?? true,
       pollIntervalMinutes: clampedPollInterval,
+      activeHoursEnabled: activeHoursEnabled ?? true,
+      activeHoursStart: clampedActiveStart,
+      activeHoursEnd: clampedActiveEnd,
+      timezone: normalizedTimezone,
       nextPollAfter: computeJitteredNextPollDate(
         clampedPollInterval,
       ).toISOString(),
@@ -222,7 +260,14 @@ export class LinkedInChannelMetadataService {
     clearProxy,
     userAgent,
     dailySendLimit,
+    hourlySendLimit,
+    dailyNewConversationLimit,
+    isWarmupEnabled,
     pollIntervalMinutes,
+    activeHoursEnabled,
+    activeHoursStart,
+    activeHoursEnd,
+    timezone,
     isSyncEnabled,
     isContactAutoCreationEnabled,
   }: {
@@ -235,7 +280,14 @@ export class LinkedInChannelMetadataService {
     clearProxy?: boolean;
     userAgent?: string | null;
     dailySendLimit?: number;
+    hourlySendLimit?: number;
+    dailyNewConversationLimit?: number;
+    isWarmupEnabled?: boolean;
     pollIntervalMinutes?: number;
+    activeHoursEnabled?: boolean;
+    activeHoursStart?: number;
+    activeHoursEnd?: number;
+    timezone?: string;
     isSyncEnabled?: boolean;
     isContactAutoCreationEnabled?: boolean;
   }): Promise<LinkedInChannelDTO> {
@@ -298,10 +350,40 @@ export class LinkedInChannelMetadataService {
       dailySendLimit !== undefined
         ? this.credentialsService.clampDailySendLimit(dailySendLimit)
         : existingConfig.dailySendLimit;
+    const nextHourlySendLimit =
+      hourlySendLimit !== undefined
+        ? this.credentialsService.clampHourlySendLimit(hourlySendLimit)
+        : existingConfig.hourlySendLimit;
+    const nextDailyNewConversationLimit =
+      dailyNewConversationLimit !== undefined
+        ? this.credentialsService.clampDailyNewConversationLimit(
+            dailyNewConversationLimit,
+          )
+        : existingConfig.dailyNewConversationLimit;
+    const nextIsWarmupEnabled =
+      isWarmupEnabled !== undefined
+        ? isWarmupEnabled
+        : existingConfig.isWarmupEnabled;
     const nextPollInterval =
       pollIntervalMinutes !== undefined
         ? this.credentialsService.clampPollIntervalMinutes(pollIntervalMinutes)
         : existingConfig.pollIntervalMinutes;
+    const nextActiveHoursEnabled =
+      activeHoursEnabled !== undefined
+        ? activeHoursEnabled
+        : existingConfig.activeHoursEnabled;
+    const nextActiveHoursStart =
+      activeHoursStart !== undefined
+        ? this.credentialsService.clampHour(activeHoursStart)
+        : existingConfig.activeHoursStart;
+    const nextActiveHoursEnd =
+      activeHoursEnd !== undefined
+        ? this.credentialsService.clampHour(activeHoursEnd)
+        : existingConfig.activeHoursEnd;
+    const nextTimezone =
+      timezone !== undefined
+        ? this.credentialsService.normalizeTimezone(timezone)
+        : existingConfig.timezone;
 
     const nextConfig: LinkedInChannelConfig = {
       ...existingConfig,
@@ -309,7 +391,14 @@ export class LinkedInChannelMetadataService {
       encryptedProxyUrl: nextEncryptedProxy,
       proxyHostDisplay: nextProxyHostDisplay,
       dailySendLimit: nextDailySendLimit,
+      hourlySendLimit: nextHourlySendLimit,
+      dailyNewConversationLimit: nextDailyNewConversationLimit,
+      isWarmupEnabled: nextIsWarmupEnabled,
       pollIntervalMinutes: nextPollInterval,
+      activeHoursEnabled: nextActiveHoursEnabled,
+      activeHoursStart: nextActiveHoursStart,
+      activeHoursEnd: nextActiveHoursEnd,
+      timezone: nextTimezone,
     };
 
     await this.connectedAccountRepository.update(
@@ -355,6 +444,8 @@ export class LinkedInChannelMetadataService {
           ? {
               syncStatus: MessageChannelSyncStatus.ACTIVE,
               syncStage: MessageChannelSyncStage.MESSAGE_LIST_FETCH_PENDING,
+              throttleFailureCount: 0,
+              throttleRetryAfter: null,
             }
           : {}),
         ...(isContactAutoCreationEnabled !== undefined
@@ -473,9 +564,14 @@ export class LinkedInChannelMetadataService {
   ): Promise<LinkedInChannelDTO> {
     const { connectedAccount } = channel;
     const config = this.credentialsService.readConfig(connectedAccount);
-    const dailySendCount = await this.safetyGuard.getDailySendCount(
-      connectedAccount.id,
-    );
+    const usage = await this.safetyGuard.getQuotaUsage(connectedAccount.id);
+    const { effectiveDailySendLimit, effectiveDailyNewConversationLimit } =
+      computeEffectiveLinkedInLimits({
+        dailySendLimit: config.dailySendLimit,
+        dailyNewConversationLimit: config.dailyNewConversationLimit,
+        isWarmupEnabled: config.isWarmupEnabled,
+        accountCreatedAt: connectedAccount.createdAt,
+      });
 
     return {
       id: channel.id,
@@ -490,9 +586,20 @@ export class LinkedInChannelMetadataService {
         ? connectedAccount.authFailedAt.toISOString()
         : null,
       authFailedReason: connectedAccount.authFailedReason ?? null,
-      dailySendCount,
+      dailySendCount: usage.dailySendCount,
       dailySendLimit: config.dailySendLimit,
+      effectiveDailySendLimit,
+      hourlySendCount: usage.hourlySendCount,
+      hourlySendLimit: config.hourlySendLimit,
+      dailyNewConversationCount: usage.dailyNewConversationCount,
+      dailyNewConversationLimit: config.dailyNewConversationLimit,
+      effectiveDailyNewConversationLimit,
+      isWarmupEnabled: config.isWarmupEnabled,
       pollIntervalMinutes: config.pollIntervalMinutes,
+      activeHoursEnabled: config.activeHoursEnabled,
+      activeHoursStart: config.activeHoursStart,
+      activeHoursEnd: config.activeHoursEnd,
+      timezone: config.timezone,
       proxyHostDisplay: config.proxyHostDisplay ?? null,
       hasProxy: isDefined(config.encryptedProxyUrl),
       userAgent: config.userAgent ?? null,

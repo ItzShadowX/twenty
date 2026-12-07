@@ -28,7 +28,11 @@ export const SettingsWorkspaceLinkedInStatusCell = ({
   item,
 }: SettingsWorkspaceLinkedInStatusCellProps) => {
   const { t } = useLingui();
-  const usageLabel = t`${item.dailySendCount}/${item.dailySendLimit} sent today`;
+  const isWarmingUp =
+    item.isWarmupEnabled && item.effectiveDailySendLimit < item.dailySendLimit;
+  const usageLabel = isWarmingUp
+    ? t`${item.dailySendCount}/${item.effectiveDailySendLimit} sent today (warm-up)`
+    : t`${item.dailySendCount}/${item.effectiveDailySendLimit} sent today`;
 
   if (isDefined(item.authFailedAt)) {
     return (

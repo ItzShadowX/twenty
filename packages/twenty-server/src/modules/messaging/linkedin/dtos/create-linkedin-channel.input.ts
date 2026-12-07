@@ -1,6 +1,7 @@
 import { Field, InputType, Int } from '@nestjs/graphql';
 
 import {
+  IsBoolean,
   IsInt,
   IsNotEmpty,
   IsOptional,
@@ -11,9 +12,13 @@ import {
 } from 'class-validator';
 
 import {
+  LINKEDIN_MAX_DAILY_NEW_CONVERSATION_LIMIT,
   LINKEDIN_MAX_DAILY_SEND_LIMIT,
+  LINKEDIN_MAX_HOURLY_SEND_LIMIT,
   LINKEDIN_MAX_POLL_INTERVAL_MINUTES,
+  LINKEDIN_MIN_DAILY_NEW_CONVERSATION_LIMIT,
   LINKEDIN_MIN_DAILY_SEND_LIMIT,
+  LINKEDIN_MIN_HOURLY_SEND_LIMIT,
   LINKEDIN_MIN_POLL_INTERVAL_MINUTES,
 } from 'src/modules/messaging/linkedin/constants/linkedin-channel.constants';
 
@@ -59,7 +64,51 @@ export class CreateLinkedInChannelInput {
   @Field(() => Int, { nullable: true })
   @IsOptional()
   @IsInt()
+  @Min(LINKEDIN_MIN_HOURLY_SEND_LIMIT)
+  @Max(LINKEDIN_MAX_HOURLY_SEND_LIMIT)
+  hourlySendLimit?: number;
+
+  @Field(() => Int, { nullable: true })
+  @IsOptional()
+  @IsInt()
+  @Min(LINKEDIN_MIN_DAILY_NEW_CONVERSATION_LIMIT)
+  @Max(LINKEDIN_MAX_DAILY_NEW_CONVERSATION_LIMIT)
+  dailyNewConversationLimit?: number;
+
+  @Field(() => Boolean, { nullable: true })
+  @IsOptional()
+  @IsBoolean()
+  isWarmupEnabled?: boolean;
+
+  @Field(() => Int, { nullable: true })
+  @IsOptional()
+  @IsInt()
   @Min(LINKEDIN_MIN_POLL_INTERVAL_MINUTES)
   @Max(LINKEDIN_MAX_POLL_INTERVAL_MINUTES)
   pollIntervalMinutes?: number;
+
+  @Field(() => Boolean, { nullable: true })
+  @IsOptional()
+  @IsBoolean()
+  activeHoursEnabled?: boolean;
+
+  @Field(() => Int, { nullable: true })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(23)
+  activeHoursStart?: number;
+
+  @Field(() => Int, { nullable: true })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(23)
+  activeHoursEnd?: number;
+
+  @Field(() => String, { nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  timezone?: string;
 }

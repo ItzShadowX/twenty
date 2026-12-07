@@ -72,7 +72,14 @@ export class LinkedInChannelResolver {
       proxyUrl: input.proxyUrl,
       userAgent: input.userAgent,
       dailySendLimit: input.dailySendLimit,
+      hourlySendLimit: input.hourlySendLimit,
+      dailyNewConversationLimit: input.dailyNewConversationLimit,
+      isWarmupEnabled: input.isWarmupEnabled,
       pollIntervalMinutes: input.pollIntervalMinutes,
+      activeHoursEnabled: input.activeHoursEnabled,
+      activeHoursStart: input.activeHoursStart,
+      activeHoursEnd: input.activeHoursEnd,
+      timezone: input.timezone,
     });
   }
 
@@ -91,7 +98,14 @@ export class LinkedInChannelResolver {
       clearProxy: input.clearProxy,
       userAgent: input.userAgent,
       dailySendLimit: input.dailySendLimit,
+      hourlySendLimit: input.hourlySendLimit,
+      dailyNewConversationLimit: input.dailyNewConversationLimit,
+      isWarmupEnabled: input.isWarmupEnabled,
       pollIntervalMinutes: input.pollIntervalMinutes,
+      activeHoursEnabled: input.activeHoursEnabled,
+      activeHoursStart: input.activeHoursStart,
+      activeHoursEnd: input.activeHoursEnd,
+      timezone: input.timezone,
       isSyncEnabled: input.isSyncEnabled,
       isContactAutoCreationEnabled: input.isContactAutoCreationEnabled,
     });
@@ -133,7 +147,14 @@ export class LinkedInChannelResolver {
       proxyUrl: input?.proxyUrl,
       userAgent: input?.userAgent,
       dailySendLimit: input?.dailySendLimit,
+      hourlySendLimit: input?.hourlySendLimit,
+      dailyNewConversationLimit: input?.dailyNewConversationLimit,
+      isWarmupEnabled: input?.isWarmupEnabled,
       pollIntervalMinutes: input?.pollIntervalMinutes,
+      activeHoursEnabled: input?.activeHoursEnabled,
+      activeHoursStart: input?.activeHoursStart,
+      activeHoursEnd: input?.activeHoursEnd,
+      timezone: input?.timezone,
     });
   }
 

@@ -9,11 +9,20 @@ import { type PlaintextString } from 'src/engine/core-modules/secret-encryption/
 import { SecretEncryptionService } from 'src/engine/core-modules/secret-encryption/secret-encryption.service';
 import { type ConnectedAccountEntity } from 'src/engine/metadata-modules/connected-account/entities/connected-account.entity';
 import {
+  LINKEDIN_DEFAULT_ACTIVE_HOURS_END,
+  LINKEDIN_DEFAULT_ACTIVE_HOURS_START,
+  LINKEDIN_DEFAULT_DAILY_NEW_CONVERSATION_LIMIT,
   LINKEDIN_DEFAULT_DAILY_SEND_LIMIT,
+  LINKEDIN_DEFAULT_HOURLY_SEND_LIMIT,
   LINKEDIN_DEFAULT_POLL_INTERVAL_MINUTES,
+  LINKEDIN_DEFAULT_TIMEZONE,
+  LINKEDIN_MAX_DAILY_NEW_CONVERSATION_LIMIT,
   LINKEDIN_MAX_DAILY_SEND_LIMIT,
+  LINKEDIN_MAX_HOURLY_SEND_LIMIT,
   LINKEDIN_MAX_POLL_INTERVAL_MINUTES,
+  LINKEDIN_MIN_DAILY_NEW_CONVERSATION_LIMIT,
   LINKEDIN_MIN_DAILY_SEND_LIMIT,
+  LINKEDIN_MIN_HOURLY_SEND_LIMIT,
   LINKEDIN_MIN_POLL_INTERVAL_MINUTES,
 } from 'src/modules/messaging/linkedin/constants/linkedin-channel.constants';
 import {
@@ -82,21 +91,6 @@ export class LinkedInChannelCredentialsService {
       ? connectedAccount.oidcTokenClaims
       : {};
 
-    const dailySendLimit = this.clampNumber(
-      typeof raw.dailySendLimit === 'number'
-        ? raw.dailySendLimit
-        : LINKEDIN_DEFAULT_DAILY_SEND_LIMIT,
-      LINKEDIN_MIN_DAILY_SEND_LIMIT,
-      LINKEDIN_MAX_DAILY_SEND_LIMIT,
-    );
-    const pollIntervalMinutes = this.clampNumber(
-      typeof raw.pollIntervalMinutes === 'number'
-        ? raw.pollIntervalMinutes
-        : LINKEDIN_DEFAULT_POLL_INTERVAL_MINUTES,
-      LINKEDIN_MIN_POLL_INTERVAL_MINUTES,
-      LINKEDIN_MAX_POLL_INTERVAL_MINUTES,
-    );
-
     return {
       userAgent: typeof raw.userAgent === 'string' ? raw.userAgent : null,
       encryptedProxyUrl:
@@ -106,8 +100,43 @@ export class LinkedInChannelCredentialsService {
           : null,
       proxyHostDisplay:
         typeof raw.proxyHostDisplay === 'string' ? raw.proxyHostDisplay : null,
-      dailySendLimit,
-      pollIntervalMinutes,
+      dailySendLimit: this.clampDailySendLimit(
+        typeof raw.dailySendLimit === 'number' ? raw.dailySendLimit : undefined,
+      ),
+      hourlySendLimit: this.clampHourlySendLimit(
+        typeof raw.hourlySendLimit === 'number'
+          ? raw.hourlySendLimit
+          : undefined,
+      ),
+      dailyNewConversationLimit: this.clampDailyNewConversationLimit(
+        typeof raw.dailyNewConversationLimit === 'number'
+          ? raw.dailyNewConversationLimit
+          : undefined,
+      ),
+      isWarmupEnabled:
+        typeof raw.isWarmupEnabled === 'boolean' ? raw.isWarmupEnabled : true,
+      pollIntervalMinutes: this.clampPollIntervalMinutes(
+        typeof raw.pollIntervalMinutes === 'number'
+          ? raw.pollIntervalMinutes
+          : undefined,
+      ),
+      activeHoursEnabled:
+        typeof raw.activeHoursEnabled === 'boolean'
+          ? raw.activeHoursEnabled
+          : true,
+      activeHoursStart: this.clampHour(
+        typeof raw.activeHoursStart === 'number'
+          ? raw.activeHoursStart
+          : LINKEDIN_DEFAULT_ACTIVE_HOURS_START,
+      ),
+      activeHoursEnd: this.clampHour(
+        typeof raw.activeHoursEnd === 'number'
+          ? raw.activeHoursEnd
+          : LINKEDIN_DEFAULT_ACTIVE_HOURS_END,
+      ),
+      timezone: this.normalizeTimezone(
+        typeof raw.timezone === 'string' ? raw.timezone : undefined,
+      ),
       nextPollAfter:
         typeof raw.nextPollAfter === 'string' ? raw.nextPollAfter : null,
       lastSyncCursorMs:
@@ -145,12 +174,48 @@ export class LinkedInChannelCredentialsService {
     );
   }
 
+  clampHourlySendLimit(value?: number): number {
+    return this.clampNumber(
+      value ?? LINKEDIN_DEFAULT_HOURLY_SEND_LIMIT,
+      LINKEDIN_MIN_HOURLY_SEND_LIMIT,
+      LINKEDIN_MAX_HOURLY_SEND_LIMIT,
+    );
+  }
+
+  clampDailyNewConversationLimit(value?: number): number {
+    return this.clampNumber(
+      value ?? LINKEDIN_DEFAULT_DAILY_NEW_CONVERSATION_LIMIT,
+      LINKEDIN_MIN_DAILY_NEW_CONVERSATION_LIMIT,
+      LINKEDIN_MAX_DAILY_NEW_CONVERSATION_LIMIT,
+    );
+  }
+
   clampPollIntervalMinutes(value?: number): number {
     return this.clampNumber(
       value ?? LINKEDIN_DEFAULT_POLL_INTERVAL_MINUTES,
       LINKEDIN_MIN_POLL_INTERVAL_MINUTES,
       LINKEDIN_MAX_POLL_INTERVAL_MINUTES,
     );
+  }
+
+  clampHour(value?: number): number {
+    return this.clampNumber(value ?? 0, 0, 23);
+  }
+
+  normalizeTimezone(value?: string | null): string {
+    const trimmed = value?.trim();
+
+    if (!isNonEmptyString(trimmed)) {
+      return LINKEDIN_DEFAULT_TIMEZONE;
+    }
+
+    try {
+      Intl.DateTimeFormat('en-US', { timeZone: trimmed });
+
+      return trimmed;
+    } catch {
+      return LINKEDIN_DEFAULT_TIMEZONE;
+    }
   }
 
   private clampNumber(value: number, min: number, max: number): number {

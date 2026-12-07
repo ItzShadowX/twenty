@@ -81,6 +81,11 @@ export class LinkedInMessageSendService {
     await this.safetyGuard.assertCanSendOrThrow({
       connectedAccountId: connectedAccount.id,
       dailySendLimit: config.dailySendLimit,
+      hourlySendLimit: config.hourlySendLimit,
+      dailyNewConversationLimit: config.dailyNewConversationLimit,
+      isWarmupEnabled: config.isWarmupEnabled,
+      accountCreatedAt: connectedAccount.createdAt,
+      isNewConversation: false,
     });
 
     const { conversationUrn, recipientParticipants } =
@@ -176,6 +181,11 @@ export class LinkedInMessageSendService {
     await this.safetyGuard.assertCanSendOrThrow({
       connectedAccountId: connectedAccount.id,
       dailySendLimit: config.dailySendLimit,
+      hourlySendLimit: config.hourlySendLimit,
+      dailyNewConversationLimit: config.dailyNewConversationLimit,
+      isWarmupEnabled: config.isWarmupEnabled,
+      accountCreatedAt: connectedAccount.createdAt,
+      isNewConversation: true,
     });
 
     const person = await this.workspaceOrmManager.executeInWorkspaceContext(
@@ -254,7 +264,11 @@ export class LinkedInMessageSendService {
       throw error;
     }
 
-    await this.safetyGuard.recordSuccessfulSend(connectedAccount.id);
+    await this.safetyGuard.recordSuccessfulSend(
+      connectedAccount.id,
+      Math.random,
+      { isNewConversation: true },
+    );
 
     const recipientHandle = normalizeLinkedInProfileUrl(vanitySlug);
     const persisted = await this.persistSentMessage({

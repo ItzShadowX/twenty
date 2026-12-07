@@ -11,7 +11,12 @@ import {
   LinkedInChannelException,
   LinkedInChannelExceptionCode,
 } from 'src/modules/messaging/linkedin/linkedin.exception';
-import { LinkedInSafetyGuardService } from 'src/modules/messaging/linkedin/services/linkedin-safety-guard.service';
+import {
+  computeEffectiveLinkedInLimits,
+  computeTransientBackoffDate,
+  isWithinLinkedInActiveHours,
+  LinkedInSafetyGuardService,
+} from 'src/modules/messaging/linkedin/services/linkedin-safety-guard.service';
 
 describe('LinkedInSafetyGuardService', () => {
   let cacheStore: Map<string, unknown>;
@@ -105,6 +110,159 @@ describe('LinkedInSafetyGuardService', () => {
         syncStatus: MessageChannelSyncStatus.FAILED_UNKNOWN,
         syncStage: MessageChannelSyncStage.FAILED,
       },
+    );
+  });
+
+  it('enforces hourly send cap even when under daily cap', async () => {
+    await service.recordSuccessfulSend('acc-3', () => 0);
+    cacheStore.delete('linkedin:send-cooldown:acc-3');
+
+    await expect(
+      service.assertCanSendOrThrow({
+        connectedAccountId: 'acc-3',
+        dailySendLimit: 25,
+        hourlySendLimit: 1,
+      }),
+    ).rejects.toMatchObject({
+      code: LinkedInChannelExceptionCode.RATE_LIMITED,
+    });
+  });
+
+  it('blocks new conversations once daily new-conversation cap is hit while still allowing replies', async () => {
+    await service.recordSuccessfulSend('acc-4', () => 0, {
+      isNewConversation: true,
+    });
+    cacheStore.delete('linkedin:send-cooldown:acc-4');
+
+    await expect(
+      service.assertCanSendOrThrow({
+        connectedAccountId: 'acc-4',
+        dailySendLimit: 25,
+        hourlySendLimit: 10,
+        dailyNewConversationLimit: 1,
+        isNewConversation: true,
+      }),
+    ).rejects.toMatchObject({
+      code: LinkedInChannelExceptionCode.RATE_LIMITED,
+    });
+
+    await expect(
+      service.assertCanSendOrThrow({
+        connectedAccountId: 'acc-4',
+        dailySendLimit: 25,
+        hourlySendLimit: 10,
+        dailyNewConversationLimit: 1,
+        isNewConversation: false,
+      }),
+    ).resolves.toBeUndefined();
+  });
+
+  it('computes graduated warm-up caps based on connected account age', () => {
+    const nowMs = Date.UTC(2026, 5, 10, 12, 0, 0);
+    const oneDayAgo = new Date(nowMs - 1 * 24 * 60 * 60 * 1000);
+    const fiveDaysAgo = new Date(nowMs - 5 * 24 * 60 * 60 * 1000);
+    const tenDaysAgo = new Date(nowMs - 10 * 24 * 60 * 60 * 1000);
+
+    expect(
+      computeEffectiveLinkedInLimits({
+        dailySendLimit: 25,
+        dailyNewConversationLimit: 10,
+        isWarmupEnabled: true,
+        accountCreatedAt: oneDayAgo,
+        nowMs,
+      }),
+    ).toEqual({
+      effectiveDailySendLimit: 8,
+      effectiveDailyNewConversationLimit: 4,
+    });
+
+    expect(
+      computeEffectiveLinkedInLimits({
+        dailySendLimit: 25,
+        dailyNewConversationLimit: 10,
+        isWarmupEnabled: true,
+        accountCreatedAt: fiveDaysAgo,
+        nowMs,
+      }),
+    ).toEqual({
+      effectiveDailySendLimit: 15,
+      effectiveDailyNewConversationLimit: 7,
+    });
+
+    expect(
+      computeEffectiveLinkedInLimits({
+        dailySendLimit: 25,
+        dailyNewConversationLimit: 10,
+        isWarmupEnabled: true,
+        accountCreatedAt: tenDaysAgo,
+        nowMs,
+      }),
+    ).toEqual({
+      effectiveDailySendLimit: 25,
+      effectiveDailyNewConversationLimit: 10,
+    });
+  });
+
+  it('evaluates active hours windows in the configured timezone', () => {
+    const noonUtc = new Date('2026-06-10T12:00:00Z');
+    const threeAmUtc = new Date('2026-06-10T03:00:00Z');
+
+    expect(
+      isWithinLinkedInActiveHours({
+        activeHoursEnabled: true,
+        activeHoursStart: 8,
+        activeHoursEnd: 20,
+        timezone: 'UTC',
+        now: noonUtc,
+      }),
+    ).toBe(true);
+
+    expect(
+      isWithinLinkedInActiveHours({
+        activeHoursEnabled: true,
+        activeHoursStart: 8,
+        activeHoursEnd: 20,
+        timezone: 'UTC',
+        now: threeAmUtc,
+      }),
+    ).toBe(false);
+
+    expect(
+      isWithinLinkedInActiveHours({
+        activeHoursEnabled: false,
+        activeHoursStart: 8,
+        activeHoursEnd: 20,
+        timezone: 'UTC',
+        now: threeAmUtc,
+      }),
+    ).toBe(true);
+  });
+
+  it('applies capped exponential backoff on transient sync failures', async () => {
+    const baseMs = 1_700_000_000_000;
+
+    expect(computeTransientBackoffDate(1, baseMs).getTime() - baseMs).toBe(
+      5 * 60_000,
+    );
+    expect(computeTransientBackoffDate(2, baseMs).getTime() - baseMs).toBe(
+      10 * 60_000,
+    );
+    expect(computeTransientBackoffDate(10, baseMs).getTime() - baseMs).toBe(
+      120 * 60_000,
+    );
+
+    await service.recordTransientSyncFailure({
+      workspaceId: 'ws-1',
+      messageChannelId: 'ch-1',
+      currentFailureCount: 1,
+    });
+
+    expect(messageChannelRepository.update).toHaveBeenCalledWith(
+      { id: 'ch-1', workspaceId: 'ws-1' },
+      expect.objectContaining({
+        throttleFailureCount: 2,
+        throttleRetryAfter: expect.any(Date),
+      }),
     );
   });
 });

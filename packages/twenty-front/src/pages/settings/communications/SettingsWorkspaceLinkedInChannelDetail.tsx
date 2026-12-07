@@ -175,6 +175,7 @@ export const SettingsWorkspaceLinkedInChannelDetail = () => {
 
   const handleSaveConnection = async () => {
     const trimmedProxy = effectiveFormState.proxyUrl.trim();
+    const trimmedTimezone = effectiveFormState.timezone.trim();
 
     const result = await updateLinkedInChannel({
       id: channel.id,
@@ -184,10 +185,25 @@ export const SettingsWorkspaceLinkedInChannelDetail = () => {
           ? { proxyUrl: trimmedProxy }
           : {}),
       dailySendLimit: Number.parseInt(effectiveFormState.dailySendLimit, 10),
+      hourlySendLimit: Number.parseInt(effectiveFormState.hourlySendLimit, 10),
+      dailyNewConversationLimit: Number.parseInt(
+        effectiveFormState.dailyNewConversationLimit,
+        10,
+      ),
+      isWarmupEnabled: effectiveFormState.isWarmupEnabled,
       pollIntervalMinutes: Number.parseInt(
         effectiveFormState.pollIntervalMinutes,
         10,
       ),
+      activeHoursEnabled: effectiveFormState.activeHoursEnabled,
+      activeHoursStart: Number.parseInt(
+        effectiveFormState.activeHoursStart,
+        10,
+      ),
+      activeHoursEnd: Number.parseInt(effectiveFormState.activeHoursEnd, 10),
+      ...(isNonEmptyString(trimmedTimezone)
+        ? { timezone: trimmedTimezone }
+        : {}),
     });
 
     if (isDefined(result.data)) {
@@ -340,7 +356,9 @@ export const SettingsWorkspaceLinkedInChannelDetail = () => {
                 <StyledSyncMetaRow>
                   <div>
                     {t`Last synced: ${lastSyncedLabel}`} ·{' '}
-                    {t`Sent today: ${channel.dailySendCount} / ${channel.dailySendLimit}`}
+                    {t`Today: ${channel.dailySendCount}/${channel.effectiveDailySendLimit}`} ·{' '}
+                    {t`This hour: ${channel.hourlySendCount}/${channel.hourlySendLimit}`} ·{' '}
+                    {t`New threads today: ${channel.dailyNewConversationCount}/${channel.effectiveDailyNewConversationLimit}`}
                   </div>
                   <Button
                     startIcon={<IconRefresh />}

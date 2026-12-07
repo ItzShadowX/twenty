@@ -298,10 +298,20 @@ export const parseVoyagerConversationsResponse = (
       }
     }
 
+    const embeddedMessages =
+      isPlainObject(element.messages) && Array.isArray(element.messages.elements)
+        ? parseVoyagerEventsResponse(
+            { elements: element.messages.elements },
+            conversationUrn,
+            participants,
+          )
+        : [];
+
     conversations.push({
       conversationUrn,
       lastActivityAtMs,
       participants,
+      embeddedMessages,
     });
   }
 

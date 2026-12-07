@@ -14,7 +14,18 @@ export const LINKEDIN_CHANNEL_FRAGMENT = gql`
     authFailedReason
     dailySendCount
     dailySendLimit
+    effectiveDailySendLimit
+    hourlySendCount
+    hourlySendLimit
+    dailyNewConversationCount
+    dailyNewConversationLimit
+    effectiveDailyNewConversationLimit
+    isWarmupEnabled
     pollIntervalMinutes
+    activeHoursEnabled
+    activeHoursStart
+    activeHoursEnd
+    timezone
     proxyHostDisplay
     hasProxy
     userAgent
