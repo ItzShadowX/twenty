@@ -271,6 +271,7 @@ export class MessageCampaignMaterializationService {
         messageChannelId,
         userWorkspaceId,
         recipients,
+        isLinkedIn,
       });
 
       await this.messageCampaignLifecycleService.finalizeCampaignIfComplete({
@@ -349,14 +350,55 @@ export class MessageCampaignMaterializationService {
     messageChannelId,
     userWorkspaceId,
     recipients,
+    isLinkedIn,
   }: {
     workspaceId: string;
     campaignId: string;
     messageChannelId: string;
     userWorkspaceId: string;
     recipients: CampaignMessageRecipient[];
+    isLinkedIn: boolean;
   }): Promise<void> {
     if (recipients.length === 0) {
+      return;
+    }
+
+    if (isLinkedIn) {
+      let cumulativeDelayMs = 0;
+
+      for (let index = 0; index < recipients.length; index++) {
+        const recipient = recipients[index];
+
+        if (index > 0) {
+          // Stagger each LinkedIn campaign DM by 75-120s to respect human-like pacing and cancellation
+          cumulativeDelayMs += Math.round(75_000 + Math.random() * 45_000);
+        }
+
+        await this.campaignSendQueueService.add<SendCampaignEmailBatchJobData>(
+          SEND_CAMPAIGN_EMAIL_BATCH_JOB,
+          {
+            workspaceId,
+            campaignId,
+            messageChannelId,
+            userWorkspaceId,
+            channelType: 'linkedin',
+            recipients: [
+              {
+                messageId: recipient.messageId,
+                personId: recipient.personId,
+                email: recipient.email,
+              },
+            ],
+          },
+          {
+            workspaceId,
+            isWorkspaceJob: true,
+            delay: cumulativeDelayMs > 0 ? cumulativeDelayMs : undefined,
+            retryLimit: 0,
+          },
+        );
+      }
+
       return;
     }
 
@@ -372,6 +414,7 @@ export class MessageCampaignMaterializationService {
           campaignId,
           messageChannelId,
           userWorkspaceId,
+          channelType: 'email',
           recipients: batch.map((recipient) => ({
             messageId: recipient.messageId,
             personId: recipient.personId,

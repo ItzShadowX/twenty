@@ -1,7 +1,7 @@
 import { InjectRepository } from '@nestjs/typeorm';
 
 import { ConnectedAccountProvider, MessageChannelType } from 'twenty-shared/types';
-import { isDefined } from 'twenty-shared/utils';
+import { isDefined, isPlainObject } from 'twenty-shared/utils';
 import { WorkspaceActivationStatus } from 'twenty-shared/workspace';
 import { IsNull, Repository } from 'typeorm';
 
@@ -63,6 +63,18 @@ export class LinkedInMessagesFetchCronJob {
         continue;
       }
 
+      const claims = isPlainObject(channel.connectedAccount?.oidcTokenClaims)
+        ? channel.connectedAccount.oidcTokenClaims
+        : null;
+      const nextPollAfter =
+        isDefined(claims) && typeof claims.nextPollAfter === 'string'
+          ? Date.parse(claims.nextPollAfter)
+          : Number.NaN;
+
+      if (Number.isFinite(nextPollAfter) && nextPollAfter > nowMs) {
+        continue;
+      }
+
       try {
         await this.messageQueueService.add<LinkedInMessagesFetchJobData>(
           LinkedInMessagesFetchJob.name,
@@ -73,6 +85,10 @@ export class LinkedInMessagesFetchCronJob {
           {
             workspaceId: channel.workspaceId,
             isWorkspaceJob: true,
+            deduplication: {
+              id: `linkedin-sync:${channel.id}`,
+              keepLastIfActive: true,
+            },
           },
         );
       } catch (error) {

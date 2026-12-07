@@ -11,6 +11,7 @@ import { type ToolOutput } from 'src/engine/core-modules/tool/types/tool-output.
 import { MESSAGE_CAMPAIGN_SEND_ACCESS_POLICY } from 'src/modules/emailing/constants/message-campaign-send-access-policy.constant';
 import { SEND_CAMPAIGN_TOOL_NAME } from 'src/modules/emailing/constants/send-campaign-tool-name.constant';
 import { MessageCampaignScheduleService } from 'src/modules/emailing/services/message-campaign-schedule.service';
+import { MessageCampaignService } from 'src/modules/emailing/services/message-campaign.service';
 
 const sendCampaignInputSchema = z.object({
   campaignId: z.uuid().describe('The UUID of the messageCampaign record.'),
@@ -45,6 +46,7 @@ export class SendCampaignTool extends BaseTool<typeof sendCampaignInputSchema> {
 
   constructor(
     private readonly messageCampaignScheduleService: MessageCampaignScheduleService,
+    private readonly messageCampaignService: MessageCampaignService,
     private readonly emailGroupAccessService: EmailGroupAccessService,
   ) {
     super();
@@ -62,7 +64,14 @@ export class SendCampaignTool extends BaseTool<typeof sendCampaignInputSchema> {
       };
     }
 
-    this.emailGroupAccessService.validateEmailGroupAccessOrThrow();
+    const isLinkedIn = await this.messageCampaignService.isLinkedInCampaign({
+      workspaceId,
+      campaignId,
+    });
+
+    if (!isLinkedIn) {
+      this.emailGroupAccessService.validateEmailGroupAccessOrThrow();
+    }
 
     const scheduledAtDate = isDefined(scheduledAt)
       ? new Date(scheduledAt)

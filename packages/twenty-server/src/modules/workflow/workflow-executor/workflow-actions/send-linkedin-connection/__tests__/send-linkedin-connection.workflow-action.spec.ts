@@ -1,6 +1,11 @@
 import { WorkflowActionType } from 'twenty-shared/workflow';
 
+import {
+  LinkedInChannelException,
+  LinkedInChannelExceptionCode,
+} from 'src/modules/messaging/linkedin/linkedin.exception';
 import { type LinkedInConnectionService } from 'src/modules/messaging/linkedin/services/linkedin-connection.service';
+import { WorkflowStepExecutorExceptionCode } from 'src/modules/workflow/workflow-executor/exceptions/workflow-step-executor.exception';
 import { SendLinkedInConnectionWorkflowAction } from 'src/modules/workflow/workflow-executor/workflow-actions/send-linkedin-connection/send-linkedin-connection.workflow-action';
 import { type WorkflowAction } from 'src/modules/workflow/workflow-executor/workflow-actions/types/workflow-action.type';
 
@@ -46,6 +51,7 @@ describe('SendLinkedInConnectionWorkflowAction', () => {
     const step = makeStep({
       messageChannelId: CHANNEL_ID,
       recipientPersonId: '{{trigger.personId}}',
+      recipientLinkedInUrl: '{{trigger.linkedinLink}}',
       note: 'Hi {{trigger.firstName}}, would love to connect!',
     });
 
@@ -55,6 +61,9 @@ describe('SendLinkedInConnectionWorkflowAction', () => {
       context: {
         trigger: {
           personId: PERSON_ID,
+          linkedinLink: {
+            primaryLinkUrl: 'https://www.linkedin.com/in/ada-lovelace',
+          },
           firstName: 'Ada',
         },
       },
@@ -68,6 +77,7 @@ describe('SendLinkedInConnectionWorkflowAction', () => {
       workspaceId: 'ws-1',
       messageChannelId: CHANNEL_ID,
       personId: PERSON_ID,
+      linkedInUrl: 'https://www.linkedin.com/in/ada-lovelace',
       note: 'Hi Ada, would love to connect!',
     });
     expect(output).toEqual({
@@ -79,22 +89,50 @@ describe('SendLinkedInConnectionWorkflowAction', () => {
     });
   });
 
-  it('returns an error when neither recipientPersonId nor recipientLinkedInUrl is provided', async () => {
+  it('throws INVALID_STEP_INPUT when neither recipientPersonId nor recipientLinkedInUrl is provided', async () => {
     const step = makeStep({
       messageChannelId: CHANNEL_ID,
+    });
+
+    await expect(
+      service.execute({
+        currentStepId: 'step-1',
+        steps: [step],
+        context: {},
+        runInfo: {
+          workspaceId: 'ws-1',
+          workflowRunId: 'run-1',
+        },
+      }),
+    ).rejects.toMatchObject({
+      code: WorkflowStepExecutorExceptionCode.INVALID_STEP_INPUT,
+    });
+    expect(sendConnectionRequest).not.toHaveBeenCalled();
+  });
+
+  it('maps LinkedInChannelException to isUserError: true', async () => {
+    sendConnectionRequest.mockRejectedValueOnce(
+      new LinkedInChannelException(
+        'Already connected',
+        LinkedInChannelExceptionCode.INVALID_INPUT,
+      ),
+    );
+
+    const step = makeStep({
+      messageChannelId: CHANNEL_ID,
+      recipientLinkedInUrl: 'https://www.linkedin.com/in/ada-lovelace',
     });
 
     const output = await service.execute({
       currentStepId: 'step-1',
       steps: [step],
       context: {},
-      runInfo: {
-        workspaceId: 'ws-1',
-        workflowRunId: 'run-1',
-      },
+      runInfo: { workspaceId: 'ws-1', workflowRunId: 'run-1' },
     });
 
-    expect(output.error).toContain('Recipient');
-    expect(sendConnectionRequest).not.toHaveBeenCalled();
+    expect(output).toEqual({
+      error: 'Already connected',
+      isUserError: true,
+    });
   });
 });

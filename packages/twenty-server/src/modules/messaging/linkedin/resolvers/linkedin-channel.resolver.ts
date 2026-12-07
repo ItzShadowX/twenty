@@ -6,6 +6,7 @@ import { PermissionFlagType } from 'twenty-shared/constants';
 import { MetadataResolver } from 'src/engine/api/graphql/graphql-config/decorators/metadata-resolver.decorator';
 import { UUIDScalarType } from 'src/engine/api/graphql/workspace-schema-builder/graphql-types/scalars';
 import { AuthGraphqlApiExceptionFilter } from 'src/engine/core-modules/auth/filters/auth-graphql-api-exception.filter';
+import { getWorkspaceAuthContext } from 'src/engine/core-modules/auth/storage/workspace-auth-context.storage';
 import { ResolverValidationPipe } from 'src/engine/core-modules/graphql/pipes/resolver-validation.pipe';
 import { WorkspaceEntity } from 'src/engine/core-modules/workspace/workspace.entity';
 import { AuthUserWorkspaceId } from 'src/engine/decorators/auth/auth-user-workspace-id.decorator';
@@ -25,7 +26,7 @@ import { LinkedInBrowserLoginService } from 'src/modules/messaging/linkedin/serv
 import { LinkedInChannelMetadataService } from 'src/modules/messaging/linkedin/services/linkedin-channel-metadata.service';
 import { LinkedInConnectionService } from 'src/modules/messaging/linkedin/services/linkedin-connection.service';
 
-const LINKEDIN_CHANNEL_ACCESS_POLICY: AccessPolicy = {
+const LINKEDIN_CHANNEL_ADMIN_ACCESS_POLICY: AccessPolicy = {
   authPrincipals: {
     userSession: {
       standard: true,
@@ -40,13 +41,42 @@ const LINKEDIN_CHANNEL_ACCESS_POLICY: AccessPolicy = {
   requiredPermissionFlags: [PermissionFlagType.WORKSPACE],
 };
 
+const LINKEDIN_USER_SESSION_ADMIN_ACCESS_POLICY: AccessPolicy = {
+  authPrincipals: {
+    userSession: {
+      standard: true,
+      impersonated: true,
+      playground: true,
+      workspaceAgnostic: false,
+    },
+    apiKey: false,
+    oauthClient: false,
+    application: false,
+  },
+  requiredPermissionFlags: [PermissionFlagType.WORKSPACE],
+};
+
+const LINKEDIN_CONNECTION_SEND_ACCESS_POLICY: AccessPolicy = {
+  authPrincipals: {
+    userSession: {
+      standard: true,
+      impersonated: true,
+      playground: true,
+      workspaceAgnostic: false,
+    },
+    apiKey: true,
+    oauthClient: true,
+    application: true,
+  },
+  requiredPermissionFlags: [PermissionFlagType.SEND_EMAIL_TOOL],
+};
+
 @MetadataResolver(() => LinkedInChannelDTO)
 @UsePipes(ResolverValidationPipe)
 @UseFilters(
   LinkedInChannelGraphqlApiExceptionFilter,
   AuthGraphqlApiExceptionFilter,
 )
-@UseGuards(AccessPolicyGuard(LINKEDIN_CHANNEL_ACCESS_POLICY))
 export class LinkedInChannelResolver {
   constructor(
     private readonly linkedInChannelMetadataService: LinkedInChannelMetadataService,
@@ -55,6 +85,7 @@ export class LinkedInChannelResolver {
   ) {}
 
   @Query(() => [LinkedInChannelDTO])
+  @UseGuards(AccessPolicyGuard(LINKEDIN_CHANNEL_ADMIN_ACCESS_POLICY))
   async linkedinChannels(
     @AuthWorkspace() workspace: WorkspaceEntity,
   ): Promise<LinkedInChannelDTO[]> {
@@ -62,6 +93,7 @@ export class LinkedInChannelResolver {
   }
 
   @Mutation(() => LinkedInChannelDTO)
+  @UseGuards(AccessPolicyGuard(LINKEDIN_USER_SESSION_ADMIN_ACCESS_POLICY))
   async createLinkedInChannel(
     @Args('input') input: CreateLinkedInChannelInput,
     @AuthUserWorkspaceId() userWorkspaceId: string,
@@ -88,6 +120,7 @@ export class LinkedInChannelResolver {
   }
 
   @Mutation(() => LinkedInChannelDTO)
+  @UseGuards(AccessPolicyGuard(LINKEDIN_CHANNEL_ADMIN_ACCESS_POLICY))
   async updateLinkedInChannel(
     @Args('input') input: UpdateLinkedInChannelInput,
     @AuthWorkspace() workspace: WorkspaceEntity,
@@ -116,6 +149,7 @@ export class LinkedInChannelResolver {
   }
 
   @Mutation(() => Boolean)
+  @UseGuards(AccessPolicyGuard(LINKEDIN_CHANNEL_ADMIN_ACCESS_POLICY))
   async deleteLinkedInChannel(
     @Args('id', { type: () => UUIDScalarType }) id: string,
     @AuthWorkspace() workspace: WorkspaceEntity,
@@ -127,6 +161,7 @@ export class LinkedInChannelResolver {
   }
 
   @Mutation(() => Boolean)
+  @UseGuards(AccessPolicyGuard(LINKEDIN_CHANNEL_ADMIN_ACCESS_POLICY))
   async triggerLinkedInChannelSync(
     @Args('id', { type: () => UUIDScalarType }) id: string,
     @AuthWorkspace() workspace: WorkspaceEntity,
@@ -138,6 +173,7 @@ export class LinkedInChannelResolver {
   }
 
   @Mutation(() => SendLinkedInConnectionRequestOutput)
+  @UseGuards(AccessPolicyGuard(LINKEDIN_CONNECTION_SEND_ACCESS_POLICY))
   async sendLinkedInConnectionRequest(
     @Args('input') input: SendLinkedInConnectionRequestInput,
     @AuthWorkspace() workspace: WorkspaceEntity,
@@ -148,10 +184,12 @@ export class LinkedInChannelResolver {
       personId: input.personId,
       linkedInUrl: input.linkedInUrl,
       note: input.note,
+      callerAuthContext: getWorkspaceAuthContext(),
     });
   }
 
   @Mutation(() => LinkedInLoginSessionDTO)
+  @UseGuards(AccessPolicyGuard(LINKEDIN_USER_SESSION_ADMIN_ACCESS_POLICY))
   async startLinkedInLoginSession(
     @Args('input', { nullable: true }) input: StartLinkedInLoginSessionInput,
     @AuthUserWorkspaceId() userWorkspaceId: string,
@@ -177,6 +215,7 @@ export class LinkedInChannelResolver {
   }
 
   @Query(() => LinkedInLoginSessionDTO)
+  @UseGuards(AccessPolicyGuard(LINKEDIN_USER_SESSION_ADMIN_ACCESS_POLICY))
   async linkedinLoginSessionState(
     @Args('sessionId', { type: () => String }) sessionId: string,
     @Args('lastFrameSeq', { type: () => Int, nullable: true })
@@ -193,6 +232,7 @@ export class LinkedInChannelResolver {
   }
 
   @Mutation(() => LinkedInLoginSessionDTO)
+  @UseGuards(AccessPolicyGuard(LINKEDIN_USER_SESSION_ADMIN_ACCESS_POLICY))
   async sendLinkedInLoginInput(
     @Args('input') input: LinkedInLoginInput,
     @AuthUserWorkspaceId() userWorkspaceId: string,
@@ -206,6 +246,7 @@ export class LinkedInChannelResolver {
   }
 
   @Mutation(() => LinkedInLoginSessionDTO)
+  @UseGuards(AccessPolicyGuard(LINKEDIN_USER_SESSION_ADMIN_ACCESS_POLICY))
   async completeLinkedInLoginSession(
     @Args('sessionId', { type: () => String }) sessionId: string,
     @AuthUserWorkspaceId() userWorkspaceId: string,
@@ -219,6 +260,7 @@ export class LinkedInChannelResolver {
   }
 
   @Mutation(() => Boolean)
+  @UseGuards(AccessPolicyGuard(LINKEDIN_USER_SESSION_ADMIN_ACCESS_POLICY))
   async cancelLinkedInLoginSession(
     @Args('sessionId', { type: () => String }) sessionId: string,
     @AuthUserWorkspaceId() userWorkspaceId: string,

@@ -41,7 +41,7 @@ export const SettingsWorkspaceLinkedInStatusCell = ({
           content={t`Session paused`}
           description={
             item.authFailedReason ??
-            t`LinkedIn returned an authentication or security checkpoint error. Paste fresh cookies to reconnect.`
+            t`LinkedIn returned an authentication or security checkpoint error. Sign in with LinkedIn again to reconnect.`
           }
         >
           <Status color="red">{t`Auth failed`}</Status>

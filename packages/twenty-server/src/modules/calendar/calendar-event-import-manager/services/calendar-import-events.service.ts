@@ -36,6 +36,7 @@ export class CalendarImportEventsService {
           eventExternalIds,
         );
       case ConnectedAccountProvider.IMAP_SMTP_CALDAV:
+      case ConnectedAccountProvider.EMAIL_GROUP:
         return this.caldavCalendarImportEventsService.getCalendarEvents(
           connectedAccount.id,
           eventExternalIds,

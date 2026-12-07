@@ -64,7 +64,34 @@ export class ImapSmtpCaldavValidatorService {
       );
     }
 
-    const password = isNonEmptyString(validated.password)
+    const hasNewPassword = isNonEmptyString(validated.password);
+    const normalizedNewHost = validated.host.trim().toLowerCase();
+    const normalizedExistingHost =
+      existingProtocolParams?.host.trim().toLowerCase() ?? null;
+    const normalizedNewUsername = validated.username?.trim() ?? '';
+    const normalizedExistingUsername =
+      existingProtocolParams?.username?.trim() ?? '';
+    const normalizedNewSecurity = validated.connectionSecurity ?? null;
+    const normalizedExistingSecurity =
+      existingProtocolParams?.connectionSecurity ?? null;
+
+    const endpointOrSecurityChanged =
+      existingProtocolParams !== null &&
+      (normalizedNewHost !== normalizedExistingHost ||
+        validated.port !== existingProtocolParams.port ||
+        normalizedNewUsername !== normalizedExistingUsername ||
+        normalizedNewSecurity !== normalizedExistingSecurity);
+
+    if (!hasNewPassword && endpointOrSecurityChanged) {
+      throw new UserInputError(
+        'Password must be re-entered when changing server host, port, username, or security settings',
+        {
+          userFriendlyMessage: msg`Please re-enter the password when changing the server host, port, username, or connection security.`,
+        },
+      );
+    }
+
+    const password = hasNewPassword
       ? validated.password
       : (existingProtocolParams?.password ?? null);
 

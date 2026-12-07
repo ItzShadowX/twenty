@@ -262,6 +262,8 @@ const fromActionInput = ({
     }
     case WorkflowActionType.HTTP_REQUEST:
     case WorkflowActionType.SEND_CHAT_MESSAGE:
+    case WorkflowActionType.SEND_LINKEDIN_DM:
+    case WorkflowActionType.SEND_LINKEDIN_CONNECTION:
     case WorkflowActionType.CLASSIFY:
     case WorkflowActionType.ITERATOR:
     case WorkflowActionType.DELAY:

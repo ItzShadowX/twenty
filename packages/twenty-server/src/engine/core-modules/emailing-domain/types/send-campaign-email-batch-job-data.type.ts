@@ -3,6 +3,7 @@ export type SendCampaignEmailBatchJobData = {
   campaignId: string;
   messageChannelId: string;
   userWorkspaceId: string;
+  channelType?: 'email' | 'linkedin';
   recipients: { messageId: string; personId: string; email: string }[];
   rateLimitedAttemptCount?: number;
 };

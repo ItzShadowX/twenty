@@ -130,12 +130,15 @@ export class EmailingSendResolver {
     @Args('input') input: PreviewMessageCampaignAudienceInput,
     @AuthWorkspace() currentWorkspace: WorkspaceEntity,
   ): Promise<CampaignAudiencePreviewDTO> {
-    this.emailGroupAccessService.validateEmailGroupAccessOrThrow();
+    if (input.channelType !== 'linkedin') {
+      this.emailGroupAccessService.validateEmailGroupAccessOrThrow();
+    }
 
     return this.messageCampaignAudienceService.previewAudience({
       workspaceId: currentWorkspace.id,
       listId: input.listId,
       unsubscribeTopicId: input.unsubscribeTopicId,
+      channelType: input.channelType ?? 'email',
     });
   }
 

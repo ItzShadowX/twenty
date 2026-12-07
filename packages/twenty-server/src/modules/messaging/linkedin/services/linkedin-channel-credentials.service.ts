@@ -1,13 +1,16 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
 
 import { isNonEmptyString } from '@sniptt/guards';
 import { isDefined, isPlainObject } from 'twenty-shared/utils';
+import { Repository } from 'typeorm';
 
+import { CacheLockService } from 'src/engine/core-modules/cache-lock/cache-lock.service';
 import { type EncryptedString } from 'src/engine/core-modules/secret-encryption/branded-strings/encrypted-string.type';
 import { isEncryptedString } from 'src/engine/core-modules/secret-encryption/branded-strings/is-encrypted-string.util';
 import { type PlaintextString } from 'src/engine/core-modules/secret-encryption/branded-strings/plaintext-string.type';
 import { SecretEncryptionService } from 'src/engine/core-modules/secret-encryption/secret-encryption.service';
-import { type ConnectedAccountEntity } from 'src/engine/metadata-modules/connected-account/entities/connected-account.entity';
+import { ConnectedAccountEntity } from 'src/engine/metadata-modules/connected-account/entities/connected-account.entity';
 import {
   LINKEDIN_DEFAULT_ACTIVE_HOURS_END,
   LINKEDIN_DEFAULT_ACTIVE_HOURS_START,
@@ -39,7 +42,67 @@ import {
 export class LinkedInChannelCredentialsService {
   constructor(
     private readonly secretEncryptionService: SecretEncryptionService,
+    @Optional()
+    @InjectRepository(ConnectedAccountEntity)
+    private readonly connectedAccountRepository?: Repository<ConnectedAccountEntity>,
+    @Optional()
+    private readonly cacheLockService?: CacheLockService,
   ) {}
+
+  async mergeChannelConfigAtomically({
+    workspaceId,
+    connectedAccountId,
+    extraAccountUpdate,
+    buildPatch,
+  }: {
+    workspaceId: string;
+    connectedAccountId: string;
+    extraAccountUpdate?: Record<string, unknown>;
+    buildPatch: (
+      latestConfig: LinkedInChannelConfig,
+    ) => Partial<LinkedInChannelConfig>;
+  }): Promise<void> {
+    if (!this.connectedAccountRepository) {
+      return;
+    }
+
+    const executeMerge = async () => {
+      const latestAccount = await this.connectedAccountRepository!.findOne({
+        where: { id: connectedAccountId, workspaceId },
+      });
+
+      if (!isDefined(latestAccount)) {
+        return;
+      }
+
+      const latestConfig = this.readConfig(latestAccount);
+      const patch = buildPatch(latestConfig);
+      const mergedConfig: LinkedInChannelConfig = {
+        ...latestConfig,
+        ...patch,
+      };
+
+      await this.connectedAccountRepository!.update(
+        { id: connectedAccountId, workspaceId },
+        {
+          ...(extraAccountUpdate ?? {}),
+          oidcTokenClaims: mergedConfig as Record<string, unknown>,
+        } as Record<string, unknown>,
+      );
+    };
+
+    if (this.cacheLockService) {
+      await this.cacheLockService.withLock(
+        executeMerge,
+        `linkedin:account-config:${workspaceId}:${connectedAccountId}`,
+        { ttl: 10_000, maxRetries: 60, ms: 50 },
+      );
+
+      return;
+    }
+
+    await executeMerge();
+  }
 
   encryptSecret(value: string, workspaceId: string): EncryptedString {
     return this.secretEncryptionService.encryptVersioned(

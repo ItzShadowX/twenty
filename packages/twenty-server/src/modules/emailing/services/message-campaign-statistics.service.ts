@@ -121,8 +121,7 @@ export class MessageCampaignStatisticsService {
       workspaceId,
       campaignId,
       engagementCounts,
-      denominatorCount:
-        counts.deliveredCount > 0 ? counts.deliveredCount : counts.sentCount,
+      denominatorCount: Math.max(counts.deliveredCount, counts.sentCount),
     });
   }
 
@@ -277,10 +276,10 @@ export class MessageCampaignStatisticsService {
   }
 
   private computeRate(count: number, denominatorCount: number): number {
-    if (denominatorCount === 0) {
+    if (denominatorCount <= 0) {
       return 0;
     }
 
-    return count / denominatorCount;
+    return Math.min(1, Math.max(0, count / denominatorCount));
   }
 }

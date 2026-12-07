@@ -57,6 +57,7 @@ export class CalendarGetCalendarEventsService {
           syncCursor,
         );
       case ConnectedAccountProvider.IMAP_SMTP_CALDAV:
+      case ConnectedAccountProvider.EMAIL_GROUP:
         return this.caldavCalendarGetEventsService.getCalendarEvents(
           connectedAccount.id,
           syncCursor,

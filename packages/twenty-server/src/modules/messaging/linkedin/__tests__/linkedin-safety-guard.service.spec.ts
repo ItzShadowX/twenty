@@ -15,6 +15,7 @@ import {
   computeEffectiveLinkedInConnectionLimits,
   computeEffectiveLinkedInLimits,
   computeTransientBackoffDate,
+  getMondayAlignedEpochWeek,
   isWithinLinkedInActiveHours,
   LinkedInSafetyGuardService,
 } from 'src/modules/messaging/linkedin/services/linkedin-safety-guard.service';
@@ -376,5 +377,55 @@ describe('LinkedInSafetyGuardService', () => {
       (await service.getConnectionQuotaUsage('acc-conn-q'))
         .queuedConnectionCount,
     ).toBe(0);
+  });
+
+  it('counts queued sends in admission, enforces active hours, and keeps Monday-aligned weeks across year boundary', async () => {
+    const dec31 = Date.UTC(2025, 11, 31, 12, 0, 0);
+    const jan1 = Date.UTC(2026, 0, 1, 12, 0, 0);
+
+    expect(getMondayAlignedEpochWeek(dec31)).toBe(
+      getMondayAlignedEpochWeek(jan1),
+    );
+
+    // Reserve a queued send slot, then verify admission counts it against a limit of 1
+    await service.reserveQueuedSendSlot('acc-queued-cap', () => 0, Date.now(), {
+      isNewConversation: true,
+    });
+
+    await expect(
+      service.assertWithinHardLimitsOrThrow({
+        connectedAccountId: 'acc-queued-cap',
+        dailySendLimit: 1,
+        hourlySendLimit: 10,
+        dailyNewConversationLimit: 10,
+        isNewConversation: true,
+        includeQueued: true,
+      }),
+    ).rejects.toMatchObject({
+      code: LinkedInChannelExceptionCode.RATE_LIMITED,
+    });
+
+    // Already-queued job waking up passes includeQueued: false
+    await expect(
+      service.assertWithinHardLimitsOrThrow({
+        connectedAccountId: 'acc-queued-cap',
+        dailySendLimit: 1,
+        hourlySendLimit: 10,
+        dailyNewConversationLimit: 10,
+        isNewConversation: true,
+        includeQueued: false,
+      }),
+    ).resolves.toBeUndefined();
+
+    // Active hours check rejects outside configured window
+    expect(() =>
+      service.assertWithinActiveHoursOrThrow({
+        activeHoursEnabled: true,
+        activeHoursStart: 9,
+        activeHoursEnd: 17,
+        timezone: 'UTC',
+        now: new Date('2026-06-10T03:00:00Z'),
+      }),
+    ).toThrow(/outside configured active hours/);
   });
 });

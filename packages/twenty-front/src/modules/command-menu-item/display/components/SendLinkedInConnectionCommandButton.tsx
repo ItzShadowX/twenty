@@ -1,7 +1,7 @@
 import { styled } from '@linaria/react';
 import { useLingui } from '@lingui/react/macro';
 import { isNonEmptyString } from '@sniptt/guards';
-import { useContext, useState } from 'react';
+import { useContext, useEffect, useId, useState } from 'react';
 import {
   ConnectedAccountProvider,
   SettingsPath,
@@ -113,9 +113,11 @@ export const SendLinkedInConnectionCommandButton = ({
   shouldHideLabel = false,
 }: SendLinkedInConnectionCommandButtonProps) => {
   const { t } = useLingui();
+  const instanceId = useId();
   const { commandMenuContextApi, isInPreviewMode } =
     useContext(CommandMenuContext);
-  const { channels } = useMyMessageChannels();
+  const { channels, loading: channelsLoading, hasLoaded: channelsHasLoaded } =
+    useMyMessageChannels();
   const { sendLinkedInConnectionRequest, loading } =
     useSendLinkedInConnectionRequest();
   const { openDialog, closeDialog } = useDialog();
@@ -141,6 +143,16 @@ export const SendLinkedInConnectionCommandButton = ({
     selectedPersonId,
   );
 
+  const modalId = `${LINKEDIN_CONNECTION_MODAL_ID}-${instanceId}-${selectedPersonId}`;
+
+  useEffect(() => {
+    return () => {
+      if (isNonEmptyString(selectedPersonId)) {
+        closeDialog(modalId);
+      }
+    };
+  }, [closeDialog, modalId, selectedPersonId]);
+
   if (!isSinglePersonSelected || !isNonEmptyString(selectedPersonId)) {
     return null;
   }
@@ -165,13 +177,21 @@ export const SendLinkedInConnectionCommandButton = ({
       ? selectedRecord.linkedinLink.primaryLinkUrl
       : '');
 
+  const fallbackRecordName =
+    typeof selectedRecord?.name === 'object' && selectedRecord.name !== null
+      ? `${'firstName' in selectedRecord.name && typeof selectedRecord.name.firstName === 'string' ? selectedRecord.name.firstName : ''} ${'lastName' in selectedRecord.name && typeof selectedRecord.name.lastName === 'string' ? selectedRecord.name.lastName : ''}`.trim()
+      : '';
+
   const recipientFullName =
     `${recordStore?.name?.firstName ?? ''} ${recordStore?.name?.lastName ?? ''}`.trim() ||
+    fallbackRecordName ||
     linkedInUrl;
 
-  const modalId = `${LINKEDIN_CONNECTION_MODAL_ID}-${selectedPersonId}`;
-
   const handleOpenModal = () => {
+    if (channelsLoading && !channelsHasLoaded) {
+      return;
+    }
+
     if (activeLinkedInChannels.length === 0) {
       navigateSettings(
         SettingsPath.WorkspaceCommunications,
@@ -203,29 +223,34 @@ export const SendLinkedInConnectionCommandButton = ({
     }
 
     const trimmedNote = note.trim();
-    const result = await sendLinkedInConnectionRequest({
-      messageChannelId: effectiveChannelId,
-      personId: selectedPersonId,
-      ...(isNonEmptyString(trimmedNote) ? { note: trimmedNote } : {}),
-    });
 
-    const output = result.data?.sendLinkedInConnectionRequest;
+    try {
+      const result = await sendLinkedInConnectionRequest({
+        messageChannelId: effectiveChannelId,
+        personId: selectedPersonId,
+        ...(isNonEmptyString(trimmedNote) ? { note: trimmedNote } : {}),
+      });
 
-    if (isDefined(output)) {
-      closeDialog(modalId);
-      setNote('');
+      const output = result.data?.sendLinkedInConnectionRequest;
 
-      if (output.status === 'QUEUED') {
-        enqueueToast({
-          status: 'success',
-          children: t`LinkedIn connection request to ${output.recipientName} queued (~${output.scheduledDelaySeconds}s safety cooldown)`,
-        });
-      } else {
-        enqueueToast({
-          status: 'success',
-          children: t`LinkedIn connection request sent to ${output.recipientName}`,
-        });
+      if (isDefined(output)) {
+        closeDialog(modalId);
+        setNote('');
+
+        if (output.status === 'QUEUED') {
+          enqueueToast({
+            status: 'success',
+            children: t`LinkedIn connection request to ${output.recipientName} queued (~${output.scheduledDelaySeconds}s safety cooldown)`,
+          });
+        } else {
+          enqueueToast({
+            status: 'success',
+            children: t`LinkedIn connection request sent to ${output.recipientName}`,
+          });
+        }
       }
+    } catch {
+      // Error toast is already displayed by useSendLinkedInConnectionRequest
     }
   };
 
@@ -254,7 +279,11 @@ export const SendLinkedInConnectionCommandButton = ({
         onClick={handleOpenModal}
         shouldHideLabel={shouldHideLabel}
       />
-      <DialogInstance dialogId={modalId}>
+      <DialogInstance
+        dialogId={modalId}
+        renderInDocumentBody={true}
+        dismissible={!loading}
+      >
         {(popupProps) => (
           <Dialog.Popup onKeyDown={popupProps.onKeyDown} size="md">
             <StyledModalBody>
@@ -267,7 +296,7 @@ export const SendLinkedInConnectionCommandButton = ({
               </StyledSubtitle>
               {activeLinkedInChannels.length > 1 ? (
                 <Select
-                  dropdownId={`send-linkedin-connection-account-${selectedPersonId}`}
+                  dropdownId={`send-linkedin-connection-account-${instanceId}-${selectedPersonId}`}
                   label={t`From LinkedIn account`}
                   fullWidth
                   value={effectiveChannelId}
@@ -284,7 +313,9 @@ export const SendLinkedInConnectionCommandButton = ({
               ) : null}
               <div>
                 <StyledNoteLabelRow>
-                  <StyledLabel htmlFor={`linkedin-conn-note-${selectedPersonId}`}>
+                  <StyledLabel
+                    htmlFor={`linkedin-conn-note-${instanceId}-${selectedPersonId}`}
+                  >
                     {t`Personal note (optional)`}
                   </StyledLabel>
                   <StyledCharCount>
@@ -292,7 +323,7 @@ export const SendLinkedInConnectionCommandButton = ({
                   </StyledCharCount>
                 </StyledNoteLabelRow>
                 <StyledTextarea
-                  id={`linkedin-conn-note-${selectedPersonId}`}
+                  id={`linkedin-conn-note-${instanceId}-${selectedPersonId}`}
                   maxLength={LINKEDIN_CONNECTION_NOTE_MAX_LENGTH}
                   placeholder={t`Add an optional note to your connection request...`}
                   value={note}

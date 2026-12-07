@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { type ChildNode, type Plugin } from 'postcss';
 
 import { isDefined } from '../src/utilities/utils/isDefined';
@@ -14,7 +15,10 @@ const isGlobalRule = (node: ChildNode) =>
   node.type === 'rule' && node.selector.includes(GLOBAL_SELECTOR_PREFIX);
 
 const normalizePosixPath = (value: string) =>
-  value.replace(/\\/g, '/').replace(/\/+$/, '');
+  path.posix
+    .normalize(value.replace(/\\/g, '/'))
+    .replace(/^([A-Za-z]):/, (_, drive: string) => `${drive.toLowerCase()}:`)
+    .replace(/\/+$/, '');
 
 const isTwentyUiStylesheet = ({
   filePath,

@@ -51,57 +51,71 @@ export const createInitialLinkedInFormState = (
   timezone: existing?.timezone ?? getBrowserTimezone(),
 });
 
+const parseStrictInteger = (raw: string): number | null => {
+  const trimmed = raw.trim();
+
+  if (!/^\d+$/.test(trimmed)) {
+    return null;
+  }
+
+  const parsed = Number.parseInt(trimmed, 10);
+
+  return Number.isSafeInteger(parsed) ? parsed : null;
+};
+
+export const isLinkedInProxyUrlValid = (proxyUrl: string): boolean => {
+  const trimmedProxy = proxyUrl.trim();
+
+  if (!isNonEmptyString(trimmedProxy)) {
+    return true;
+  }
+
+  try {
+    const parsed = new URL(trimmedProxy);
+
+    return (
+      (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+      isNonEmptyString(parsed.hostname)
+    );
+  } catch {
+    return false;
+  }
+};
+
 export const isLinkedInFormValid = (
   state: LinkedInChannelFormState,
 ): boolean => {
-  const dailyLimit = Number.parseInt(state.dailySendLimit, 10);
-  const hourlyLimit = Number.parseInt(state.hourlySendLimit, 10);
-  const dailyNewConvLimit = Number.parseInt(
-    state.dailyNewConversationLimit,
-    10,
-  );
-  const pollInterval = Number.parseInt(state.pollIntervalMinutes, 10);
-  const startHour = Number.parseInt(state.activeHoursStart, 10);
-  const endHour = Number.parseInt(state.activeHoursEnd, 10);
+  const dailyLimit = parseStrictInteger(state.dailySendLimit);
+  const hourlyLimit = parseStrictInteger(state.hourlySendLimit);
+  const dailyNewConvLimit = parseStrictInteger(state.dailyNewConversationLimit);
+  const pollInterval = parseStrictInteger(state.pollIntervalMinutes);
+  const startHour = parseStrictInteger(state.activeHoursStart);
+  const endHour = parseStrictInteger(state.activeHoursEnd);
 
   if (
-    !Number.isInteger(dailyLimit) ||
+    dailyLimit === null ||
     dailyLimit < 1 ||
     dailyLimit > 50 ||
-    !Number.isInteger(hourlyLimit) ||
+    hourlyLimit === null ||
     hourlyLimit < 1 ||
     hourlyLimit > 15 ||
-    !Number.isInteger(dailyNewConvLimit) ||
+    dailyNewConvLimit === null ||
     dailyNewConvLimit < 1 ||
     dailyNewConvLimit > 25 ||
-    !Number.isInteger(pollInterval) ||
+    pollInterval === null ||
     pollInterval < 5 ||
     pollInterval > 60 ||
-    !Number.isInteger(startHour) ||
+    startHour === null ||
     startHour < 0 ||
     startHour > 23 ||
-    !Number.isInteger(endHour) ||
+    endHour === null ||
     endHour < 0 ||
     endHour > 23
   ) {
     return false;
   }
 
-  const trimmedProxy = state.proxyUrl.trim();
-
-  if (isNonEmptyString(trimmedProxy)) {
-    try {
-      const parsed = new URL(trimmedProxy);
-
-      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-        return false;
-      }
-    } catch {
-      return false;
-    }
-  }
-
-  return true;
+  return isLinkedInProxyUrlValid(state.proxyUrl);
 };
 
 const StyledFieldsGrid = styled.div`
@@ -227,23 +241,67 @@ export const SettingsWorkspaceLinkedInForm = ({
                 </Button>
               </StyledInlineRow>
             </StyledInlineRow>
+          ) : isEditing && existing?.hasProxy && value.clearProxy ? (
+            <StyledInlineRow>
+              <StyledHintText>
+                {t`Proxy will be removed when you save changes.`}
+              </StyledHintText>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={disabled}
+                onClick={() => {
+                  setEditingProxy(false);
+                  onChange({
+                    ...value,
+                    clearProxy: false,
+                  });
+                }}
+              >
+                {t`Keep proxy`}
+              </Button>
+            </StyledInlineRow>
           ) : (
-            <SettingsTextInput
-              instanceId="linkedin-proxy-url"
-              label={t`HTTP / HTTPS Proxy URL (optional)`}
-              type="password"
-              placeholder="http://username:password@proxy.example.com:8000"
-              value={value.proxyUrl}
-              onChange={(nextValue) =>
-                onChange({
-                  ...value,
-                  proxyUrl: nextValue,
-                  clearProxy: false,
-                })
-              }
-              disabled={disabled}
-              fullWidth
-            />
+            <StyledStack>
+              <SettingsTextInput
+                instanceId="linkedin-proxy-url"
+                label={t`HTTP / HTTPS Proxy URL (optional)`}
+                type="password"
+                placeholder="http://username:password@proxy.example.com:8000"
+                value={value.proxyUrl}
+                onChange={(nextValue) =>
+                  onChange({
+                    ...value,
+                    proxyUrl: nextValue,
+                    clearProxy: false,
+                  })
+                }
+                disabled={disabled}
+                fullWidth
+              />
+              {isEditing && existing?.hasProxy && editingProxy ? (
+                <StyledInlineRow>
+                  <StyledHintText>
+                    {t`Leave blank or cancel to keep your existing proxy.`}
+                  </StyledHintText>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={disabled}
+                    onClick={() => {
+                      setEditingProxy(false);
+                      onChange({
+                        ...value,
+                        proxyUrl: '',
+                        clearProxy: false,
+                      });
+                    }}
+                  >
+                    {t`Cancel`}
+                  </Button>
+                </StyledInlineRow>
+              ) : null}
+            </StyledStack>
           )}
         </StyledStack>
       </Section.Root>

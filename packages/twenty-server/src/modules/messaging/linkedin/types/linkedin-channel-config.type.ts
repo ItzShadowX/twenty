@@ -42,6 +42,7 @@ export type LinkedInClientOptions = {
   proxyUrl?: string | null;
   conversationsQueryId?: string | null;
   messagesQueryId?: string | null;
+  originToken?: string | null;
 };
 
 export type LinkedInProxyIpInfo = {
@@ -81,5 +82,6 @@ export type LinkedInVoyagerMessage = {
   recipients: LinkedInParticipantInfo[];
   text: string;
   createdAtMs: number;
+  hasSyntheticTimestamp?: boolean;
   attachments?: LinkedInMessageAttachment[];
 };

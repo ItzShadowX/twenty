@@ -11,6 +11,7 @@ import { isNonEmptyString } from '@sniptt/guards';
 import axios, { AxiosError, type AxiosRequestConfig } from 'axios';
 import { isDefined, isPlainObject } from 'twenty-shared/utils';
 
+import { createSsrfSafeAgent } from 'src/engine/core-modules/secure-http-client/utils/create-ssrf-safe-agent.util';
 import {
   LINKEDIN_CONNECTION_NOTE_MAX_LENGTH,
   LINKEDIN_DEFAULT_USER_AGENT,
@@ -35,6 +36,11 @@ import {
   type LinkedInVoyagerMessage,
 } from 'src/modules/messaging/linkedin/types/linkedin-channel-config.type';
 import {
+  isValidLinkedInQueryId,
+  parseAndValidateProxyUrlSync,
+  safeDecodeURIComponent,
+} from 'src/modules/messaging/linkedin/utils/linkedin-proxy-validation.util';
+import {
   encodeRestLiParam,
   extractCsrfTokenFromJsessionId,
   normalizeLinkedInProfileUrl,
@@ -45,13 +51,30 @@ import {
   toLinkedInMailboxUrn,
 } from 'src/modules/messaging/linkedin/utils/linkedin-voyager.utils';
 
-// Minimal HTTP CONNECT tunnel agent so optional residential proxies work without extra deps
+const LOGIN_REDIRECT_PREFIXES = [
+  '/checkpoint',
+  '/uas/login',
+  '/login',
+  '/authwall',
+  '/challenge',
+  '/m/login',
+];
+
+const AUTH_403_BODY_PATTERN =
+  /csrf|unauthenticated|unauthorized|session|expired|invalid.*token/i;
+
+// SSRF-safe HTTP CONNECT tunnel agent so optional residential proxies cannot target internal hosts
 class HttpConnectHttpsAgent extends https.Agent {
   private readonly proxyUrl: URL;
+  private readonly proxyTransportAgent: http.Agent;
 
   constructor(proxyUrl: string) {
     super({ keepAlive: false });
-    this.proxyUrl = new URL(proxyUrl);
+    this.proxyUrl = parseAndValidateProxyUrlSync(proxyUrl);
+    this.proxyTransportAgent = createSsrfSafeAgent(
+      this.proxyUrl.protocol === 'https:' ? 'https' : 'http',
+      [],
+    );
   }
 
   override createConnection(
@@ -71,12 +94,28 @@ class HttpConnectHttpsAgent extends https.Agent {
       isNonEmptyString(this.proxyUrl.username) ||
       isNonEmptyString(this.proxyUrl.password)
     ) {
+      const decodedUsername =
+        safeDecodeURIComponent(this.proxyUrl.username) ??
+        this.proxyUrl.username;
+      const decodedPassword =
+        safeDecodeURIComponent(this.proxyUrl.password) ??
+        this.proxyUrl.password;
       const credentials = Buffer.from(
-        `${decodeURIComponent(this.proxyUrl.username)}:${decodeURIComponent(this.proxyUrl.password)}`,
+        `${decodedUsername}:${decodedPassword}`,
       ).toString('base64');
 
       headers['Proxy-Authorization'] = `Basic ${credentials}`;
     }
+
+    let settled = false;
+    const settle = (err: Error | null, stream?: Duplex) => {
+      if (settled) {
+        return;
+      }
+
+      settled = true;
+      callback?.(err, stream as Duplex);
+    };
 
     const requestFn =
       this.proxyUrl.protocol === 'https:' ? https.request : http.request;
@@ -87,16 +126,14 @@ class HttpConnectHttpsAgent extends https.Agent {
       method: 'CONNECT',
       path: `${targetHost}:${targetPort}`,
       headers,
+      agent: this.proxyTransportAgent,
       timeout: LINKEDIN_REQUEST_TIMEOUT_MS,
     });
 
     connectReq.on('connect', (res, socket) => {
       if (res.statusCode !== 200) {
         socket.destroy();
-        callback?.(
-          new Error(`Proxy CONNECT failed with HTTP ${res.statusCode ?? 0}`),
-          undefined as unknown as Duplex,
-        );
+        settle(new Error(`Proxy CONNECT failed with HTTP ${res.statusCode ?? 0}`));
 
         return;
       }
@@ -106,19 +143,16 @@ class HttpConnectHttpsAgent extends https.Agent {
         servername: targetHost,
       });
 
-      callback?.(null, tlsSocket);
+      settle(null, tlsSocket);
     });
 
     connectReq.on('timeout', () => {
       connectReq.destroy();
-      callback?.(
-        new Error('Proxy CONNECT timed out'),
-        undefined as unknown as Duplex,
-      );
+      settle(new Error('Proxy CONNECT timed out'));
     });
 
     connectReq.on('error', (error) => {
-      callback?.(error, undefined as unknown as Duplex);
+      settle(error);
     });
 
     connectReq.end();
@@ -158,7 +192,7 @@ export class LinkedInVoyagerClientService {
     options?: LinkedInClientOptions,
   ): Promise<LinkedInConversationSummary[]> {
     const mailboxUrn = toLinkedInMailboxUrn(memberUrn);
-    const queryId = this.resolveConversationsQueryId(options);
+    const queryId = encodeURIComponent(this.resolveConversationsQueryId(options));
     const data = await this.request<unknown>({
       method: 'GET',
       path: `/voyagerMessagingGraphQL/graphql?queryId=${queryId}&variables=(mailboxUrn:${encodeRestLiParam(mailboxUrn)})`,
@@ -179,7 +213,7 @@ export class LinkedInVoyagerClientService {
     participants: LinkedInParticipantInfo[],
     options?: LinkedInClientOptions,
   ): Promise<LinkedInVoyagerMessage[]> {
-    const queryId = this.resolveMessagesQueryId(options);
+    const queryId = encodeURIComponent(this.resolveMessagesQueryId(options));
     const data = await this.request<unknown>({
       method: 'GET',
       path: `/voyagerMessagingGraphQL/graphql?queryId=${queryId}&variables=(conversationUrn:${encodeRestLiParam(conversationUrn)})`,
@@ -310,13 +344,22 @@ export class LinkedInVoyagerClientService {
   }
 
   private resolveConversationsQueryId(options?: LinkedInClientOptions): string {
-    if (isNonEmptyString(options?.conversationsQueryId)) {
+    if (
+      isNonEmptyString(options?.conversationsQueryId) &&
+      isValidLinkedInQueryId(
+        options.conversationsQueryId,
+        'messengerConversations.',
+      )
+    ) {
       return options.conversationsQueryId.trim();
     }
 
     const fromEnv = process.env.LINKEDIN_MESSENGER_CONVERSATIONS_QUERY_ID;
 
-    if (isNonEmptyString(fromEnv)) {
+    if (
+      isNonEmptyString(fromEnv) &&
+      isValidLinkedInQueryId(fromEnv, 'messengerConversations.')
+    ) {
       return fromEnv.trim();
     }
 
@@ -324,13 +367,19 @@ export class LinkedInVoyagerClientService {
   }
 
   private resolveMessagesQueryId(options?: LinkedInClientOptions): string {
-    if (isNonEmptyString(options?.messagesQueryId)) {
+    if (
+      isNonEmptyString(options?.messagesQueryId) &&
+      isValidLinkedInQueryId(options.messagesQueryId, 'messengerMessages.')
+    ) {
       return options.messagesQueryId.trim();
     }
 
     const fromEnv = process.env.LINKEDIN_MESSENGER_MESSAGES_QUERY_ID;
 
-    if (isNonEmptyString(fromEnv)) {
+    if (
+      isNonEmptyString(fromEnv) &&
+      isValidLinkedInQueryId(fromEnv, 'messengerMessages.')
+    ) {
       return fromEnv.trim();
     }
 
@@ -351,23 +400,33 @@ export class LinkedInVoyagerClientService {
     });
 
     if (isPlainObject(data)) {
-      const elements = Array.isArray(data.elements)
-        ? data.elements
-        : Array.isArray(data.included)
-          ? data.included
-          : [];
-      const first = elements.find(
-        (item) => isPlainObject(item) && typeof item.entityUrn === 'string',
-      ) as Record<string, unknown> | undefined;
+      const candidates = [
+        ...(Array.isArray(data.elements) ? data.elements : []),
+        ...(Array.isArray(data.included) ? data.included : []),
+      ].filter(
+        (item): item is Record<string, unknown> =>
+          isPlainObject(item) &&
+          typeof item.entityUrn === 'string' &&
+          (item.entityUrn.startsWith('urn:li:fsd_profile:') ||
+            item.entityUrn.startsWith('urn:li:fs_miniProfile:')),
+      );
 
-      if (isDefined(first) && typeof first.entityUrn === 'string') {
+      const normalizedVanity = vanitySlug.trim().toLowerCase();
+      const matched =
+        candidates.find(
+          (item) =>
+            typeof item.publicIdentifier === 'string' &&
+            item.publicIdentifier.trim().toLowerCase() === normalizedVanity,
+        ) ?? candidates[0];
+
+      if (isDefined(matched) && typeof matched.entityUrn === 'string') {
         const firstName =
-          typeof first.firstName === 'string' ? first.firstName : '';
+          typeof matched.firstName === 'string' ? matched.firstName : '';
         const lastName =
-          typeof first.lastName === 'string' ? first.lastName : '';
+          typeof matched.lastName === 'string' ? matched.lastName : '';
         const fullName = `${firstName} ${lastName}`.trim() || vanitySlug;
 
-        return { profileUrn: first.entityUrn, fullName };
+        return { profileUrn: matched.entityUrn, fullName };
       }
     }
 
@@ -385,14 +444,17 @@ export class LinkedInVoyagerClientService {
     options?: LinkedInClientOptions,
   ): Promise<{ externalId: string; sentAt: string }> {
     const mailboxUrn = toLinkedInMailboxUrn(memberUrn);
-    const originToken = randomUUID();
+    const hasCallerOriginToken = isNonEmptyString(options?.originToken);
+    const originToken = hasCallerOriginToken
+      ? options.originToken!.trim()
+      : randomUUID();
     const data = await this.request<unknown>({
       method: 'POST',
       path: '/voyagerMessagingDashMessengerMessages?action=createMessage',
       credentials,
       options,
       body: {
-        dedupeByClientGeneratedToken: false,
+        dedupeByClientGeneratedToken: hasCallerOriginToken,
         mailboxUrn,
         message: {
           body: { attributes: [], text },
@@ -434,14 +496,17 @@ export class LinkedInVoyagerClientService {
     sentAt: string;
   }> {
     const mailboxUrn = toLinkedInMailboxUrn(memberUrn);
-    const originToken = randomUUID();
+    const hasCallerOriginToken = isNonEmptyString(options?.originToken);
+    const originToken = hasCallerOriginToken
+      ? options.originToken!.trim()
+      : randomUUID();
     const data = await this.request<unknown>({
       method: 'POST',
       path: '/voyagerMessagingDashMessengerMessages?action=createMessage',
       credentials,
       options,
       body: {
-        dedupeByClientGeneratedToken: false,
+        dedupeByClientGeneratedToken: hasCallerOriginToken,
         hostRecipientUrns: [toLinkedInMailboxUrn(recipientProfileUrn)],
         mailboxUrn,
         message: {
@@ -596,8 +661,12 @@ export class LinkedInVoyagerClientService {
         config.httpsAgent = new HttpConnectHttpsAgent(options.proxyUrl.trim());
         config.proxy = false;
       } catch (error) {
+        if (error instanceof LinkedInChannelException) {
+          throw error;
+        }
+
         throw new LinkedInChannelException(
-          `Invalid proxy URL: ${error instanceof Error ? error.message : String(error)}`,
+          'Invalid proxy URL',
           LinkedInChannelExceptionCode.PROXY_ERROR,
         );
       }
@@ -608,13 +677,14 @@ export class LinkedInVoyagerClientService {
 
       return response.data;
     } catch (error) {
-      throw this.mapAxiosError(error, isNonEmptyString(options?.proxyUrl));
+      throw this.mapAxiosError(error, isNonEmptyString(options?.proxyUrl), path);
     }
   }
 
   private mapAxiosError(
     error: unknown,
     hasProxy: boolean,
+    requestPath: string,
   ): LinkedInChannelException {
     if (error instanceof LinkedInChannelException) {
       return error;
@@ -629,12 +699,13 @@ export class LinkedInVoyagerClientService {
         typeof rawHeaders?.get === 'function'
           ? rawHeaders.get('location')
           : (rawHeaders?.location ?? rawHeaders?.Location);
-      const locationHeader = String(locationValue ?? '');
+      const locationHeader = String(locationValue ?? '').toLowerCase();
 
       if (
         status === 999 ||
-        locationHeader.includes('/checkpoint') ||
-        locationHeader.includes('/uas/login')
+        LOGIN_REDIRECT_PREFIXES.some((prefix) =>
+          locationHeader.includes(prefix),
+        )
       ) {
         this.logger.warn(
           `LinkedIn checkpoint or anti-automation status (${status ?? 'redirect'}) encountered`,
@@ -647,11 +718,36 @@ export class LinkedInVoyagerClientService {
         );
       }
 
-      if (status === 401 || status === 403) {
+      if (status === 401) {
         return new LinkedInChannelException(
-          `LinkedIn rejected session cookies with HTTP ${status}`,
+          'LinkedIn rejected session cookies with HTTP 401',
           LinkedInChannelExceptionCode.INVALID_COOKIES,
           { shouldTripCircuitBreaker: true },
+        );
+      }
+
+      if (status === 403) {
+        const bodyText = JSON.stringify(error.response?.data ?? '');
+        const isSessionFailure =
+          requestPath === '/me' ||
+          AUTH_403_BODY_PATTERN.test(bodyText) ||
+          bodyText === '""';
+
+        if (isSessionFailure) {
+          return new LinkedInChannelException(
+            'LinkedIn rejected session cookies with HTTP 403',
+            LinkedInChannelExceptionCode.INVALID_COOKIES,
+            { shouldTripCircuitBreaker: true },
+          );
+        }
+
+        return new LinkedInChannelException(
+          'LinkedIn rejected this action with HTTP 403',
+          LinkedInChannelExceptionCode.API_ERROR,
+          {
+            shouldTripCircuitBreaker: false,
+            userFriendlyMessage: msg`LinkedIn rejected this action for this recipient or profile.`,
+          },
         );
       }
 
@@ -691,14 +787,19 @@ export class LinkedInVoyagerClientService {
       }
 
       if (hasProxy && !isDefined(status)) {
+        this.logger.warn(`LinkedIn proxy request failed: ${error.message}`);
+
         return new LinkedInChannelException(
-          `LinkedIn proxy request failed: ${error.message}`,
+          'LinkedIn proxy connection failed',
           LinkedInChannelExceptionCode.PROXY_ERROR,
+          {
+            userFriendlyMessage: msg`Could not connect through the configured LinkedIn proxy.`,
+          },
         );
       }
 
       return new LinkedInChannelException(
-        `LinkedIn Voyager request failed (${status ?? error.code ?? 'network'}): ${error.message}`,
+        `LinkedIn Voyager request failed (${status ?? error.code ?? 'network'})`,
         LinkedInChannelExceptionCode.API_ERROR,
       );
     }

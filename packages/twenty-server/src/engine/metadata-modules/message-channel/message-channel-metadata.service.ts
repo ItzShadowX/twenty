@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 
 import { msg } from '@lingui/core/macro';
@@ -7,6 +7,10 @@ import { isDefined } from 'twenty-shared/utils';
 import { In, Repository } from 'typeorm';
 
 import {
+  CalendarChannelContactAutoCreationPolicy,
+  CalendarChannelSyncStage,
+  CalendarChannelSyncStatus,
+  CalendarChannelVisibility,
   ConnectedAccountProvider,
   MessageChannelContactAutoCreationPolicy,
   MessageChannelPendingGroupEmailsAction,
@@ -16,12 +20,14 @@ import {
   MessageChannelVisibility,
 } from 'twenty-shared/types';
 
+import { CacheLockService } from 'src/engine/core-modules/cache-lock/cache-lock.service';
 import { EmailingDomainService } from 'src/engine/core-modules/emailing-domain/services/emailing-domain.service';
 import { type EmailAccountConnectionParametersInput } from 'src/engine/core-modules/imap-smtp-caldav-connection/dtos/imap-smtp-caldav-connection.input';
 import { ImapSmtpCaldavService } from 'src/engine/core-modules/imap-smtp-caldav-connection/services/imap-smtp-caldav-connection.service';
 import { InjectMessageQueue } from 'src/engine/core-modules/message-queue/decorators/message-queue.decorator';
 import { MessageQueue } from 'src/engine/core-modules/message-queue/message-queue.constants';
 import { MessageQueueService } from 'src/engine/core-modules/message-queue/services/message-queue.service';
+import { CalendarChannelEntity } from 'src/engine/metadata-modules/calendar-channel/entities/calendar-channel.entity';
 import { ConnectedAccountMetadataService } from 'src/engine/metadata-modules/connected-account/connected-account-metadata.service';
 import { ConnectedAccountTokenEncryptionService } from 'src/engine/metadata-modules/connected-account/services/connected-account-token-encryption.service';
 import { MESSAGE_CHANNEL_DELETED_EVENT } from 'src/engine/metadata-modules/message-channel/constants/message-channel-deleted.constant';
@@ -59,6 +65,11 @@ export class MessageChannelMetadataService {
     private readonly syncMessageFoldersService: SyncMessageFoldersService,
     @InjectMessageQueue(MessageQueue.messagingQueue)
     private readonly messageQueueService: MessageQueueService,
+    @Optional()
+    @InjectRepository(CalendarChannelEntity)
+    private readonly calendarChannelRepository?: Repository<CalendarChannelEntity>,
+    @Optional()
+    private readonly cacheLockService?: CacheLockService,
   ) {}
 
   async getImportProgress({
@@ -299,28 +310,17 @@ export class MessageChannelMetadataService {
   }): Promise<CreateEmailGroupChannelOutput> {
     const normalizedHandle = handle.trim().toLowerCase();
 
-    this.assertEmailGroupConnectionProtocolsOrThrow(connectionParameters);
-
-    const existingChannels = await this.repository.find({
-      where: { workspaceId, type: MessageChannelType.EMAIL_GROUP },
-      relations: { connectedAccount: true },
-    });
-
-    const duplicateChannel = existingChannels.find(
-      (channel) =>
-        channel.connectedAccount?.handle.trim().toLowerCase() ===
-        normalizedHandle,
-    );
-
-    if (isDefined(duplicateChannel)) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedHandle)) {
       throw new MessageChannelException(
-        `Email channel for ${normalizedHandle} already exists in workspace ${workspaceId}`,
+        `Invalid email address: ${handle}`,
         MessageChannelExceptionCode.INVALID_MESSAGE_CHANNEL_INPUT,
         {
-          userFriendlyMessage: msg`An email channel for ${normalizedHandle} already exists in this workspace.`,
+          userFriendlyMessage: msg`Please enter a valid email address.`,
         },
       );
     }
+
+    this.assertEmailGroupConnectionProtocolsOrThrow(connectionParameters);
 
     const trimmedDisplayName = displayName?.trim();
     const resolvedDisplayName = isNonEmptyString(trimmedDisplayName)
@@ -345,40 +345,90 @@ export class MessageChannelMetadataService {
         workspaceId,
       });
 
-    const connectedAccount = await this.connectedAccountMetadataService.create({
-      workspaceId,
-      handle: normalizedHandle,
-      provider: ConnectedAccountProvider.EMAIL_GROUP,
-      userWorkspaceId,
-      accessToken: null,
-      refreshToken: null,
-      connectionParameters: encryptedConnectionParameters,
-      scope: 'WORKSPACE',
-    });
-
     const hasImap = isDefined(validatedConnectionParameters.IMAP);
+    const hasCaldav = isDefined(validatedConnectionParameters.CALDAV);
 
-    const messageChannel = await this.create({
-      workspaceId,
-      handle: normalizedHandle,
-      displayName: resolvedDisplayName,
-      connectedAccountId: connectedAccount.id,
-      type: MessageChannelType.EMAIL_GROUP,
-      visibility: MessageChannelVisibility.SHARE_EVERYTHING,
-      syncStage: hasImap
-        ? MessageChannelSyncStage.MESSAGE_LIST_FETCH_PENDING
-        : MessageChannelSyncStage.PENDING_CONFIGURATION,
-      syncStatus: hasImap
-        ? MessageChannelSyncStatus.ACTIVE
-        : MessageChannelSyncStatus.NOT_SYNCED,
-      isSyncEnabled: hasImap,
-      isContactAutoCreationEnabled: true,
-      contactAutoCreationPolicy:
-        MessageChannelContactAutoCreationPolicy.SENT_AND_RECEIVED,
-      excludeGroupEmails: false,
-      excludeNonProfessionalEmails: false,
-      pendingGroupEmailsAction: MessageChannelPendingGroupEmailsAction.NONE,
-    });
+    const createLocked = async () => {
+      const existingChannels = await this.repository.find({
+        where: { workspaceId, type: MessageChannelType.EMAIL_GROUP },
+        relations: { connectedAccount: true },
+      });
+
+      const duplicateChannel = existingChannels.find(
+        (channel) =>
+          channel.connectedAccount?.handle.trim().toLowerCase() ===
+          normalizedHandle,
+      );
+
+      if (isDefined(duplicateChannel)) {
+        throw new MessageChannelException(
+          `Email channel for ${normalizedHandle} already exists in workspace ${workspaceId}`,
+          MessageChannelExceptionCode.INVALID_MESSAGE_CHANNEL_INPUT,
+          {
+            userFriendlyMessage: msg`An email channel for ${normalizedHandle} already exists in this workspace.`,
+          },
+        );
+      }
+
+      const connectedAccount =
+        await this.connectedAccountMetadataService.create({
+          workspaceId,
+          handle: normalizedHandle,
+          provider: ConnectedAccountProvider.EMAIL_GROUP,
+          userWorkspaceId,
+          accessToken: null,
+          refreshToken: null,
+          connectionParameters: encryptedConnectionParameters,
+          scope: 'WORKSPACE',
+        });
+
+      try {
+        const messageChannel = await this.create({
+          workspaceId,
+          handle: normalizedHandle,
+          displayName: resolvedDisplayName,
+          connectedAccountId: connectedAccount.id,
+          type: MessageChannelType.EMAIL_GROUP,
+          visibility: MessageChannelVisibility.SHARE_EVERYTHING,
+          syncStage: hasImap
+            ? MessageChannelSyncStage.MESSAGE_LIST_FETCH_PENDING
+            : MessageChannelSyncStage.PENDING_CONFIGURATION,
+          syncStatus: hasImap
+            ? MessageChannelSyncStatus.ACTIVE
+            : MessageChannelSyncStatus.NOT_SYNCED,
+          isSyncEnabled: hasImap,
+          isContactAutoCreationEnabled: true,
+          contactAutoCreationPolicy:
+            MessageChannelContactAutoCreationPolicy.SENT_AND_RECEIVED,
+          excludeGroupEmails: false,
+          excludeNonProfessionalEmails: false,
+          pendingGroupEmailsAction: MessageChannelPendingGroupEmailsAction.NONE,
+        });
+
+        await this.syncWorkspaceCalendarChannel({
+          workspaceId,
+          connectedAccountId: connectedAccount.id,
+          handle: normalizedHandle,
+          hasCaldav,
+          caldavTargetChanged: hasCaldav,
+        });
+
+        return messageChannel;
+      } catch (error) {
+        await this.connectedAccountMetadataService
+          .delete({ id: connectedAccount.id, workspaceId })
+          .catch(() => undefined);
+        throw error;
+      }
+    };
+
+    const messageChannel = this.cacheLockService
+      ? await this.cacheLockService.withLock(
+          createLocked,
+          `email-group:create:${workspaceId}:${normalizedHandle}`,
+          { ttl: 15_000, maxRetries: 40, ms: 100 },
+        )
+      : await createLocked();
 
     if (hasImap) {
       await this.triggerInitialImapSync({
@@ -507,23 +557,71 @@ export class MessageChannelMetadataService {
       });
 
       const hasImap = isDefined(validatedConnectionParameters.IMAP);
+      const hasCaldav = isDefined(validatedConnectionParameters.CALDAV);
+      const existingImap = existingPlaintextConnectionParameters?.IMAP;
+      const nextImap = validatedConnectionParameters.IMAP;
+      const imapTargetChanged =
+        isDefined(nextImap) &&
+        (!isDefined(existingImap) ||
+          existingImap.host.trim().toLowerCase() !==
+            nextImap.host.trim().toLowerCase() ||
+          existingImap.port !== nextImap.port ||
+          (existingImap.username?.trim() ?? '') !==
+            (nextImap.username?.trim() ?? ''));
+      const existingCaldav = existingPlaintextConnectionParameters?.CALDAV;
+      const nextCaldav = validatedConnectionParameters.CALDAV;
+      const caldavTargetChanged =
+        isDefined(nextCaldav) &&
+        (!isDefined(existingCaldav) ||
+          existingCaldav.host.trim().toLowerCase() !==
+            nextCaldav.host.trim().toLowerCase() ||
+          existingCaldav.port !== nextCaldav.port ||
+          (existingCaldav.username?.trim() ?? '') !==
+            (nextCaldav.username?.trim() ?? ''));
+
+      const isImapSyncOngoing =
+        messageChannel.syncStage ===
+          MessageChannelSyncStage.MESSAGE_LIST_FETCH_ONGOING ||
+        messageChannel.syncStage ===
+          MessageChannelSyncStage.MESSAGES_IMPORT_ONGOING;
+      const needsImapReset =
+        hasImap &&
+        (imapTargetChanged ||
+          !messageChannel.isSyncEnabled ||
+          messageChannel.syncStage === MessageChannelSyncStage.FAILED ||
+          messageChannel.syncStage ===
+            MessageChannelSyncStage.PENDING_CONFIGURATION);
 
       const updatedChannel = await this.update({
         id,
         workspaceId,
         data: {
+          handle: connectedAccount.handle,
           displayName: resolvedDisplayName,
           isSyncEnabled: hasImap,
-          syncStage: hasImap
-            ? MessageChannelSyncStage.MESSAGE_LIST_FETCH_PENDING
-            : MessageChannelSyncStage.PENDING_CONFIGURATION,
-          syncStatus: hasImap
-            ? MessageChannelSyncStatus.ACTIVE
-            : MessageChannelSyncStatus.NOT_SYNCED,
+          ...(!hasImap
+            ? {
+                syncStage: MessageChannelSyncStage.PENDING_CONFIGURATION,
+                syncStatus: MessageChannelSyncStatus.NOT_SYNCED,
+              }
+            : needsImapReset && !isImapSyncOngoing
+              ? {
+                  syncStage: MessageChannelSyncStage.MESSAGE_LIST_FETCH_PENDING,
+                  syncStatus: MessageChannelSyncStatus.ACTIVE,
+                }
+              : {}),
         },
       });
 
-      if (hasImap) {
+      await this.syncWorkspaceCalendarChannel({
+        workspaceId,
+        connectedAccountId: connectedAccount.id,
+        handle: connectedAccount.handle,
+        hasCaldav,
+        caldavTargetChanged,
+      });
+
+      if (needsImapReset && !isImapSyncOngoing) {
         await this.triggerInitialImapSync({
           messageChannelId: updatedChannel.id,
           workspaceId,
@@ -611,6 +709,85 @@ export class MessageChannelMetadataService {
     }
   }
 
+  private async syncWorkspaceCalendarChannel({
+    workspaceId,
+    connectedAccountId,
+    handle,
+    hasCaldav,
+    caldavTargetChanged,
+  }: {
+    workspaceId: string;
+    connectedAccountId: string;
+    handle: string;
+    hasCaldav: boolean;
+    caldavTargetChanged: boolean;
+  }): Promise<void> {
+    if (!this.calendarChannelRepository) {
+      return;
+    }
+
+    const existingCalendarChannel =
+      await this.calendarChannelRepository.findOne({
+        where: { connectedAccountId, workspaceId },
+      });
+
+    if (hasCaldav) {
+      if (!isDefined(existingCalendarChannel)) {
+        await this.calendarChannelRepository.save({
+          workspaceId,
+          connectedAccountId,
+          handle,
+          visibility: CalendarChannelVisibility.SHARE_EVERYTHING,
+          syncStage: CalendarChannelSyncStage.CALENDAR_EVENT_LIST_FETCH_PENDING,
+          syncStatus: CalendarChannelSyncStatus.ACTIVE,
+          isSyncEnabled: true,
+          isContactAutoCreationEnabled: true,
+          contactAutoCreationPolicy:
+            CalendarChannelContactAutoCreationPolicy.AS_PARTICIPANT_AND_ORGANIZER,
+        });
+
+        await this.channelVisibilityRuleSyncSchedulerService.scheduleSync(
+          workspaceId,
+        );
+
+        return;
+      }
+
+      if (
+        caldavTargetChanged ||
+        !existingCalendarChannel.isSyncEnabled ||
+        existingCalendarChannel.syncStage === CalendarChannelSyncStage.FAILED ||
+        existingCalendarChannel.syncStage ===
+          CalendarChannelSyncStage.PENDING_CONFIGURATION
+      ) {
+        await this.calendarChannelRepository.update(
+          { id: existingCalendarChannel.id, workspaceId },
+          {
+            handle,
+            isSyncEnabled: true,
+            syncStage:
+              CalendarChannelSyncStage.CALENDAR_EVENT_LIST_FETCH_PENDING,
+            syncStatus: CalendarChannelSyncStatus.ACTIVE,
+            ...(caldavTargetChanged ? { syncCursor: '' } : {}),
+          },
+        );
+      }
+
+      return;
+    }
+
+    if (isDefined(existingCalendarChannel)) {
+      await this.calendarChannelRepository.update(
+        { id: existingCalendarChannel.id, workspaceId },
+        {
+          isSyncEnabled: false,
+          syncStage: CalendarChannelSyncStage.PENDING_CONFIGURATION,
+          syncStatus: CalendarChannelSyncStatus.NOT_SYNCED,
+        },
+      );
+    }
+  }
+
   private async triggerInitialImapSync({
     messageChannelId,
     workspaceId,
@@ -646,13 +823,20 @@ export class MessageChannelMetadataService {
       workspaceId,
     );
 
-    await this.messageQueueService.add<MessagingMessageListFetchJobData>(
-      MessagingMessageListFetchJob.name,
-      { workspaceId, messageChannelId },
-      {
-        workspaceId,
-        isWorkspaceJob: true,
-      },
-    );
+    try {
+      await this.messageQueueService.add<MessagingMessageListFetchJobData>(
+        MessagingMessageListFetchJob.name,
+        { workspaceId, messageChannelId },
+        {
+          workspaceId,
+          isWorkspaceJob: true,
+        },
+      );
+    } catch (error) {
+      await this.messageChannelSyncStatusService
+        .markAsMessagesListFetchPending([messageChannelId], workspaceId)
+        .catch(() => undefined);
+      throw error;
+    }
   }
 }

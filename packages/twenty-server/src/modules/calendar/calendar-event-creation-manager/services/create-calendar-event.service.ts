@@ -39,6 +39,7 @@ export class CreateCalendarEventService {
           data.connectedAccount,
         );
       case ConnectedAccountProvider.IMAP_SMTP_CALDAV:
+      case ConnectedAccountProvider.EMAIL_GROUP:
         return this.calDavCreateEventService.createCalendarEvent(
           data.input,
           data.connectedAccount,

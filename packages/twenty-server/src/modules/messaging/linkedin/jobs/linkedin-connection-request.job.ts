@@ -8,6 +8,7 @@ import { LinkedInConnectionService } from 'src/modules/messaging/linkedin/servic
 export type LinkedInConnectionRequestJobData = {
   workspaceId: string;
   messageChannelId: string;
+  connectedAccountId?: string;
   recipientProfileUrn: string;
   recipientLinkedInUrl: string;
   note?: string;

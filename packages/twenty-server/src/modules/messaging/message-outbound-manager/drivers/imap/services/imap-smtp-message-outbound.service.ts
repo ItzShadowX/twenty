@@ -52,12 +52,20 @@ export class ImapSmtpMessageOutboundService implements MessageOutboundDriver {
 
     this.assertHandleIsDefined(handle);
 
-    const messageChannel = await this.messageChannelRepository.findOne({
-      where: {
-        connectedAccountId: connectedAccount.id,
-        handle: handle,
-      },
-    });
+    const messageChannel =
+      (await this.messageChannelRepository.findOne({
+        where: {
+          connectedAccountId: connectedAccount.id,
+          workspaceId: connectedAccount.workspaceId,
+          handle: handle,
+        },
+      })) ??
+      (await this.messageChannelRepository.findOne({
+        where: {
+          connectedAccountId: connectedAccount.id,
+          workspaceId: connectedAccount.workspaceId,
+        },
+      }));
 
     const from = formatMessageFromHeader({
       fromEmail: isNonEmptyString(sendMessageInput.fromHandle)

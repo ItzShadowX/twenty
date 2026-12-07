@@ -1,6 +1,6 @@
 import { Logger } from '@nestjs/common';
 
-import { plainToClass } from 'class-transformer';
+import { plainToClass, Transform } from 'class-transformer';
 import {
   IsDateString,
   IsDefined,
@@ -2556,7 +2556,24 @@ export class ConfigVariables {
     options: Object.values(EmailingDomainDriver),
     isEnvOnly: true,
   })
-  @CastToUpperSnakeCase()
+  @Transform(({ value }) => {
+    if (typeof value === 'string') {
+      const normalized = value.trim().toUpperCase();
+
+      if (normalized === 'AWS_SES' || normalized === 'RESEND') {
+        Logger.warn(
+          `Deprecated EMAILING_DOMAIN_DRIVER=${normalized} detected; falling back to SMTP`,
+          'ConfigVariables',
+        );
+
+        return EmailingDomainDriver.SMTP;
+      }
+
+      return normalized;
+    }
+
+    return value;
+  })
   EMAILING_DOMAIN_DRIVER: EmailingDomainDriver = EmailingDomainDriver.SMTP;
 
   @ConfigVariablesMetadata({

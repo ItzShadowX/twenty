@@ -38,7 +38,8 @@ export const SendLinkedInMessageCommandButton = ({
   const { t } = useLingui();
   const { commandMenuContextApi, isInPreviewMode } =
     useContext(CommandMenuContext);
-  const { channels } = useMyMessageChannels();
+  const { channels, loading: channelsLoading, hasLoaded: channelsHasLoaded } =
+    useMyMessageChannels();
   const { openStartAppConversationInSidePanel } =
     useOpenStartAppConversationInSidePanel();
   const { enqueueToast } = useToast();
@@ -71,6 +72,10 @@ export const SendLinkedInMessageCommandButton = ({
   );
 
   const handleClick = () => {
+    if (channelsLoading && !channelsHasLoaded) {
+      return;
+    }
+
     if (!isDefined(activeLinkedInChannel)) {
       navigateSettings(
         SettingsPath.WorkspaceCommunications,

@@ -48,7 +48,13 @@ export const CampaignSentEnvelope = ({
   const { t } = useLingui();
   const { unsubscribeTopics, loading: areTopicsLoading } =
     useUnsubscribeTopics();
-  const { channels } = useMyMessageChannels();
+  const fromAddress = campaign.fromAddress?.primaryEmail;
+  const linkedInChannelId =
+    extractLinkedInChannelIdFromCampaignFromAddress(fromAddress);
+  const isLinkedInCampaign = isDefined(linkedInChannelId);
+  const { channels } = useMyMessageChannels(undefined, {
+    skip: !isLinkedInCampaign,
+  });
   const { timeFormat, timeZone } = useDateTimeFormat();
   const { localeCatalog } = useAtomStateValue(dateLocaleState);
 
@@ -65,15 +71,15 @@ export const CampaignSentEnvelope = ({
   // An empty lookup can't tell deletion, permissions or failure apart, so report what's true in every case.
   const isListUnresolved = hasList && !isDefined(list) && !isListLoading;
 
-  const fromAddress = campaign.fromAddress?.primaryEmail;
-  const linkedInChannelId =
-    extractLinkedInChannelIdFromCampaignFromAddress(fromAddress);
-  const isLinkedInCampaign = isDefined(linkedInChannelId);
   const linkedInChannel = isLinkedInCampaign
     ? channels.find((channel) => channel.id === linkedInChannelId)
     : undefined;
+  const linkedInChannelName =
+    linkedInChannel?.displayName ?? linkedInChannel?.connectedAccount?.handle;
   const formattedFromAddress = isLinkedInCampaign
-    ? `${linkedInChannel?.displayName ?? linkedInChannel?.connectedAccount?.handle ?? t`LinkedIn`} (LinkedIn)`
+    ? isDefined(linkedInChannelName)
+      ? `${linkedInChannelName} (LinkedIn)`
+      : t`LinkedIn`
     : fromAddress;
   const subject = campaign.subject;
 

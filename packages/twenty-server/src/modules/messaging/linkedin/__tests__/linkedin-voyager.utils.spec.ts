@@ -1,4 +1,5 @@
 import {
+  canonicalizeLinkedInParticipantHandle,
   computeJitteredNextPollDate,
   encodeRestLiParam,
   extractCsrfTokenFromJsessionId,
@@ -36,6 +37,16 @@ describe('linkedin-voyager.utils', () => {
       expect(normalizeLinkedInProfileUrl('john-doe')).toBe(
         'https://www.linkedin.com/in/john-doe',
       );
+      expect(
+        canonicalizeLinkedInParticipantHandle(
+          'https://www.linkedin.com/in/Jane-Doe/?trk=1',
+        ),
+      ).toBe('linkedin.com/in/jane-doe');
+      expect(extractLinkedInVanitySlug('https://evil-linkedin.com/in/foo')).toBeNull();
+      expect(extractLinkedInVanitySlug('https://linkedin.com/in/jane%2')).toBeNull();
+      expect(extractLinkedInVanitySlug('100%')).toBeNull();
+      expect(extractLinkedInVanitySlug('example.com')).toBeNull();
+      expect(extractLinkedInVanitySlug('none')).toBeNull();
     });
   });
 

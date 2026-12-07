@@ -113,11 +113,15 @@ export const useLinkedInBrowserLogin = () => {
 
   const sendInput = useCallback(
     async (input: SendLinkedInLoginInputVariablesInput) => {
-      const result = await sendInputMutation({
-        variables: { input },
-      });
+      try {
+        const result = await sendInputMutation({
+          variables: { input },
+        });
 
-      return result.data?.sendLinkedInLoginInput ?? null;
+        return result.data?.sendLinkedInLoginInput ?? null;
+      } catch {
+        return null;
+      }
     },
     [sendInputMutation],
   );

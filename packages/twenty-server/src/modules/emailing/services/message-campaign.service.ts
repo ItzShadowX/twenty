@@ -39,6 +39,7 @@ import { type UsageSpenders } from 'src/engine/core-modules/usage/types/usage-sp
 import { MessageChannelEntity } from 'src/engine/metadata-modules/message-channel/entities/message-channel.entity';
 import { RolePermissionsService } from 'src/engine/permissions/role-permissions.service';
 import { WorkspaceOrmManager } from 'src/engine/twenty-orm/workspace-orm.manager';
+import { buildSystemAuthContext } from 'src/engine/twenty-orm/utils/build-system-auth-context.util';
 import { CampaignVariableService } from 'src/modules/emailing/services/campaign-variable.service';
 import { EmailBillingService } from 'src/modules/emailing/services/email-billing.service';
 import { buildCampaignNotSendableExceptions } from 'src/modules/emailing/utils/build-campaign-not-sendable-exceptions.util';
@@ -92,11 +93,11 @@ export class MessageCampaignService {
     const campaign = await this.workspaceOrmManager.executeInWorkspaceContext(
       () =>
         this.workspaceOrmManager
-          .getRepository(MessageCampaignWorkspaceEntity)
+          .getRepositoryWithoutPermissionChecks(MessageCampaignWorkspaceEntity)
           .findOne({
             where: { id: campaignId },
-            select: { id: true, fromAddress: true },
           }),
+      buildSystemAuthContext(workspaceId),
     );
 
     return isLinkedInCampaignFromAddress(campaign?.fromAddress?.primaryEmail);

@@ -1,3 +1,5 @@
+import { isValidUuid } from './validation/isValidUuid';
+
 const LINKEDIN_CAMPAIGN_FROM_PREFIX = 'linkedin+';
 const LINKEDIN_CAMPAIGN_FROM_DOMAIN = '@twenty.linkedin';
 
@@ -27,7 +29,7 @@ export const extractLinkedInChannelIdFromCampaignFromAddress = (
     normalized.length - LINKEDIN_CAMPAIGN_FROM_DOMAIN.length,
   );
 
-  return channelId.length > 0 ? channelId : null;
+  return isValidUuid(channelId) ? channelId : null;
 };
 
 export const isLinkedInCampaignFromAddress = (

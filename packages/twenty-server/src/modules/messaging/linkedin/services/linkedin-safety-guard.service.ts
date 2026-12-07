@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 
 import { msg } from '@lingui/core/macro';
@@ -8,6 +8,7 @@ import {
 } from 'twenty-shared/types';
 import { Repository } from 'typeorm';
 
+import { CacheLockService } from 'src/engine/core-modules/cache-lock/cache-lock.service';
 import { InjectCacheStorage } from 'src/engine/core-modules/cache-storage/decorators/cache-storage.decorator';
 import { CacheStorageService } from 'src/engine/core-modules/cache-storage/services/cache-storage.service';
 import { CacheStorageNamespace } from 'src/engine/core-modules/cache-storage/types/cache-storage-namespace.enum';
@@ -39,6 +40,34 @@ import {
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 const SEVEN_DAYS_MS = 7 * ONE_DAY_MS;
 const TWO_HOURS_MS = 2 * 60 * 60 * 1000;
+const IN_FLIGHT_COOLDOWN_MS = 30_000;
+
+export const getMondayAlignedEpochWeek = (nowMs: number = Date.now()): number =>
+  Math.floor((nowMs + 3 * ONE_DAY_MS) / SEVEN_DAYS_MS);
+
+const getDateBucketKey = (timezone?: string, now: Date = new Date()): string => {
+  if (timezone && timezone !== 'UTC') {
+    try {
+      const parts = new Intl.DateTimeFormat('en-CA', {
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        timeZone: timezone,
+      }).formatToParts(now);
+      const year = parts.find((part) => part.type === 'year')?.value;
+      const month = parts.find((part) => part.type === 'month')?.value;
+      const day = parts.find((part) => part.type === 'day')?.value;
+
+      if (year && month && day) {
+        return `${year}-${month}-${day}`;
+      }
+    } catch {
+      // Fall back to UTC date bucket
+    }
+  }
+
+  return now.toISOString().slice(0, 10);
+};
 
 export const computeEffectiveLinkedInConnectionLimits = ({
   dailyConnectionLimit = LINKEDIN_DEFAULT_DAILY_CONNECTION_LIMIT,
@@ -233,12 +262,30 @@ export class LinkedInSafetyGuardService {
     private readonly connectedAccountRepository: Repository<ConnectedAccountEntity>,
     @InjectRepository(MessageChannelEntity)
     private readonly messageChannelRepository: Repository<MessageChannelEntity>,
+    @Optional()
+    private readonly cacheLockService?: CacheLockService,
   ) {}
 
-  private getDailyCountKey(connectedAccountId: string): string {
-    const utcDay = new Date().toISOString().slice(0, 10);
+  private async withAccountLock<T>(
+    connectedAccountId: string,
+    fn: () => Promise<T>,
+  ): Promise<T> {
+    if (!this.cacheLockService) {
+      return fn();
+    }
 
-    return `linkedin:daily-send-count:${connectedAccountId}:${utcDay}`;
+    return this.cacheLockService.withLock(
+      fn,
+      `linkedin:safety-guard:${connectedAccountId}`,
+      { ttl: 10_000, maxRetries: 100, ms: 50 },
+    );
+  }
+
+  private getDailyCountKey(
+    connectedAccountId: string,
+    timezone?: string,
+  ): string {
+    return `linkedin:daily-send-count:${connectedAccountId}:${getDateBucketKey(timezone)}`;
   }
 
   private getHourlyCountKey(connectedAccountId: string): string {
@@ -247,10 +294,11 @@ export class LinkedInSafetyGuardService {
     return `linkedin:hourly-send-count:${connectedAccountId}:${utcHour}`;
   }
 
-  private getDailyNewConversationKey(connectedAccountId: string): string {
-    const utcDay = new Date().toISOString().slice(0, 10);
-
-    return `linkedin:daily-new-conv-count:${connectedAccountId}:${utcDay}`;
+  private getDailyNewConversationKey(
+    connectedAccountId: string,
+    timezone?: string,
+  ): string {
+    return `linkedin:daily-new-conv-count:${connectedAccountId}:${getDateBucketKey(timezone)}`;
   }
 
   private getCooldownKey(connectedAccountId: string): string {
@@ -265,21 +313,19 @@ export class LinkedInSafetyGuardService {
     return `linkedin:queued-send-count:${connectedAccountId}`;
   }
 
-  private getDailyConnectionCountKey(connectedAccountId: string): string {
-    const utcDay = new Date().toISOString().slice(0, 10);
+  private getQueuedNewConversationCountKey(connectedAccountId: string): string {
+    return `linkedin:queued-new-conv-count:${connectedAccountId}`;
+  }
 
-    return `linkedin:daily-conn-count:${connectedAccountId}:${utcDay}`;
+  private getDailyConnectionCountKey(
+    connectedAccountId: string,
+    timezone?: string,
+  ): string {
+    return `linkedin:daily-conn-count:${connectedAccountId}:${getDateBucketKey(timezone)}`;
   }
 
   private getWeeklyConnectionCountKey(connectedAccountId: string): string {
-    const now = new Date();
-    const startOfYear = new Date(Date.UTC(now.getUTCFullYear(), 0, 1));
-    const dayOfYear = Math.floor(
-      (now.getTime() - startOfYear.getTime()) / ONE_DAY_MS,
-    );
-    const weekNumber = Math.floor((dayOfYear + startOfYear.getUTCDay()) / 7);
-
-    return `linkedin:weekly-conn-count:${connectedAccountId}:${now.getUTCFullYear()}-W${weekNumber}`;
+    return `linkedin:weekly-conn-count:${connectedAccountId}:W${getMondayAlignedEpochWeek()}`;
   }
 
   private getConnectionCooldownKey(connectedAccountId: string): string {
@@ -294,14 +340,51 @@ export class LinkedInSafetyGuardService {
     return `linkedin:queued-conn-count:${connectedAccountId}`;
   }
 
-  async getConnectionQuotaUsage(connectedAccountId: string): Promise<{
+  assertWithinActiveHoursOrThrow({
+    activeHoursEnabled,
+    activeHoursStart,
+    activeHoursEnd,
+    timezone,
+    now = new Date(),
+  }: {
+    activeHoursEnabled: boolean;
+    activeHoursStart: number;
+    activeHoursEnd: number;
+    timezone: string;
+    now?: Date;
+  }): void {
+    if (
+      !isWithinLinkedInActiveHours({
+        activeHoursEnabled,
+        activeHoursStart,
+        activeHoursEnd,
+        timezone,
+        now,
+      })
+    ) {
+      throw new LinkedInChannelException(
+        `LinkedIn account is outside configured active hours (${activeHoursStart}:00-${activeHoursEnd}:00 ${timezone})`,
+        LinkedInChannelExceptionCode.RATE_LIMITED,
+        {
+          userFriendlyMessage: msg`This LinkedIn account is currently outside its configured active hours (${activeHoursStart}:00–${activeHoursEnd}:00 ${timezone}).`,
+        },
+      );
+    }
+  }
+
+  async getConnectionQuotaUsage(
+    connectedAccountId: string,
+    timezone?: string,
+  ): Promise<{
     dailyConnectionCount: number;
     weeklyConnectionCount: number;
     queuedConnectionCount: number;
   }> {
     const [dailyConnectionCount, weeklyConnectionCount, queuedConnectionCount] =
       await Promise.all([
-        this.readCounter(this.getDailyConnectionCountKey(connectedAccountId)),
+        this.readCounter(
+          this.getDailyConnectionCountKey(connectedAccountId, timezone),
+        ),
         this.readCounter(this.getWeeklyConnectionCountKey(connectedAccountId)),
         this.readCounter(this.getQueuedConnectionCountKey(connectedAccountId)),
       ]);
@@ -317,10 +400,14 @@ export class LinkedInSafetyGuardService {
     connectedAccountId,
     isWarmupEnabled = true,
     accountCreatedAt,
+    timezone,
+    includeQueued = true,
   }: {
     connectedAccountId: string;
     isWarmupEnabled?: boolean;
     accountCreatedAt?: Date | null;
+    timezone?: string;
+    includeQueued?: boolean;
   }): Promise<void> {
     const { effectiveDailyConnectionLimit, weeklyConnectionLimit } =
       computeEffectiveLinkedInConnectionLimits({
@@ -328,10 +415,14 @@ export class LinkedInSafetyGuardService {
         accountCreatedAt,
       });
 
-    const { dailyConnectionCount, weeklyConnectionCount } =
-      await this.getConnectionQuotaUsage(connectedAccountId);
+    const {
+      dailyConnectionCount,
+      weeklyConnectionCount,
+      queuedConnectionCount,
+    } = await this.getConnectionQuotaUsage(connectedAccountId, timezone);
+    const queuedOffset = includeQueued ? queuedConnectionCount : 0;
 
-    if (dailyConnectionCount >= effectiveDailyConnectionLimit) {
+    if (dailyConnectionCount + queuedOffset >= effectiveDailyConnectionLimit) {
       throw new LinkedInChannelException(
         `Daily LinkedIn connection limit (${effectiveDailyConnectionLimit}) reached for connected account ${connectedAccountId}`,
         LinkedInChannelExceptionCode.RATE_LIMITED,
@@ -341,7 +432,7 @@ export class LinkedInSafetyGuardService {
       );
     }
 
-    if (weeklyConnectionCount >= weeklyConnectionLimit) {
+    if (weeklyConnectionCount + queuedOffset >= weeklyConnectionLimit) {
       throw new LinkedInChannelException(
         `Weekly LinkedIn connection limit (${weeklyConnectionLimit}) reached for connected account ${connectedAccountId}`,
         LinkedInChannelExceptionCode.RATE_LIMITED,
@@ -350,6 +441,93 @@ export class LinkedInSafetyGuardService {
         },
       );
     }
+  }
+
+  async admitConnectionOrReserveSlot({
+    connectedAccountId,
+    isWarmupEnabled = true,
+    accountCreatedAt,
+    activeHoursEnabled = false,
+    activeHoursStart = 8,
+    activeHoursEnd = 20,
+    timezone = 'UTC',
+    random = Math.random,
+    nowMs = Date.now(),
+  }: {
+    connectedAccountId: string;
+    isWarmupEnabled?: boolean;
+    accountCreatedAt?: Date | null;
+    activeHoursEnabled?: boolean;
+    activeHoursStart?: number;
+    activeHoursEnd?: number;
+    timezone?: string;
+    random?: () => number;
+    nowMs?: number;
+  }): Promise<
+    | { mode: 'immediate'; reservationUntilMs: number }
+    | { mode: 'queued'; delayMs: number; scheduledAtMs: number }
+  > {
+    return this.withAccountLock(connectedAccountId, async () => {
+      this.assertWithinActiveHoursOrThrow({
+        activeHoursEnabled,
+        activeHoursStart,
+        activeHoursEnd,
+        timezone,
+        now: new Date(nowMs),
+      });
+
+      await this.assertWithinConnectionLimitsOrThrow({
+        connectedAccountId,
+        isWarmupEnabled,
+        accountCreatedAt,
+        timezone,
+        includeQueued: true,
+      });
+
+      const delayMs = await this.getConnectionQueueDelayMs(
+        connectedAccountId,
+        nowMs,
+      );
+
+      if (delayMs === 0) {
+        const reservationUntilMs = nowMs + IN_FLIGHT_COOLDOWN_MS;
+
+        await this.cacheStorage.set(
+          this.getConnectionCooldownKey(connectedAccountId),
+          reservationUntilMs,
+          IN_FLIGHT_COOLDOWN_MS,
+        );
+
+        return { mode: 'immediate', reservationUntilMs };
+      }
+
+      const slot = await this.reserveQueuedConnectionSlotUnlocked(
+        connectedAccountId,
+        random,
+        nowMs,
+      );
+
+      return { mode: 'queued', ...slot };
+    });
+  }
+
+  async releaseImmediateConnectionReservation(
+    connectedAccountId: string,
+    reservationUntilMs: number,
+  ): Promise<void> {
+    await this.withAccountLock(connectedAccountId, async () => {
+      const current = await this.cacheStorage.get<number>(
+        this.getConnectionCooldownKey(connectedAccountId),
+      );
+
+      if (current === reservationUntilMs) {
+        await this.cacheStorage.set(
+          this.getConnectionCooldownKey(connectedAccountId),
+          0,
+          1_000,
+        );
+      }
+    });
   }
 
   async getConnectionQueueDelayMs(
@@ -373,7 +551,7 @@ export class LinkedInSafetyGuardService {
     return blockingUntilMs > nowMs ? blockingUntilMs - nowMs : 0;
   }
 
-  async reserveQueuedConnectionSlot(
+  private async reserveQueuedConnectionSlotUnlocked(
     connectedAccountId: string,
     random: () => number = Math.random,
     nowMs: number = Date.now(),
@@ -423,54 +601,84 @@ export class LinkedInSafetyGuardService {
     };
   }
 
-  async releaseQueuedConnectionSlot(connectedAccountId: string): Promise<void> {
-    const currentQueuedCount = await this.readCounter(
-      this.getQueuedConnectionCountKey(connectedAccountId),
+  async reserveQueuedConnectionSlot(
+    connectedAccountId: string,
+    random: () => number = Math.random,
+    nowMs: number = Date.now(),
+  ): Promise<{ delayMs: number; scheduledAtMs: number }> {
+    return this.withAccountLock(connectedAccountId, () =>
+      this.reserveQueuedConnectionSlotUnlocked(
+        connectedAccountId,
+        random,
+        nowMs,
+      ),
     );
+  }
 
-    await this.cacheStorage.set(
-      this.getQueuedConnectionCountKey(connectedAccountId),
-      Math.max(0, currentQueuedCount - 1),
-      TWO_HOURS_MS,
-    );
+  async releaseQueuedConnectionSlot(connectedAccountId: string): Promise<void> {
+    await this.withAccountLock(connectedAccountId, async () => {
+      const currentQueuedCount = await this.readCounter(
+        this.getQueuedConnectionCountKey(connectedAccountId),
+      );
+
+      await this.cacheStorage.set(
+        this.getQueuedConnectionCountKey(connectedAccountId),
+        Math.max(0, currentQueuedCount - 1),
+        TWO_HOURS_MS,
+      );
+    });
   }
 
   async recordSuccessfulConnection(
     connectedAccountId: string,
     random: () => number = Math.random,
+    timezone?: string,
   ): Promise<number> {
-    const usage = await this.getConnectionQuotaUsage(connectedAccountId);
-    const nextDailyCount = usage.dailyConnectionCount + 1;
-    const nextWeeklyCount = usage.weeklyConnectionCount + 1;
-    const cooldownDurationMs = Math.round(
-      LINKEDIN_SEND_COOLDOWN_MIN_MS +
-        random() *
-          (LINKEDIN_SEND_COOLDOWN_MAX_MS - LINKEDIN_SEND_COOLDOWN_MIN_MS),
-    );
+    return this.withAccountLock(connectedAccountId, async () => {
+      const usage = await this.getConnectionQuotaUsage(
+        connectedAccountId,
+        timezone,
+      );
+      const nextDailyCount = usage.dailyConnectionCount + 1;
+      const nextWeeklyCount = usage.weeklyConnectionCount + 1;
+      const cooldownDurationMs = Math.round(
+        LINKEDIN_SEND_COOLDOWN_MIN_MS +
+          random() *
+            (LINKEDIN_SEND_COOLDOWN_MAX_MS - LINKEDIN_SEND_COOLDOWN_MIN_MS),
+      );
 
-    await Promise.all([
-      this.cacheStorage.set(
-        this.getDailyConnectionCountKey(connectedAccountId),
-        nextDailyCount,
-        ONE_DAY_MS,
-      ),
-      this.cacheStorage.set(
-        this.getWeeklyConnectionCountKey(connectedAccountId),
-        nextWeeklyCount,
-        SEVEN_DAYS_MS,
-      ),
-      this.cacheStorage.set(
-        this.getConnectionCooldownKey(connectedAccountId),
-        Date.now() + cooldownDurationMs,
-        cooldownDurationMs,
-      ),
-    ]);
+      await Promise.all([
+        this.cacheStorage.set(
+          this.getDailyConnectionCountKey(connectedAccountId, timezone),
+          nextDailyCount,
+          ONE_DAY_MS,
+        ),
+        this.cacheStorage.set(
+          this.getWeeklyConnectionCountKey(connectedAccountId),
+          nextWeeklyCount,
+          SEVEN_DAYS_MS,
+        ),
+        this.cacheStorage.set(
+          this.getConnectionCooldownKey(connectedAccountId),
+          Date.now() + cooldownDurationMs,
+          cooldownDurationMs,
+        ),
+      ]);
 
-    return nextDailyCount;
+      return nextDailyCount;
+    });
   }
 
   async getQueuedSendCount(connectedAccountId: string): Promise<number> {
     return this.readCounter(this.getQueuedCountKey(connectedAccountId));
+  }
+
+  async getQueuedNewConversationCount(
+    connectedAccountId: string,
+  ): Promise<number> {
+    return this.readCounter(
+      this.getQueuedNewConversationCountKey(connectedAccountId),
+    );
   }
 
   async getSendQueueDelayMs(
@@ -490,19 +698,23 @@ export class LinkedInSafetyGuardService {
     return blockingUntilMs > nowMs ? blockingUntilMs - nowMs : 0;
   }
 
-  async reserveQueuedSendSlot(
+  private async reserveQueuedSendSlotUnlocked(
     connectedAccountId: string,
     random: () => number = Math.random,
     nowMs: number = Date.now(),
+    options?: { isNewConversation?: boolean },
   ): Promise<{ delayMs: number; scheduledAtMs: number }> {
-    const [cooldownUntilMs, queuedTailUntilMs, currentQueuedCount] =
-      await Promise.all([
-        this.cacheStorage.get<number>(this.getCooldownKey(connectedAccountId)),
-        this.cacheStorage.get<number>(
-          this.getQueuedTailKey(connectedAccountId),
-        ),
-        this.getQueuedSendCount(connectedAccountId),
-      ]);
+    const [
+      cooldownUntilMs,
+      queuedTailUntilMs,
+      currentQueuedCount,
+      currentQueuedNewConvCount,
+    ] = await Promise.all([
+      this.cacheStorage.get<number>(this.getCooldownKey(connectedAccountId)),
+      this.cacheStorage.get<number>(this.getQueuedTailKey(connectedAccountId)),
+      this.getQueuedSendCount(connectedAccountId),
+      this.getQueuedNewConversationCount(connectedAccountId),
+    ]);
 
     const baseStartMs = Math.max(
       nowMs,
@@ -519,7 +731,7 @@ export class LinkedInSafetyGuardService {
     const nextTailMs = scheduledAtMs + spacingMs;
     const tailTtlMs = Math.max(TWO_HOURS_MS, nextTailMs - nowMs + 60_000);
 
-    await Promise.all([
+    const writes: Promise<unknown>[] = [
       this.cacheStorage.set(
         this.getQueuedTailKey(connectedAccountId),
         nextTailMs,
@@ -530,7 +742,19 @@ export class LinkedInSafetyGuardService {
         currentQueuedCount + 1,
         tailTtlMs,
       ),
-    ]);
+    ];
+
+    if (options?.isNewConversation === true) {
+      writes.push(
+        this.cacheStorage.set(
+          this.getQueuedNewConversationCountKey(connectedAccountId),
+          currentQueuedNewConvCount + 1,
+          tailTtlMs,
+        ),
+      );
+    }
+
+    await Promise.all(writes);
 
     return {
       delayMs: Math.max(1_000, scheduledAtMs - nowMs),
@@ -538,20 +762,159 @@ export class LinkedInSafetyGuardService {
     };
   }
 
-  async releaseQueuedSendSlot(connectedAccountId: string): Promise<void> {
-    const currentQueuedCount =
-      await this.getQueuedSendCount(connectedAccountId);
-    const nextCount = Math.max(0, currentQueuedCount - 1);
-
-    await this.cacheStorage.set(
-      this.getQueuedCountKey(connectedAccountId),
-      nextCount,
-      TWO_HOURS_MS,
+  async reserveQueuedSendSlot(
+    connectedAccountId: string,
+    random: () => number = Math.random,
+    nowMs: number = Date.now(),
+    options?: { isNewConversation?: boolean },
+  ): Promise<{ delayMs: number; scheduledAtMs: number }> {
+    return this.withAccountLock(connectedAccountId, () =>
+      this.reserveQueuedSendSlotUnlocked(
+        connectedAccountId,
+        random,
+        nowMs,
+        options,
+      ),
     );
   }
 
-  async getDailySendCount(connectedAccountId: string): Promise<number> {
-    return this.readCounter(this.getDailyCountKey(connectedAccountId));
+  async releaseQueuedSendSlot(
+    connectedAccountId: string,
+    options?: { isNewConversation?: boolean },
+  ): Promise<void> {
+    await this.withAccountLock(connectedAccountId, async () => {
+      const [currentQueuedCount, currentQueuedNewConvCount] = await Promise.all(
+        [
+          this.getQueuedSendCount(connectedAccountId),
+          this.getQueuedNewConversationCount(connectedAccountId),
+        ],
+      );
+      const writes: Promise<unknown>[] = [
+        this.cacheStorage.set(
+          this.getQueuedCountKey(connectedAccountId),
+          Math.max(0, currentQueuedCount - 1),
+          TWO_HOURS_MS,
+        ),
+      ];
+
+      if (options?.isNewConversation === true) {
+        writes.push(
+          this.cacheStorage.set(
+            this.getQueuedNewConversationCountKey(connectedAccountId),
+            Math.max(0, currentQueuedNewConvCount - 1),
+            TWO_HOURS_MS,
+          ),
+        );
+      }
+
+      await Promise.all(writes);
+    });
+  }
+
+  async admitSendOrReserveSlot({
+    connectedAccountId,
+    dailySendLimit,
+    hourlySendLimit = LINKEDIN_DEFAULT_HOURLY_SEND_LIMIT,
+    dailyNewConversationLimit = LINKEDIN_DEFAULT_DAILY_NEW_CONVERSATION_LIMIT,
+    isWarmupEnabled = false,
+    accountCreatedAt,
+    isNewConversation = false,
+    activeHoursEnabled = false,
+    activeHoursStart = 8,
+    activeHoursEnd = 20,
+    timezone = 'UTC',
+    random = Math.random,
+    nowMs = Date.now(),
+  }: {
+    connectedAccountId: string;
+    dailySendLimit: number;
+    hourlySendLimit?: number;
+    dailyNewConversationLimit?: number;
+    isWarmupEnabled?: boolean;
+    accountCreatedAt?: Date | null;
+    isNewConversation?: boolean;
+    activeHoursEnabled?: boolean;
+    activeHoursStart?: number;
+    activeHoursEnd?: number;
+    timezone?: string;
+    random?: () => number;
+    nowMs?: number;
+  }): Promise<
+    | { mode: 'immediate'; reservationUntilMs: number }
+    | { mode: 'queued'; delayMs: number; scheduledAtMs: number }
+  > {
+    return this.withAccountLock(connectedAccountId, async () => {
+      this.assertWithinActiveHoursOrThrow({
+        activeHoursEnabled,
+        activeHoursStart,
+        activeHoursEnd,
+        timezone,
+        now: new Date(nowMs),
+      });
+
+      await this.assertWithinHardLimitsOrThrow({
+        connectedAccountId,
+        dailySendLimit,
+        hourlySendLimit,
+        dailyNewConversationLimit,
+        isWarmupEnabled,
+        accountCreatedAt,
+        isNewConversation,
+        timezone,
+        includeQueued: true,
+      });
+
+      const delayMs = await this.getSendQueueDelayMs(connectedAccountId, nowMs);
+
+      if (delayMs === 0) {
+        const reservationUntilMs = nowMs + IN_FLIGHT_COOLDOWN_MS;
+
+        await this.cacheStorage.set(
+          this.getCooldownKey(connectedAccountId),
+          reservationUntilMs,
+          IN_FLIGHT_COOLDOWN_MS,
+        );
+
+        return { mode: 'immediate', reservationUntilMs };
+      }
+
+      const slot = await this.reserveQueuedSendSlotUnlocked(
+        connectedAccountId,
+        random,
+        nowMs,
+        { isNewConversation },
+      );
+
+      return { mode: 'queued', ...slot };
+    });
+  }
+
+  async releaseImmediateSendReservation(
+    connectedAccountId: string,
+    reservationUntilMs: number,
+  ): Promise<void> {
+    await this.withAccountLock(connectedAccountId, async () => {
+      const current = await this.cacheStorage.get<number>(
+        this.getCooldownKey(connectedAccountId),
+      );
+
+      if (current === reservationUntilMs) {
+        await this.cacheStorage.set(
+          this.getCooldownKey(connectedAccountId),
+          0,
+          1_000,
+        );
+      }
+    });
+  }
+
+  async getDailySendCount(
+    connectedAccountId: string,
+    timezone?: string,
+  ): Promise<number> {
+    return this.readCounter(
+      this.getDailyCountKey(connectedAccountId, timezone),
+    );
   }
 
   async getHourlySendCount(connectedAccountId: string): Promise<number> {
@@ -560,22 +923,26 @@ export class LinkedInSafetyGuardService {
 
   async getDailyNewConversationCount(
     connectedAccountId: string,
+    timezone?: string,
   ): Promise<number> {
     return this.readCounter(
-      this.getDailyNewConversationKey(connectedAccountId),
+      this.getDailyNewConversationKey(connectedAccountId, timezone),
     );
   }
 
-  async getQuotaUsage(connectedAccountId: string): Promise<{
+  async getQuotaUsage(
+    connectedAccountId: string,
+    timezone?: string,
+  ): Promise<{
     dailySendCount: number;
     hourlySendCount: number;
     dailyNewConversationCount: number;
   }> {
     const [dailySendCount, hourlySendCount, dailyNewConversationCount] =
       await Promise.all([
-        this.getDailySendCount(connectedAccountId),
+        this.getDailySendCount(connectedAccountId, timezone),
         this.getHourlySendCount(connectedAccountId),
-        this.getDailyNewConversationCount(connectedAccountId),
+        this.getDailyNewConversationCount(connectedAccountId, timezone),
       ]);
 
     return {
@@ -593,6 +960,8 @@ export class LinkedInSafetyGuardService {
     isWarmupEnabled = false,
     accountCreatedAt,
     isNewConversation = false,
+    timezone,
+    includeQueued = true,
   }: {
     connectedAccountId: string;
     dailySendLimit: number;
@@ -601,6 +970,8 @@ export class LinkedInSafetyGuardService {
     isWarmupEnabled?: boolean;
     accountCreatedAt?: Date | null;
     isNewConversation?: boolean;
+    timezone?: string;
+    includeQueued?: boolean;
   }): Promise<void> {
     const { effectiveDailySendLimit, effectiveDailyNewConversationLimit } =
       computeEffectiveLinkedInLimits({
@@ -610,10 +981,20 @@ export class LinkedInSafetyGuardService {
         accountCreatedAt,
       });
 
+    const [usage, queuedSendCount, queuedNewConversationCount] =
+      await Promise.all([
+        this.getQuotaUsage(connectedAccountId, timezone),
+        includeQueued
+          ? this.getQueuedSendCount(connectedAccountId)
+          : Promise.resolve(0),
+        includeQueued && isNewConversation
+          ? this.getQueuedNewConversationCount(connectedAccountId)
+          : Promise.resolve(0),
+      ]);
     const { dailySendCount, hourlySendCount, dailyNewConversationCount } =
-      await this.getQuotaUsage(connectedAccountId);
+      usage;
 
-    if (dailySendCount >= effectiveDailySendLimit) {
+    if (dailySendCount + queuedSendCount >= effectiveDailySendLimit) {
       throw new LinkedInChannelException(
         `Daily LinkedIn send limit (${effectiveDailySendLimit}) reached for connected account ${connectedAccountId}`,
         LinkedInChannelExceptionCode.RATE_LIMITED,
@@ -623,7 +1004,7 @@ export class LinkedInSafetyGuardService {
       );
     }
 
-    if (hourlySendCount >= hourlySendLimit) {
+    if (hourlySendCount + queuedSendCount >= hourlySendLimit) {
       throw new LinkedInChannelException(
         `Hourly LinkedIn send limit (${hourlySendLimit}) reached for connected account ${connectedAccountId}`,
         LinkedInChannelExceptionCode.RATE_LIMITED,
@@ -635,7 +1016,8 @@ export class LinkedInSafetyGuardService {
 
     if (
       isNewConversation &&
-      dailyNewConversationCount >= effectiveDailyNewConversationLimit
+      dailyNewConversationCount + queuedNewConversationCount >=
+        effectiveDailyNewConversationLimit
     ) {
       throw new LinkedInChannelException(
         `Daily LinkedIn new conversation limit (${effectiveDailyNewConversationLimit}) reached for connected account ${connectedAccountId}`,
@@ -655,6 +1037,8 @@ export class LinkedInSafetyGuardService {
     isWarmupEnabled = false,
     accountCreatedAt,
     isNewConversation = false,
+    timezone,
+    includeQueued = true,
   }: {
     connectedAccountId: string;
     dailySendLimit: number;
@@ -663,6 +1047,8 @@ export class LinkedInSafetyGuardService {
     isWarmupEnabled?: boolean;
     accountCreatedAt?: Date | null;
     isNewConversation?: boolean;
+    timezone?: string;
+    includeQueued?: boolean;
   }): Promise<void> {
     await this.assertWithinHardLimitsOrThrow({
       connectedAccountId,
@@ -672,6 +1058,8 @@ export class LinkedInSafetyGuardService {
       isWarmupEnabled,
       accountCreatedAt,
       isNewConversation,
+      timezone,
+      includeQueued,
     });
 
     const cooldownUntilMs = await this.cacheStorage.get<number>(
@@ -697,48 +1085,56 @@ export class LinkedInSafetyGuardService {
   async recordSuccessfulSend(
     connectedAccountId: string,
     random: () => number = Math.random,
-    options?: { isNewConversation?: boolean },
+    options?: { isNewConversation?: boolean; timezone?: string },
   ): Promise<number> {
-    const usage = await this.getQuotaUsage(connectedAccountId);
-    const nextDailyCount = usage.dailySendCount + 1;
-    const nextHourlyCount = usage.hourlySendCount + 1;
-    const cooldownDurationMs = Math.round(
-      LINKEDIN_SEND_COOLDOWN_MIN_MS +
-        random() *
-          (LINKEDIN_SEND_COOLDOWN_MAX_MS - LINKEDIN_SEND_COOLDOWN_MIN_MS),
-    );
+    return this.withAccountLock(connectedAccountId, async () => {
+      const usage = await this.getQuotaUsage(
+        connectedAccountId,
+        options?.timezone,
+      );
+      const nextDailyCount = usage.dailySendCount + 1;
+      const nextHourlyCount = usage.hourlySendCount + 1;
+      const cooldownDurationMs = Math.round(
+        LINKEDIN_SEND_COOLDOWN_MIN_MS +
+          random() *
+            (LINKEDIN_SEND_COOLDOWN_MAX_MS - LINKEDIN_SEND_COOLDOWN_MIN_MS),
+      );
 
-    const writes: Promise<unknown>[] = [
-      this.cacheStorage.set(
-        this.getDailyCountKey(connectedAccountId),
-        nextDailyCount,
-        ONE_DAY_MS,
-      ),
-      this.cacheStorage.set(
-        this.getHourlyCountKey(connectedAccountId),
-        nextHourlyCount,
-        TWO_HOURS_MS,
-      ),
-      this.cacheStorage.set(
-        this.getCooldownKey(connectedAccountId),
-        Date.now() + cooldownDurationMs,
-        cooldownDurationMs,
-      ),
-    ];
-
-    if (options?.isNewConversation === true) {
-      writes.push(
+      const writes: Promise<unknown>[] = [
         this.cacheStorage.set(
-          this.getDailyNewConversationKey(connectedAccountId),
-          usage.dailyNewConversationCount + 1,
+          this.getDailyCountKey(connectedAccountId, options?.timezone),
+          nextDailyCount,
           ONE_DAY_MS,
         ),
-      );
-    }
+        this.cacheStorage.set(
+          this.getHourlyCountKey(connectedAccountId),
+          nextHourlyCount,
+          TWO_HOURS_MS,
+        ),
+        this.cacheStorage.set(
+          this.getCooldownKey(connectedAccountId),
+          Date.now() + cooldownDurationMs,
+          cooldownDurationMs,
+        ),
+      ];
 
-    await Promise.all(writes);
+      if (options?.isNewConversation === true) {
+        writes.push(
+          this.cacheStorage.set(
+            this.getDailyNewConversationKey(
+              connectedAccountId,
+              options?.timezone,
+            ),
+            usage.dailyNewConversationCount + 1,
+            ONE_DAY_MS,
+          ),
+        );
+      }
 
-    return nextDailyCount;
+      await Promise.all(writes);
+
+      return nextDailyCount;
+    });
   }
 
   async recordTransientSyncFailure({

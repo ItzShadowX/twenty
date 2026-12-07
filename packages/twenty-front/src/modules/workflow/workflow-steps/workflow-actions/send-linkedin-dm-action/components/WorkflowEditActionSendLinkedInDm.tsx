@@ -1,12 +1,15 @@
 import { useLingui } from '@lingui/react/macro';
 import { useEffect, useMemo, useState } from 'react';
-import { StandardObjectNameSingular } from 'twenty-shared/types';
+import {
+  ConnectedAccountProvider,
+  StandardObjectNameSingular,
+} from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
 import { useDebouncedCallback } from 'use-debounce';
 
 import { FormSingleRecordPicker } from '@/object-record/record-field/ui/form-types/components/FormSingleRecordPicker';
 import { FormTextFieldInput } from '@/object-record/record-field/ui/form-types/components/FormTextFieldInput';
-import { useLinkedInChannels } from '@/settings/accounts/hooks/useLinkedInChannels';
+import { useMyMessageChannels } from '@/settings/accounts/hooks/useMyMessageChannels';
 import { Select } from '@/ui/input/components/Select';
 import { GenericDropdownContentWidth } from '@/ui/layout/dropdown/constants/GenericDropdownContentWidth';
 import { type WorkflowSendLinkedInDmAction } from '@/workflow/types/Workflow';
@@ -34,7 +37,16 @@ export const WorkflowEditActionSendLinkedInDm = ({
   actionOptions,
 }: WorkflowEditActionSendLinkedInDmProps) => {
   const { t } = useLingui();
-  const { channels } = useLinkedInChannels();
+  const { channels: allChannels } = useMyMessageChannels();
+  const channels = useMemo(
+    () =>
+      allChannels.filter(
+        (channel) =>
+          channel.connectedAccount?.provider ===
+          ConnectedAccountProvider.LINKEDIN,
+      ),
+    [allChannels],
+  );
   const [formData, setFormData] = useState<SendLinkedInDmFormData>(
     action.settings.input,
   );
@@ -79,16 +91,21 @@ export const WorkflowEditActionSendLinkedInDm = ({
   };
 
   const channelOptions = useMemo(() => {
-    const activeChannels = channels.map((channel) => ({
-      label: channel.displayName
-        ? `${channel.displayName} (${channel.handle})`
-        : channel.handle,
-      value: channel.id,
-    }));
+    const linkedInChannels = channels.map((channel) => {
+      const handle = channel.connectedAccount?.handle ?? channel.handle;
+      const baseLabel = channel.displayName
+        ? `${channel.displayName} (${handle})`
+        : handle;
+
+      return {
+        label: channel.isSyncEnabled ? baseLabel : `${baseLabel} (${t`Paused`})`,
+        value: channel.id,
+      };
+    });
 
     const emptyOption = {
       label:
-        activeChannels.length > 0
+        linkedInChannels.length > 0
           ? t`Select a LinkedIn account`
           : t`No LinkedIn account connected`,
       value: '',
@@ -99,16 +116,16 @@ export const WorkflowEditActionSendLinkedInDm = ({
     if (
       isDefined(selectedId) &&
       selectedId.length > 0 &&
-      !activeChannels.some((option) => option.value === selectedId)
+      !linkedInChannels.some((option) => option.value === selectedId)
     ) {
       return [
         emptyOption,
-        ...activeChannels,
+        ...linkedInChannels,
         { label: selectedId, value: selectedId },
       ];
     }
 
-    return [emptyOption, ...activeChannels];
+    return [emptyOption, ...linkedInChannels];
   }, [channels, formData.messageChannelId, t]);
 
   return (

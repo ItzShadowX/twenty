@@ -67,9 +67,12 @@ export class WorkspaceSmtpEmailingDomainDriver
         raw: rawMessage,
       });
 
-      const headerMessageId =
-        extractMessageIdFromBuffer(rawMessage) ??
-        (isNonEmptyString(info?.messageId) ? info.messageId : null);
+      const extractedMessageId = extractMessageIdFromBuffer(rawMessage);
+      const headerMessageId = isNonEmptyString(extractedMessageId)
+        ? extractedMessageId
+        : isNonEmptyString(info?.messageId)
+          ? info.messageId
+          : null;
       const messageId = headerMessageId ?? info?.messageId ?? '';
 
       return {
@@ -139,9 +142,12 @@ export class WorkspaceSmtpEmailingDomainDriver
             raw: rawMessage,
           });
 
-          const headerMessageId =
-            extractMessageIdFromBuffer(rawMessage) ??
-            (isNonEmptyString(info?.messageId) ? info.messageId : null);
+          const extractedMessageId = extractMessageIdFromBuffer(rawMessage);
+          const headerMessageId = isNonEmptyString(extractedMessageId)
+            ? extractedMessageId
+            : isNonEmptyString(info?.messageId)
+              ? info.messageId
+              : null;
           const messageId = headerMessageId ?? info?.messageId ?? null;
 
           entries.push({
@@ -151,6 +157,24 @@ export class WorkspaceSmtpEmailingDomainDriver
             errorMessage: null,
           });
         } catch (error) {
+          const mappedError = this.mapSmtpError(
+            error,
+            input.connectedAccountId,
+          );
+          const hasAnySucceeded = entries.some((entry) =>
+            isNonEmptyString(entry.messageId),
+          );
+
+          // If a transient SMTP/connection error strikes before any message in the batch succeeded,
+          // rethrow so the campaign worker requeues the whole batch instead of permanently failing recipients.
+          if (
+            !hasAnySucceeded &&
+            mappedError.code ===
+              EmailingDomainDriverExceptionCode.TEMPORARY_ERROR
+          ) {
+            throw mappedError;
+          }
+
           const errorMessage =
             error instanceof Error ? error.message : String(error);
 
@@ -177,9 +201,19 @@ export class WorkspaceSmtpEmailingDomainDriver
     try {
       return await this.smtpClientProvider.getClient(connectedAccountId);
     } catch (error) {
+      const err = error as { code?: string; message?: string };
+      const isTransientDnsOrNetwork =
+        err?.code === 'EAI_AGAIN' ||
+        err?.code === 'ETIMEDOUT' ||
+        err?.code === 'ECONNRESET' ||
+        err?.code === 'ECONNECTION' ||
+        err?.code === 'ESOCKET';
+
       throw new EmailingDomainDriverException(
         `Unable to initialize workspace SMTP client for connected account ${connectedAccountId}: ${error instanceof Error ? error.message : String(error)}`,
-        EmailingDomainDriverExceptionCode.CONFIGURATION_ERROR,
+        isTransientDnsOrNetwork
+          ? EmailingDomainDriverExceptionCode.TEMPORARY_ERROR
+          : EmailingDomainDriverExceptionCode.CONFIGURATION_ERROR,
       );
     }
   }

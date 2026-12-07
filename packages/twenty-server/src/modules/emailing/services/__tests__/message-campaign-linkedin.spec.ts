@@ -27,6 +27,14 @@ describe('LinkedIn Campaigns', () => {
     expect(
       extractLinkedInChannelIdFromCampaignFromAddress('sales@company.com'),
     ).toBeNull();
+    expect(
+      extractLinkedInChannelIdFromCampaignFromAddress(
+        'linkedin+not-a-uuid@twenty.linkedin',
+      ),
+    ).toBeNull();
+    expect(
+      isLinkedInCampaignFromAddress('linkedin+not-a-uuid@twenty.linkedin'),
+    ).toBe(false);
   });
 
   it('renders per-person variables and dispatches LinkedIn campaign batches via LinkedInMessageSendService', async () => {
@@ -122,15 +130,25 @@ describe('LinkedIn Campaigns', () => {
       messageChannelId: channelId,
       personId: 'person-1',
       text: 'Hey Ada, quick LinkedIn note!',
+      allowQueueing: false,
     });
     expect(startConversation).toHaveBeenNthCalledWith(2, {
       workspaceId,
       messageChannelId: channelId,
       personId: 'person-2',
       text: 'Hey Grace, quick LinkedIn note!',
+      allowQueueing: false,
     });
-    expect(executeRaw).toHaveBeenCalledTimes(1);
-    const [, params] = executeRaw.mock.calls[0] as [
+    expect(executeRaw).toHaveBeenCalledTimes(2);
+    const [, firstParams] = executeRaw.mock.calls[0] as [
+      string,
+      {
+        states: string[];
+        failureReasons: Array<string | null>;
+        providerMessageIds: Array<string | null>;
+      },
+    ];
+    const [, secondParams] = executeRaw.mock.calls[1] as [
       string,
       {
         states: string[];
@@ -139,14 +157,13 @@ describe('LinkedIn Campaigns', () => {
       },
     ];
 
-    expect(params.states).toEqual([
-      CAMPAIGN_DELIVERY_STATE.SENT,
-      CAMPAIGN_DELIVERY_STATE.FAILED,
-    ]);
-    expect(params.failureReasons).toEqual([
-      null,
+    expect(firstParams.states).toEqual([CAMPAIGN_DELIVERY_STATE.SENT]);
+    expect(firstParams.failureReasons).toEqual([null]);
+    expect(firstParams.providerMessageIds).toEqual(['li-msg-1']);
+    expect(secondParams.states).toEqual([CAMPAIGN_DELIVERY_STATE.FAILED]);
+    expect(secondParams.failureReasons).toEqual([
       CAMPAIGN_FAILURE_REASON.RATE_LIMITED,
     ]);
-    expect(params.providerMessageIds).toEqual(['li-msg-1', null]);
+    expect(secondParams.providerMessageIds).toEqual([null]);
   });
 });

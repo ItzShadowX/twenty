@@ -1,6 +1,14 @@
 import { WorkflowActionType } from 'twenty-shared/workflow';
 
+import {
+  LinkedInChannelException,
+  LinkedInChannelExceptionCode,
+} from 'src/modules/messaging/linkedin/linkedin.exception';
 import { type LinkedInMessageSendService } from 'src/modules/messaging/linkedin/services/linkedin-message-send.service';
+import {
+  WorkflowStepExecutorException,
+  WorkflowStepExecutorExceptionCode,
+} from 'src/modules/workflow/workflow-executor/exceptions/workflow-step-executor.exception';
 import { SendLinkedInDmWorkflowAction } from 'src/modules/workflow/workflow-executor/workflow-actions/send-linkedin-dm/send-linkedin-dm.workflow-action';
 import { type WorkflowAction } from 'src/modules/workflow/workflow-executor/workflow-actions/types/workflow-action.type';
 
@@ -46,6 +54,7 @@ describe('SendLinkedInDmWorkflowAction', () => {
     const step = makeStep({
       messageChannelId: CHANNEL_ID,
       recipientPersonId: '{{trigger.personId}}',
+      recipientLinkedInUrl: '{{trigger.linkedinLink}}',
       message: 'Hey {{trigger.firstName}}, welcome!',
     });
 
@@ -55,6 +64,9 @@ describe('SendLinkedInDmWorkflowAction', () => {
       context: {
         trigger: {
           personId: PERSON_ID,
+          linkedinLink: {
+            primaryLinkUrl: 'https://www.linkedin.com/in/ada-lovelace',
+          },
           firstName: 'Ada',
         },
       },
@@ -69,6 +81,7 @@ describe('SendLinkedInDmWorkflowAction', () => {
       messageChannelId: CHANNEL_ID,
       personId: PERSON_ID,
       text: 'Hey Ada, welcome!',
+      fallbackLinkedInUrl: 'https://www.linkedin.com/in/ada-lovelace',
     });
     expect(output).toEqual({
       result: {
@@ -79,7 +92,7 @@ describe('SendLinkedInDmWorkflowAction', () => {
     });
   });
 
-  it('falls back to sendToLinkedInUrl when only recipientLinkedInUrl is provided', async () => {
+  it('falls back to sendToLinkedInUrl when only recipientLinkedInUrl is provided (including composite Links object)', async () => {
     sendToLinkedInUrl.mockResolvedValue({
       messageId: 'msg-2',
       messageThreadId: 'thread-2',
@@ -87,14 +100,20 @@ describe('SendLinkedInDmWorkflowAction', () => {
 
     const step = makeStep({
       messageChannelId: CHANNEL_ID,
-      recipientLinkedInUrl: 'https://www.linkedin.com/in/ada-lovelace',
+      recipientLinkedInUrl: '{{trigger.linkedinLink}}',
       message: 'Hello via URL!',
     });
 
     const output = await service.execute({
       currentStepId: 'step-1',
       steps: [step],
-      context: {},
+      context: {
+        trigger: {
+          linkedinLink: {
+            primaryLinkUrl: 'https://www.linkedin.com/in/ada-lovelace',
+          },
+        },
+      },
       runInfo: {
         workspaceId: 'ws-1',
         workflowRunId: 'run-1',
@@ -116,24 +135,67 @@ describe('SendLinkedInDmWorkflowAction', () => {
     });
   });
 
-  it('returns an error when neither recipientPersonId nor recipientLinkedInUrl is set', async () => {
+  it('throws INVALID_STEP_INPUT when neither recipientPersonId nor recipientLinkedInUrl is set', async () => {
     const step = makeStep({
       messageChannelId: CHANNEL_ID,
       message: 'Hello!',
     });
 
-    const output = await service.execute({
+    await expect(
+      service.execute({
+        currentStepId: 'step-1',
+        steps: [step],
+        context: {},
+        runInfo: {
+          workspaceId: 'ws-1',
+          workflowRunId: 'run-1',
+        },
+      }),
+    ).rejects.toMatchObject({
+      code: WorkflowStepExecutorExceptionCode.INVALID_STEP_INPUT,
+    });
+
+    expect(startConversation).not.toHaveBeenCalled();
+    expect(sendToLinkedInUrl).not.toHaveBeenCalled();
+  });
+
+  it('marks LinkedInChannelException as non-retriable user error and rethrows unexpected system errors', async () => {
+    sendToLinkedInUrl.mockRejectedValueOnce(
+      new LinkedInChannelException(
+        'Daily limit reached',
+        LinkedInChannelExceptionCode.RATE_LIMITED,
+      ),
+    );
+
+    const step = makeStep({
+      messageChannelId: CHANNEL_ID,
+      recipientLinkedInUrl: 'https://www.linkedin.com/in/ada-lovelace',
+      message: 'Hello!',
+    });
+
+    const userErrOutput = await service.execute({
       currentStepId: 'step-1',
       steps: [step],
       context: {},
-      runInfo: {
-        workspaceId: 'ws-1',
-        workflowRunId: 'run-1',
-      },
+      runInfo: { workspaceId: 'ws-1', workflowRunId: 'run-1' },
     });
 
-    expect(output.error).toContain('Recipient');
-    expect(startConversation).not.toHaveBeenCalled();
-    expect(sendToLinkedInUrl).not.toHaveBeenCalled();
+    expect(userErrOutput).toEqual({
+      error: 'Daily limit reached',
+      isUserError: true,
+    });
+
+    sendToLinkedInUrl.mockRejectedValueOnce(new Error('DB connection lost'));
+
+    await expect(
+      service.execute({
+        currentStepId: 'step-1',
+        steps: [step],
+        context: {},
+        runInfo: { workspaceId: 'ws-1', workflowRunId: 'run-1' },
+      }),
+    ).rejects.toThrow('DB connection lost');
+
+    expect(WorkflowStepExecutorException).toBeDefined();
   });
 });

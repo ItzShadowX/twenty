@@ -130,9 +130,10 @@ const StyledViewportContainer = styled.div`
 
 const StyledStreamImage = styled.img`
   display: block;
-  height: 100%;
-  object-fit: contain;
-  width: 100%;
+  height: auto;
+  max-height: 100%;
+  max-width: 100%;
+  width: auto;
 `;
 
 const StyledCenterState = styled.div`
@@ -195,15 +196,32 @@ const SettingsWorkspaceLinkedInLoginSessionContent = ({
   const [frameDataUrl, setFrameDataUrl] = useState<string | null>(null);
   const [launching, setLaunching] = useState(true);
   const [hasCompleted, setHasCompleted] = useState(false);
-  const [pendingTypedText, setPendingTypedText] = useState('');
   const [pollTick, setPollTick] = useState(0);
+  const [pollErrorMessage, setPollErrorMessage] = useState<string | null>(null);
 
   const imageRef = useRef<HTMLImageElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
+  const [controller] = useState(() => ({
+    latestFrameSeq: 0,
+    hasCompleted: false,
+    hasCancelled: false,
+    consecutivePollErrors: 0,
+    pendingTypedText: '',
+    typeFlushTimer: null as ReturnType<typeof setTimeout> | null,
+    pendingWheelDelta: { deltaX: 0, deltaY: 0 },
+    wheelFlushTimer: null as ReturnType<typeof setTimeout> | null,
+    inputQueue: Promise.resolve() as Promise<void>,
+  }));
 
   const sessionId = session?.sessionId ?? null;
   const sessionStatus = session?.status ?? null;
   const sessionFrameSeq = session?.frameSeq ?? 0;
+
+  const isTerminalStatus = (status: LinkedInLoginSession['status'] | null) =>
+    status === 'AUTHENTICATED' ||
+    status === 'FAILED' ||
+    status === 'EXPIRED' ||
+    status === 'CANCELLED';
 
   const applySessionUpdate = useCallback(
     (next: LinkedInLoginSession | null) => {
@@ -211,21 +229,44 @@ const SettingsWorkspaceLinkedInLoginSessionContent = ({
         return;
       }
 
-      setSession(next);
+      setSession((previous) => {
+        if (
+          isDefined(previous) &&
+          isTerminalStatus(previous.status) &&
+          !isTerminalStatus(next.status)
+        ) {
+          return previous;
+        }
 
-      if (isDefined(next.screenshotBase64)) {
+        if (
+          isDefined(previous) &&
+          next.frameSeq < previous.frameSeq &&
+          !isTerminalStatus(next.status)
+        ) {
+          return previous;
+        }
+
+        return next;
+      });
+
+      if (
+        isDefined(next.screenshotBase64) &&
+        next.frameSeq >= controller.latestFrameSeq
+      ) {
+        controller.latestFrameSeq = next.frameSeq;
         setFrameDataUrl(`data:image/jpeg;base64,${next.screenshotBase64}`);
       }
     },
-    [],
+    [controller],
   );
 
   const handleAuthenticatedSuccess = useCallback(
     async (channel: LinkedInChannel) => {
-      if (hasCompleted) {
+      if (controller.hasCompleted) {
         return;
       }
 
+      controller.hasCompleted = true;
       setHasCompleted(true);
       await refetchLinkedInQueries();
       closeDialog(dialogId);
@@ -237,9 +278,9 @@ const SettingsWorkspaceLinkedInLoginSessionContent = ({
     },
     [
       closeDialog,
+      controller,
       dialogId,
       enqueueToast,
-      hasCompleted,
       onAuthenticated,
       refetchLinkedInQueries,
       t,
@@ -247,12 +288,47 @@ const SettingsWorkspaceLinkedInLoginSessionContent = ({
   );
 
   const handleCloseModal = useCallback(() => {
-    if (isDefined(sessionId) && !hasCompleted) {
+    if (
+      isDefined(sessionId) &&
+      !controller.hasCompleted &&
+      !controller.hasCancelled
+    ) {
+      controller.hasCancelled = true;
       void cancelSession(sessionId);
     }
 
     closeDialog(dialogId);
-  }, [cancelSession, closeDialog, dialogId, hasCompleted, sessionId]);
+  }, [cancelSession, closeDialog, controller, dialogId, sessionId]);
+
+  const enqueueSerializedInput = useCallback(
+    (
+      task: () => Promise<LinkedInLoginSession | null>,
+      options?: { checkAuth?: boolean },
+    ): Promise<void> => {
+      const nextPromise = controller.inputQueue
+        .then(async () => {
+          const updated = await task();
+
+          applySessionUpdate(updated);
+
+          if (
+            options?.checkAuth === true &&
+            updated?.status === 'AUTHENTICATED' &&
+            isDefined(updated.channel)
+          ) {
+            await handleAuthenticatedSuccess(updated.channel);
+          }
+        })
+        .catch(() => {
+          // Error toast or status banner handles input failures
+        });
+
+      controller.inputQueue = nextPromise;
+
+      return nextPromise;
+    },
+    [applySessionUpdate, controller, handleAuthenticatedSuccess],
+  );
 
   // Launch a fresh isolated Playwright session when the modal mounts
   useEffect(() => {
@@ -261,7 +337,8 @@ const SettingsWorkspaceLinkedInLoginSessionContent = ({
 
     void startSession(sessionOptions).then((created) => {
       if (cancelled) {
-        if (isDefined(created)) {
+        if (isDefined(created) && !controller.hasCancelled) {
+          controller.hasCancelled = true;
           void cancelSession(created.sessionId);
         }
 
@@ -283,7 +360,18 @@ const SettingsWorkspaceLinkedInLoginSessionContent = ({
 
     return () => {
       cancelled = true;
-      if (isDefined(launchedSessionId)) {
+      if (controller.typeFlushTimer !== null) {
+        clearTimeout(controller.typeFlushTimer);
+      }
+      if (controller.wheelFlushTimer !== null) {
+        clearTimeout(controller.wheelFlushTimer);
+      }
+      if (
+        isDefined(launchedSessionId) &&
+        !controller.hasCompleted &&
+        !controller.hasCancelled
+      ) {
+        controller.hasCancelled = true;
         void cancelSession(launchedSessionId);
       }
     };
@@ -291,7 +379,7 @@ const SettingsWorkspaceLinkedInLoginSessionContent = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Poll live screencast frames sequentially while login session is active
+  // Poll live screencast frames sequentially with exponential backoff on transient errors
   useEffect(() => {
     if (
       !isDefined(sessionId) ||
@@ -302,6 +390,10 @@ const SettingsWorkspaceLinkedInLoginSessionContent = ({
     }
 
     let cancelled = false;
+    const backoffDelayMs = Math.min(
+      4_000,
+      POLL_INTERVAL_MS * 2 ** controller.consecutivePollErrors,
+    );
 
     const timer = setTimeout(() => {
       void fetchSessionState(sessionId, sessionFrameSeq)
@@ -311,6 +403,8 @@ const SettingsWorkspaceLinkedInLoginSessionContent = ({
           }
 
           if (isDefined(updated)) {
+            controller.consecutivePollErrors = 0;
+            setPollErrorMessage(null);
             applySessionUpdate(updated);
 
             if (
@@ -326,11 +420,23 @@ const SettingsWorkspaceLinkedInLoginSessionContent = ({
           setPollTick((tick) => tick + 1);
         })
         .catch(() => {
-          if (!cancelled) {
-            setPollTick((tick) => tick + 1);
+          if (cancelled) {
+            return;
           }
+
+          controller.consecutivePollErrors += 1;
+
+          if (controller.consecutivePollErrors >= 8) {
+            setPollErrorMessage(
+              t`Lost connection to the remote LinkedIn login session. Please close and try again.`,
+            );
+
+            return;
+          }
+
+          setPollTick((tick) => tick + 1);
         });
-    }, POLL_INTERVAL_MS);
+    }, backoffDelayMs);
 
     return () => {
       cancelled = true;
@@ -338,6 +444,7 @@ const SettingsWorkspaceLinkedInLoginSessionContent = ({
     };
   }, [
     applySessionUpdate,
+    controller,
     fetchSessionState,
     handleAuthenticatedSuccess,
     hasCompleted,
@@ -345,58 +452,69 @@ const SettingsWorkspaceLinkedInLoginSessionContent = ({
     sessionFrameSeq,
     sessionId,
     sessionStatus,
+    t,
   ]);
 
-  // Batch rapid character keystrokes so typing sends one network request per short burst
-  useEffect(() => {
-    if (!isDefined(sessionId) || pendingTypedText.length === 0) {
+  const flushPendingTextNow = useCallback(async () => {
+    if (controller.typeFlushTimer !== null) {
+      clearTimeout(controller.typeFlushTimer);
+      controller.typeFlushTimer = null;
+    }
+
+    const textToSend = controller.pendingTypedText;
+
+    if (!isDefined(sessionId) || textToSend.length === 0) {
       return;
     }
 
-    const textToSend = pendingTypedText;
-    const timer = setTimeout(() => {
-      setPendingTypedText('');
-      void sendInput({
+    controller.pendingTypedText = '';
+
+    await enqueueSerializedInput(() =>
+      sendInput({
         sessionId,
         type: 'TYPE',
         text: textToSend,
-      }).then(applySessionUpdate);
-    }, TYPE_FLUSH_DELAY_MS);
+      }),
+    );
+  }, [controller, enqueueSerializedInput, sendInput, sessionId]);
 
-    return () => {
-      clearTimeout(timer);
-    };
-  }, [applySessionUpdate, pendingTypedText, sendInput, sessionId]);
-
-  const flushPendingTextNow = useCallback(async () => {
-    if (!isDefined(sessionId) || pendingTypedText.length === 0) {
-      return;
+  const schedulePendingTextFlush = useCallback(() => {
+    if (controller.typeFlushTimer !== null) {
+      clearTimeout(controller.typeFlushTimer);
     }
 
-    const textToSend = pendingTypedText;
+    controller.typeFlushTimer = setTimeout(() => {
+      controller.typeFlushTimer = null;
+      void flushPendingTextNow();
+    }, TYPE_FLUSH_DELAY_MS);
+  }, [controller, flushPendingTextNow]);
 
-    setPendingTypedText('');
-    const updated = await sendInput({
-      sessionId,
-      type: 'TYPE',
-      text: textToSend,
-    });
-
-    applySessionUpdate(updated);
-  }, [applySessionUpdate, pendingTypedText, sendInput, sessionId]);
+  const isInteractive = sessionStatus === 'ACTIVE';
 
   const handleViewportClick = async (event: MouseEvent<HTMLDivElement>) => {
     viewportRef.current?.focus();
 
     const imgElement = imageRef.current;
 
-    if (!isDefined(sessionId) || !isDefined(imgElement) || !isDefined(session)) {
+    if (
+      !isInteractive ||
+      !isDefined(sessionId) ||
+      !isDefined(imgElement) ||
+      !isDefined(session)
+    ) {
       return;
     }
 
     const rect = imgElement.getBoundingClientRect();
 
-    if (rect.width === 0 || rect.height === 0) {
+    if (
+      rect.width === 0 ||
+      rect.height === 0 ||
+      event.clientX < rect.left ||
+      event.clientX > rect.right ||
+      event.clientY < rect.top ||
+      event.clientY > rect.bottom
+    ) {
       return;
     }
 
@@ -406,38 +524,57 @@ const SettingsWorkspaceLinkedInLoginSessionContent = ({
       ((event.clientY - rect.top) / rect.height) * session.viewportHeight;
 
     await flushPendingTextNow();
-
-    const updated = await sendInput({
-      sessionId,
-      type: 'CLICK',
-      x,
-      y,
-    });
-
-    applySessionUpdate(updated);
-
-    if (updated?.status === 'AUTHENTICATED' && isDefined(updated.channel)) {
-      await handleAuthenticatedSuccess(updated.channel);
-    }
+    await enqueueSerializedInput(
+      () =>
+        sendInput({
+          sessionId,
+          type: 'CLICK',
+          x,
+          y,
+        }),
+      { checkAuth: true },
+    );
   };
 
   const handleViewportWheel = (event: WheelEvent<HTMLDivElement>) => {
-    if (!isDefined(sessionId)) {
+    if (!isInteractive || !isDefined(sessionId)) {
       return;
     }
 
-    void sendInput({
-      sessionId,
-      type: 'WHEEL',
-      deltaX: event.deltaX,
-      deltaY: event.deltaY,
-    }).then(applySessionUpdate);
+    controller.pendingWheelDelta = {
+      deltaX: controller.pendingWheelDelta.deltaX + event.deltaX,
+      deltaY: controller.pendingWheelDelta.deltaY + event.deltaY,
+    };
+
+    if (controller.wheelFlushTimer !== null) {
+      return;
+    }
+
+    controller.wheelFlushTimer = setTimeout(() => {
+      controller.wheelFlushTimer = null;
+      const { deltaX, deltaY } = controller.pendingWheelDelta;
+
+      controller.pendingWheelDelta = { deltaX: 0, deltaY: 0 };
+
+      if (deltaX === 0 && deltaY === 0) {
+        return;
+      }
+
+      void enqueueSerializedInput(() =>
+        sendInput({
+          sessionId,
+          type: 'WHEEL',
+          deltaX,
+          deltaY,
+        }),
+      );
+    }, 120);
   };
 
   const handleViewportKeyDown = async (
     event: KeyboardEvent<HTMLDivElement>,
   ) => {
-    if (!isDefined(sessionId)) {
+    if (!isInteractive || !isDefined(sessionId)) {
       return;
     }
 
@@ -449,13 +586,13 @@ const SettingsWorkspaceLinkedInLoginSessionContent = ({
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a') {
       event.preventDefault();
       await flushPendingTextNow();
-      const updated = await sendInput({
-        sessionId,
-        type: 'KEY_PRESS',
-        key: 'Control+A',
-      });
-
-      applySessionUpdate(updated);
+      await enqueueSerializedInput(() =>
+        sendInput({
+          sessionId,
+          type: 'KEY_PRESS',
+          key: 'Control+A',
+        }),
+      );
 
       return;
     }
@@ -463,17 +600,15 @@ const SettingsWorkspaceLinkedInLoginSessionContent = ({
     if (FORWARDED_SPECIAL_KEYS.has(event.key)) {
       event.preventDefault();
       await flushPendingTextNow();
-      const updated = await sendInput({
-        sessionId,
-        type: 'KEY_PRESS',
-        key: event.key,
-      });
-
-      applySessionUpdate(updated);
-
-      if (updated?.status === 'AUTHENTICATED' && isDefined(updated.channel)) {
-        await handleAuthenticatedSuccess(updated.channel);
-      }
+      await enqueueSerializedInput(
+        () =>
+          sendInput({
+            sessionId,
+            type: 'KEY_PRESS',
+            key: event.key,
+          }),
+        { checkAuth: true },
+      );
 
       return;
     }
@@ -485,7 +620,8 @@ const SettingsWorkspaceLinkedInLoginSessionContent = ({
       !event.altKey
     ) {
       event.preventDefault();
-      setPendingTypedText((previous) => previous + event.key);
+      controller.pendingTypedText += event.key;
+      schedulePendingTextFlush();
     }
   };
 
@@ -494,52 +630,45 @@ const SettingsWorkspaceLinkedInLoginSessionContent = ({
   ) => {
     const pastedText = event.clipboardData.getData('text');
 
-    if (!isDefined(sessionId) || pastedText.length === 0) {
+    if (!isInteractive || !isDefined(sessionId) || pastedText.length === 0) {
       return;
     }
 
     event.preventDefault();
     await flushPendingTextNow();
-
-    const updated = await sendInput({
-      sessionId,
-      type: 'TYPE',
-      text: pastedText,
-    });
-
-    applySessionUpdate(updated);
+    await enqueueSerializedInput(() =>
+      sendInput({
+        sessionId,
+        type: 'TYPE',
+        text: pastedText,
+      }),
+    );
   };
 
   const handleNavigationAction = async (type: 'GO_BACK' | 'RELOAD') => {
-    if (!isDefined(sessionId)) {
+    if (!isInteractive || !isDefined(sessionId)) {
       return;
     }
 
     await flushPendingTextNow();
-    const updated = await sendInput({
-      sessionId,
-      type,
-    });
-
-    applySessionUpdate(updated);
+    await enqueueSerializedInput(() =>
+      sendInput({
+        sessionId,
+        type,
+      }),
+    );
   };
 
   const handleFinishNow = async () => {
-    if (!isDefined(sessionId)) {
+    if (!isInteractive || !isDefined(sessionId)) {
       return;
     }
 
     await flushPendingTextNow();
-    const updated = await completeSession(sessionId);
-
-    applySessionUpdate(updated);
-
-    if (updated?.status === 'AUTHENTICATED' && isDefined(updated.channel)) {
-      await handleAuthenticatedSuccess(updated.channel);
-    }
+    await enqueueSerializedInput(() => completeSession(sessionId), {
+      checkAuth: true,
+    });
   };
-
-  const isInteractive = sessionStatus === 'ACTIVE';
 
   return (
     <Dialog.Popup size="xl">
@@ -581,6 +710,8 @@ const SettingsWorkspaceLinkedInLoginSessionContent = ({
 
         <StyledToolbar>
           <Button
+            aria-label={t`Go back`}
+            title={t`Go back`}
             startIcon={<IconArrowLeft />}
             variant="outline"
             size="sm"
@@ -588,6 +719,8 @@ const SettingsWorkspaceLinkedInLoginSessionContent = ({
             onClick={() => handleNavigationAction('GO_BACK')}
           />
           <Button
+            aria-label={t`Reload page`}
+            title={t`Reload page`}
             startIcon={<IconRefresh />}
             variant="outline"
             size="sm"
@@ -599,8 +732,10 @@ const SettingsWorkspaceLinkedInLoginSessionContent = ({
           </StyledUrlBar>
         </StyledToolbar>
 
-        {session?.errorMessage ? (
-          <StyledErrorBanner>{session.errorMessage}</StyledErrorBanner>
+        {session?.errorMessage || pollErrorMessage ? (
+          <StyledErrorBanner>
+            {session?.errorMessage ?? pollErrorMessage}
+          </StyledErrorBanner>
         ) : null}
 
         <StyledViewportContainer

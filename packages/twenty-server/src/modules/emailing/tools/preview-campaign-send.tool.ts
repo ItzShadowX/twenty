@@ -58,7 +58,14 @@ export class PreviewCampaignSendTool extends BaseTool<
       };
     }
 
-    this.emailGroupAccessService.validateEmailGroupAccessOrThrow();
+    const isLinkedIn = await this.messageCampaignService.isLinkedInCampaign({
+      workspaceId,
+      campaignId,
+    });
+
+    if (!isLinkedIn) {
+      this.emailGroupAccessService.validateEmailGroupAccessOrThrow();
+    }
 
     const preview = await this.messageCampaignService.previewSend({
       workspaceId,

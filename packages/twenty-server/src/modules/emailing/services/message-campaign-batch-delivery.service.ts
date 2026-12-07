@@ -160,15 +160,19 @@ export class MessageCampaignBatchDeliveryService {
       return;
     }
 
-    const linkedInChannelId = extractLinkedInChannelIdFromCampaignFromAddress(
-      campaign.fromAddress?.primaryEmail,
-    );
+    const isLinkedInBatch =
+      data.channelType === 'linkedin' ||
+      isDefined(
+        extractLinkedInChannelIdFromCampaignFromAddress(
+          campaign.fromAddress?.primaryEmail,
+        ),
+      );
 
-    if (isDefined(linkedInChannelId)) {
+    if (isLinkedInBatch) {
       await this.processClaimedLinkedInBatch({
         workspaceId,
         campaign,
-        linkedInChannelId,
+        linkedInChannelId: data.messageChannelId,
         claimToken,
         claimedRecipients,
       });
@@ -644,10 +648,9 @@ export class MessageCampaignBatchDeliveryService {
       },
     });
     const personById = new Map(people.map((person) => [person.id, person]));
-    const settlements: CampaignDeliverySettlement[] = [];
-
     for (const recipient of claimedRecipients) {
       const person = personById.get(recipient.personId) ?? null;
+      let settlement: CampaignDeliverySettlement;
 
       try {
         const variables =
@@ -662,32 +665,32 @@ export class MessageCampaignBatchDeliveryService {
         ).trim();
 
         if (!isNonEmptyString(renderedText)) {
-          settlements.push({
+          settlement = {
             deliveryId: recipient.messageId,
             state: CAMPAIGN_DELIVERY_STATE.FAILED,
             skipReason: null,
             failureReason: CAMPAIGN_FAILURE_REASON.CONFIGURATION_ERROR,
             providerMessageId: null,
             sentAt: null,
+          };
+        } else {
+          const sent = await this.linkedInMessageSendService.startConversation({
+            workspaceId,
+            messageChannelId: linkedInChannelId,
+            personId: recipient.personId,
+            text: renderedText,
+            allowQueueing: false,
           });
-          continue;
+
+          settlement = {
+            deliveryId: recipient.messageId,
+            state: CAMPAIGN_DELIVERY_STATE.SENT,
+            skipReason: null,
+            failureReason: null,
+            providerMessageId: sent.messageId,
+            sentAt: new Date(),
+          };
         }
-
-        const sent = await this.linkedInMessageSendService.startConversation({
-          workspaceId,
-          messageChannelId: linkedInChannelId,
-          personId: recipient.personId,
-          text: renderedText,
-        });
-
-        settlements.push({
-          deliveryId: recipient.messageId,
-          state: CAMPAIGN_DELIVERY_STATE.SENT,
-          skipReason: null,
-          failureReason: null,
-          providerMessageId: sent.messageId,
-          sentAt: new Date(),
-        });
       } catch (error) {
         const failureReason =
           error instanceof LinkedInChannelException &&
@@ -700,22 +703,31 @@ export class MessageCampaignBatchDeliveryService {
             error instanceof Error ? error.message : String(error)
           }`,
         );
-        settlements.push({
+        settlement = {
           deliveryId: recipient.messageId,
           state: CAMPAIGN_DELIVERY_STATE.FAILED,
           skipReason: null,
           failureReason,
           providerMessageId: null,
           sentAt: null,
-        });
+        };
       }
-    }
 
-    await this.settleClaimedBatch({
-      workspaceId,
-      claimToken,
-      settlements,
-    });
+      // Settle each recipient immediately so a worker crash or later error never requeues already-sent DMs
+      await this.settleClaimedBatch({
+        workspaceId,
+        claimToken,
+        settlements: [settlement],
+      }).catch((settlementError) => {
+        this.logger.error(
+          `LinkedIn campaign ${campaign.id} failed to settle delivery ${recipient.messageId}: ${
+            settlementError instanceof Error
+              ? settlementError.message
+              : String(settlementError)
+          }`,
+        );
+      });
+    }
   }
 
   private async claimBatch({

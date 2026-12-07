@@ -1,7 +1,7 @@
 import { styled } from '@linaria/react';
 import { useLingui } from '@lingui/react/macro';
+import { PermissionFlagType } from 'twenty-shared/constants';
 import { ConnectedAccountProvider } from 'twenty-shared/types';
-import { isDefined } from 'twenty-shared/utils';
 import { useToast } from 'twenty-ui/components/feedback';
 import { LightIconButton } from 'twenty-ui/components/input';
 import { IconRefresh } from 'twenty-ui/icon';
@@ -11,6 +11,7 @@ import { MessageChannelLogo } from '@/activities/emails/components/MessageChanne
 import { useChatThreadTitle } from '@/activities/emails/hooks/useChatThreadTitle';
 import { useMyMessageChannels } from '@/settings/accounts/hooks/useMyMessageChannels';
 import { useTriggerLinkedInChannelSync } from '@/settings/accounts/hooks/useTriggerLinkedInChannelSync';
+import { useHasPermissionFlag } from '@/settings/roles/hooks/useHasPermissionFlag';
 import { HeaderIdentifier } from '@/ui/layout/page/components/HeaderIdentifier';
 import { type TimelineThreadChannel } from '~/generated/graphql';
 
@@ -32,32 +33,42 @@ export const ChatThreadSidePanelTitle = ({
 }: ChatThreadSidePanelTitleProps) => {
   const { t } = useLingui();
   const title = useChatThreadTitle(messageThreadId);
-  const { channels } = useMyMessageChannels();
+  const canManageWorkspace = useHasPermissionFlag(PermissionFlagType.WORKSPACE);
+  const isLinkedInChannel =
+    channel.provider === ConnectedAccountProvider.LINKEDIN;
+  const { channels } = useMyMessageChannels(undefined, {
+    skip: !isLinkedInChannel || !canManageWorkspace,
+  });
   const { triggerLinkedInChannelSync, loading: syncing } =
     useTriggerLinkedInChannelSync();
   const { enqueueToast } = useToast();
 
-  const isLinkedInChannel =
-    channel.provider === ConnectedAccountProvider.LINKEDIN;
-  const linkedInChannel = isLinkedInChannel
-    ? channels.find(
+  const linkedInChannels = isLinkedInChannel
+    ? channels.filter(
         (item) =>
-          item.connectedAccount?.provider === ConnectedAccountProvider.LINKEDIN,
+          item.connectedAccount?.provider ===
+            ConnectedAccountProvider.LINKEDIN && item.isSyncEnabled,
       )
-    : undefined;
+    : [];
 
   const handleSyncLinkedIn = async () => {
-    if (!isDefined(linkedInChannel)) {
+    if (linkedInChannels.length === 0) {
       return;
     }
 
-    const result = await triggerLinkedInChannelSync(linkedInChannel.id);
+    try {
+      const results = await Promise.all(
+        linkedInChannels.map((item) => triggerLinkedInChannelSync(item.id)),
+      );
 
-    if (result.data?.triggerLinkedInChannelSync) {
-      enqueueToast({
-        status: 'success',
-        children: t`LinkedIn sync queued`,
-      });
+      if (results.some((result) => result.data?.triggerLinkedInChannelSync)) {
+        enqueueToast({
+          status: 'success',
+          children: t`LinkedIn sync queued`,
+        });
+      }
+    } catch {
+      // Error toast is already displayed by useTriggerLinkedInChannelSync
     }
   };
 
@@ -67,7 +78,9 @@ export const ChatThreadSidePanelTitle = ({
         icon={<MessageChannelLogo channel={channel} />}
         title={title ?? ''}
       />
-      {isLinkedInChannel && isDefined(linkedInChannel) ? (
+      {isLinkedInChannel &&
+      canManageWorkspace &&
+      linkedInChannels.length > 0 ? (
         <LightIconButton
           aria-label={t`Sync LinkedIn messages now`}
           emphasis="subtle"
