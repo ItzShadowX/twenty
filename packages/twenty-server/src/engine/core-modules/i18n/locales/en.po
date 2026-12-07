@@ -383,6 +383,11 @@ msgctxt "objectMetadata.description"
 msgid "A link tracked in a campaign"
 msgstr "A link tracked in a campaign"
 
+#. js-lingui-id: E2CKqY
+#: src/modules/messaging/linkedin/services/linkedin-voyager-client.service.ts
+msgid "A LinkedIn connection request is already pending for this contact."
+msgstr "A LinkedIn connection request is already pending for this contact."
+
 #. js-lingui-id: 0sxIdH
 #: src/engine/core-modules/emailing-domain/drivers/exceptions/emailing-domain-driver.exception.ts
 msgid "A marketing email can only be sent to one recipient at a time, so each person gets their own unsubscribe link."
@@ -1011,6 +1016,11 @@ msgstr "Actual recording start"
 msgid "Add {missingPackageNames} to the Workspace app package.json and yarn.lock before creating a component."
 msgstr "Add {missingPackageNames} to the Workspace app package.json and yarn.lock before creating a component."
 
+#. js-lingui-id: HOMFob
+#: src/modules/emailing/services/message-campaign.service.ts
+msgid "Add a message body to this campaign first."
+msgstr "Add a message body to this campaign first."
+
 #. js-lingui-id: Fk0T9q
 #: src/modules/emailing/utils/build-campaign-not-sendable-exceptions.util.ts
 msgid "Add a sender to this campaign first."
@@ -1360,11 +1370,6 @@ msgstr "All Campaigns"
 msgid "All recipients are suppressed for this email domain."
 msgstr "All recipients are suppressed for this email domain."
 
-#. js-lingui-id: rvV1hH
-#: src/engine/core-modules/emailing-domain/services/emailing-domain.service.ts
-msgid "Already registered in this workspace."
-msgstr "Already registered in this workspace."
-
 #. js-lingui-id: hbJg5A
 #: src/engine/workspace-manager/twenty-standard-application/utils/field-metadata/compute-opportunity-standard-flat-field-metadata.util.ts
 msgctxt "fieldMetadata.label"
@@ -1432,6 +1437,11 @@ msgctxt "objectMetadata.description"
 msgid "An attachment"
 msgstr "An attachment"
 
+#. js-lingui-id: tr4/vb
+#: src/engine/metadata-modules/message-channel/message-channel-metadata.service.ts
+msgid "An email channel for {normalizedHandle} already exists in this workspace."
+msgstr "An email channel for {normalizedHandle} already exists in this workspace."
+
 #. js-lingui-id: eW83iC
 #: src/modules/messaging/message-import-manager/drivers/microsoft/exceptions/microsoft-import-driver.exception.ts
 msgid "An error occurred during messages import"
@@ -1441,11 +1451,6 @@ msgstr "An error occurred during messages import"
 #: src/engine/workspace-manager/workspace-migration.exception.ts
 msgid "An error occurred during workspace migration."
 msgstr "An error occurred during workspace migration."
-
-#. js-lingui-id: X3mSup
-#: src/modules/messaging-webhooks/messaging-webhook.exception.ts
-msgid "An error occurred while processing the webhook."
-msgstr "An error occurred while processing the webhook."
 
 #. js-lingui-id: S7yZl9
 #: src/engine/core-modules/two-factor-authentication/two-factor-authentication.exception.ts
@@ -1610,6 +1615,11 @@ msgstr "Annual Revenue"
 #: src/engine/workspace-manager/workspace-migration/workspace-migration-builder/validators/utils/validate-flat-permission-flag-creation.util.ts
 msgid "Another application in this workspace has already registered a permission flag with this key."
 msgstr "Another application in this workspace has already registered a permission flag with this key."
+
+#. js-lingui-id: UyWNnc
+#: src/modules/messaging/linkedin/services/linkedin-browser-login.service.ts
+msgid "Another LinkedIn login session is already open. Please finish or close it before starting a new one."
+msgstr "Another LinkedIn login session is already open. Please finish or close it before starting a new one."
 
 #. js-lingui-id: hzz7Em
 #: src/engine/core-modules/two-factor-authentication/two-factor-authentication.exception.ts
@@ -3057,13 +3067,6 @@ msgstr "Cannot remove the last admin from the workspace."
 msgid "Cannot remove the last server admin. Grant server admin access to another user in the Admin Panel first."
 msgstr "Cannot remove the last server admin. Grant server admin access to another user in the Admin Panel first."
 
-#. js-lingui-id: iI2Fqp
-#. placeholder {0}: connectedAccount.handle
-#. placeholder {1}: emailingDomain.domain
-#: src/modules/messaging/message-outbound-manager/drivers/email-group/services/email-group-message-outbound.service.ts
-msgid "Cannot send from {0}: domain {1} is not verified for outbound."
-msgstr "Cannot send from {0}: domain {1} is not verified for outbound."
-
 #. js-lingui-id: jNnzPT
 #: src/engine/workspace-manager/workspace-migration/workspace-migration-builder/validators/utils/validate-role-belongs-to-caller-application.util.ts
 msgid "Cannot target a role owned by another application"
@@ -3744,6 +3747,11 @@ msgstr "Configuration validation failed."
 msgid "Configuration variable not found."
 msgstr "Configuration variable not found."
 
+#. js-lingui-id: 2mxcrQ
+#: src/modules/emailing/services/message-campaign.service.ts
+msgid "Configure SMTP settings for {fromAddress} under Settings → Communications before sending campaigns."
+msgstr "Configure SMTP settings for {fromAddress} under Settings → Communications before sending campaigns."
+
 #. js-lingui-id: WtMHh6
 #: src/engine/core-modules/record-transformer/record-transformer.exception.ts
 msgid "Conflicting phone calling code and country code."
@@ -4016,6 +4024,21 @@ msgstr "Core workflow version id"
 msgid "Correct direction is required"
 msgstr "Correct direction is required"
 
+#. js-lingui-id: Z1iYsW
+#: src/modules/messaging/linkedin/linkedin.exception.ts
+msgid "Could not communicate with LinkedIn right now. Please try again later."
+msgstr "Could not communicate with LinkedIn right now. Please try again later."
+
+#. js-lingui-id: 8IhRDh
+#: src/modules/messaging/linkedin/services/linkedin-voyager-client.service.ts
+msgid "Could not connect through the configured LinkedIn proxy."
+msgstr "Could not connect through the configured LinkedIn proxy."
+
+#. js-lingui-id: mCzWRc
+#: src/modules/messaging/linkedin/linkedin.exception.ts
+msgid "Could not connect through the configured proxy URL. Please verify the proxy host, port, and credentials."
+msgstr "Could not connect through the configured proxy URL. Please verify the proxy host, port, and credentials."
+
 #. js-lingui-id: s+lEnL
 #: src/engine/twenty-orm/workspace-schema-manager/exceptions/workspace-schema-manager.exception.ts
 msgid "Could not create the index because it must run outside a database transaction."
@@ -4030,6 +4053,11 @@ msgstr "Could not find {targetMetadataName} for given {foreignKey}"
 #: src/engine/workspace-manager/workspace-migration/universal-flat-entity/utils/resolve-universal-relation-identifiers-to-ids.util.ts
 msgid "Could not find {targetMetadataName} for given {universalForeignKey}"
 msgstr "Could not find {targetMetadataName} for given {universalForeignKey}"
+
+#. js-lingui-id: NVH1xd
+#: src/modules/messaging/linkedin/linkedin.exception.ts
+msgid "Could not find a valid LinkedIn profile for this recipient."
+msgstr "Could not find a valid LinkedIn profile for this recipient."
 
 #. js-lingui-id: LZf/L8
 #: src/engine/metadata-modules/flat-entity/utils/find-flat-entity-by-id-in-flat-entity-maps-or-throw.util.ts
@@ -4088,6 +4116,17 @@ msgstr "Could not resolve the existing object to reconcile its navigation comman
 #: src/engine/metadata-modules/metadata-side-effect/handlers/object-metadata/services/object-record-page-label-identifier-on-update-side-effect-handler.service.ts
 msgid "Could not resolve the existing object to reconcile its record-page label identifier view field"
 msgstr "Could not resolve the existing object to reconcile its record-page label identifier view field"
+
+#. js-lingui-id: xCh5go
+#: src/modules/messaging/linkedin/utils/linkedin-proxy-validation.util.ts
+#: src/modules/messaging/linkedin/utils/linkedin-proxy-validation.util.ts
+msgid "Could not resolve the proxy hostname. Check the proxy address and try again."
+msgstr "Could not resolve the proxy hostname. Check the proxy address and try again."
+
+#. js-lingui-id: eccbZN
+#: src/modules/messaging/linkedin/services/linkedin-browser-login.service.ts
+msgid "Could not start the LinkedIn browser login session. Ensure Chromium is installed on the server and your proxy (if configured) is reachable."
+msgstr "Could not start the LinkedIn browser login session. Ensure Chromium is installed on the server and your proxy (if configured) is reachable."
 
 #. js-lingui-id: wBMjJ2
 #: src/engine/utils/get-aggregate-operation-label.util.ts
@@ -4441,6 +4480,21 @@ msgstr "Custom timeline activity type cannot be reset to default."
 msgctxt "fieldMetadata.label"
 msgid "Customer"
 msgstr "Customer"
+
+#. js-lingui-id: iNvEU5
+#: src/modules/messaging/linkedin/services/linkedin-safety-guard.service.ts
+msgid "Daily limit for starting new LinkedIn conversations ({effectiveDailyNewConversationLimit}/day) reached. You can still reply to existing threads."
+msgstr "Daily limit for starting new LinkedIn conversations ({effectiveDailyNewConversationLimit}/day) reached. You can still reply to existing threads."
+
+#. js-lingui-id: C2NCH7
+#: src/modules/messaging/linkedin/services/linkedin-safety-guard.service.ts
+msgid "Daily LinkedIn connection request limit ({effectiveDailyConnectionLimit}/day) reached for this account. Try again tomorrow."
+msgstr "Daily LinkedIn connection request limit ({effectiveDailyConnectionLimit}/day) reached for this account. Try again tomorrow."
+
+#. js-lingui-id: LgNDKh
+#: src/modules/messaging/linkedin/services/linkedin-safety-guard.service.ts
+msgid "Daily LinkedIn message limit ({effectiveDailySendLimit}) reached for this account. Try again tomorrow or adjust safety limits in channel settings."
+msgstr "Daily LinkedIn message limit ({effectiveDailySendLimit}) reached for this account. Try again tomorrow or adjust safety limits in channel settings."
 
 #. js-lingui-id: gmoxtb
 #: src/engine/workspace-manager/twenty-standard-application/utils/field-metadata/compute-timeline-activity-standard-flat-field-metadata.util.ts
@@ -5285,12 +5339,6 @@ msgstr "Email domain configuration error."
 msgid "Email domain not found."
 msgstr "Email domain not found."
 
-#. js-lingui-id: n7H4Jx
-#. placeholder {0}: connectedAccount.handle
-#: src/modules/messaging/message-outbound-manager/drivers/email-group/services/email-group-message-outbound.service.ts
-msgid "Email group {0} has no domain."
-msgstr "Email group {0} has no domain."
-
 #. js-lingui-id: MhPwKU
 #: src/engine/metadata-modules/message-channel/message-channel.exception.ts
 msgid "Email group is not configured on this server."
@@ -5300,18 +5348,6 @@ msgstr "Email group is not configured on this server."
 #: src/engine/core-modules/emailing-domain/exceptions/email-group-access.exception.ts
 msgid "Email group requires an Enterprise plan."
 msgstr "Email group requires an Enterprise plan."
-
-#. js-lingui-id: +6862/
-#. placeholder {0}: EMAIL_GROUP_SEND_THROTTLE.maxRecipients
-#: src/modules/messaging/message-outbound-manager/drivers/email-group/services/email-group-message-outbound.service.ts
-msgid "Email group send limit reached: {0} recipients per day."
-msgstr "Email group send limit reached: {0} recipients per day."
-
-#. js-lingui-id: 33PyzX
-#: src/modules/messaging/message-outbound-manager/drivers/email-group/services/email-group-message-outbound.service.ts
-#: src/modules/messaging/message-outbound-manager/drivers/email-group/services/email-group-message-outbound.service.ts
-msgid "Email handle channels do not support drafts."
-msgstr "Email handle channels do not support drafts."
 
 #. js-lingui-id: m9fD11
 #: src/engine/core-modules/email-verification/email-verification.exception.ts
@@ -7059,6 +7095,11 @@ msgctxt "pageLayoutTab.title"
 msgid "Home"
 msgstr "Home"
 
+#. js-lingui-id: AaYEY8
+#: src/modules/messaging/linkedin/services/linkedin-safety-guard.service.ts
+msgid "Hourly LinkedIn message limit ({hourlySendLimit}/hr) reached for this account. Try again in the next hour."
+msgstr "Hourly LinkedIn message limit ({hourlySendLimit}/hr) reached for this account. Try again in the next hour."
+
 #. js-lingui-id: DvpBQM
 #: src/engine/core-modules/tool-provider/constants/action-tool-label.constant.ts
 msgid "HTTP Request"
@@ -7792,6 +7833,11 @@ msgstr "Invalid label format."
 msgid "Invalid limit parameter."
 msgstr "Invalid limit parameter."
 
+#. js-lingui-id: v+AR5i
+#: src/modules/messaging/linkedin/linkedin.exception.ts
+msgid "Invalid LinkedIn channel settings."
+msgstr "Invalid LinkedIn channel settings."
+
 #. js-lingui-id: 7SBmhB
 #: src/engine/metadata-modules/logic-function/logic-function.exception.ts
 msgid "Invalid logic function input."
@@ -7980,6 +8026,11 @@ msgstr "Invalid price."
 #: src/engine/core-modules/billing/billing.exception.ts
 msgid "Invalid pricing tiers."
 msgstr "Invalid pricing tiers."
+
+#. js-lingui-id: OIWOA9
+#: src/modules/messaging/linkedin/utils/linkedin-proxy-validation.util.ts
+msgid "Invalid proxy URL. Use http:// or https:// followed by a valid host."
+msgstr "Invalid proxy URL. Use http:// or https:// followed by a valid host."
 
 #. js-lingui-id: QaON/M
 #: src/engine/core-modules/tool/tools/email-tool/email-composer.service.ts
@@ -8844,6 +8895,37 @@ msgctxt "fieldMetadata.label"
 msgid "Linkedin"
 msgstr "Linkedin"
 
+#. js-lingui-id: oG6y4v
+#: src/modules/messaging/linkedin/linkedin.exception.ts
+msgid "LinkedIn channel not found."
+msgstr "LinkedIn channel not found."
+
+#. js-lingui-id: rsCKqM
+#: src/modules/messaging/linkedin/services/linkedin-connection.service.ts
+#: src/modules/messaging/linkedin/services/linkedin-voyager-client.service.ts
+msgid "LinkedIn connection notes must be {LINKEDIN_CONNECTION_NOTE_MAX_LENGTH} characters or fewer."
+msgstr "LinkedIn connection notes must be {LINKEDIN_CONNECTION_NOTE_MAX_LENGTH} characters or fewer."
+
+#. js-lingui-id: dvzOsH
+#: src/modules/messaging/linkedin/linkedin.exception.ts
+msgid "LinkedIn rate limit reached for this account. Please wait before sending more messages."
+msgstr "LinkedIn rate limit reached for this account. Please wait before sending more messages."
+
+#. js-lingui-id: 3RUpuG
+#: src/modules/messaging/linkedin/services/linkedin-voyager-client.service.ts
+msgid "LinkedIn rejected this action for this recipient or profile."
+msgstr "LinkedIn rejected this action for this recipient or profile."
+
+#. js-lingui-id: vkjnpq
+#: src/modules/messaging/linkedin/linkedin.exception.ts
+msgid "LinkedIn requested a security check on this account. The channel has been paused automatically — sign in to LinkedIn in your browser, then reconnect with fresh cookies."
+msgstr "LinkedIn requested a security check on this account. The channel has been paused automatically — sign in to LinkedIn in your browser, then reconnect with fresh cookies."
+
+#. js-lingui-id: qoBFcR
+#: src/modules/messaging/linkedin/services/linkedin-browser-login.service.ts
+msgid "LinkedIn sign-in is not finished yet. Please complete login and any 2FA verification in the browser window first."
+msgstr "LinkedIn sign-in is not finished yet. Please complete login and any 2FA verification in the browser window first."
+
 #. js-lingui-id: 4yWmVP
 #: src/engine/metadata-modules/flat-field-metadata/validators/utils/validate-links-flat-field-metadata.util.ts
 msgid "Links field type must be either a url or a domain"
@@ -8998,6 +9080,11 @@ msgstr "Logic function not found."
 #: src/engine/workspace-manager/workspace-migration/workspace-migration-builder/validators/services/flat-logic-function-validator.service.ts
 msgid "Logic function with same universal identifier already exists"
 msgstr "Logic function with same universal identifier already exists"
+
+#. js-lingui-id: C7E9ew
+#: src/modules/messaging/linkedin/services/linkedin-browser-login.service.ts
+msgid "Login session expired or was closed. Please start a new login session."
+msgstr "Login session expired or was closed. Please start a new login session."
 
 #. js-lingui-id: y5Ysbs
 #: src/engine/core-modules/getting-started/utils/get-getting-started-data-model-prompt.util.ts
@@ -10041,6 +10128,11 @@ msgstr "No AI model meets this workspace's privacy settings."
 msgid "No classification model is configured."
 msgstr "No classification model is configured."
 
+#. js-lingui-id: 0FYB1Y
+#: src/modules/emailing/services/message-campaign.service.ts
+msgid "No communication email channel is configured for {fromAddress}. Add it under Settings → Communications."
+msgstr "No communication email channel is configured for {fromAddress}. Add it under Settings → Communications."
+
 #. js-lingui-id: stulJR
 #: src/modules/calendar/calendar-event-creation-manager/services/calendar-event-composer.service.ts
 msgid "No connected account found for id \"{connectedAccountId}\""
@@ -10081,12 +10173,6 @@ msgstr "No more than {MAX_INHERENT_RELATED_RECORD_PATH_CHAIN_LENGTH} inherent re
 #: src/modules/emailing/services/message-campaign.service.ts
 msgid "No one on this list can receive the campaign."
 msgstr "No one on this list can receive the campaign."
-
-#. js-lingui-id: h5oLtl
-#. placeholder {0}: connectedAccount.handle
-#: src/modules/messaging/message-outbound-manager/drivers/email-group/services/email-group-message-outbound.service.ts
-msgid "No outbound domain configured for {handleDomain}. Verify it under Outbound Domains to send from {0}."
-msgstr "No outbound domain configured for {handleDomain}. Verify it under Outbound Domains to send from {0}."
 
 #. js-lingui-id: MWAUHo
 #: src/modules/workflow/workflow-trigger/utils/assert-version-can-be-activated.util.ts
@@ -11652,6 +11738,11 @@ msgstr "Please check your connection settings. Make sure the server host, port, 
 msgid "Please choose an end date and time after the start date and time."
 msgstr "Please choose an end date and time after the start date and time."
 
+#. js-lingui-id: zSYY5K
+#: src/engine/metadata-modules/message-channel/message-channel-metadata.service.ts
+msgid "Please configure at least SMTP, IMAP, or CalDAV settings for this email channel."
+msgstr "Please configure at least SMTP, IMAP, or CalDAV settings for this email channel."
+
 #. js-lingui-id: mqzu5F
 #: src/engine/core-modules/email-verification/services/email-verification.service.ts
 msgid "Please confirm your updated email"
@@ -11661,6 +11752,18 @@ msgstr "Please confirm your updated email"
 #: src/engine/api/common/common-args-processors/data-arg-processor/validator-utils/validate-links-field-or-throw.util.ts
 msgid "Please enter a domain name, like twenty.com"
 msgstr "Please enter a domain name, like twenty.com"
+
+#. js-lingui-id: iSiCH5
+#: src/modules/messaging/linkedin/services/linkedin-message-send.service.ts
+#: src/modules/messaging/linkedin/services/linkedin-message-send.service.ts
+#: src/modules/messaging/linkedin/services/linkedin-message-send.service.ts
+msgid "Please enter a message before sending."
+msgstr "Please enter a message before sending."
+
+#. js-lingui-id: Wq6Wcm
+#: src/engine/metadata-modules/message-channel/message-channel-metadata.service.ts
+msgid "Please enter a valid email address."
+msgstr "Please enter a valid email address."
 
 #. js-lingui-id: qgasuj
 #: src/engine/core-modules/imap-smtp-caldav-connection/services/imap-smtp-caldav-connection-validator.service.ts
@@ -11678,6 +11781,11 @@ msgstr "Please provide a valid HTTP or HTTPS URL"
 #: src/engine/core-modules/imap-smtp-caldav-connection/services/imap-smtp-caldav-connection-validator.service.ts
 msgid "Please provide connection details to configure your email account."
 msgstr "Please provide connection details to configure your email account."
+
+#. js-lingui-id: SwqeGL
+#: src/engine/core-modules/imap-smtp-caldav-connection/services/imap-smtp-caldav-connection-validator.service.ts
+msgid "Please re-enter the password when changing the server host, port, username, or connection security."
+msgstr "Please re-enter the password when changing the server host, port, username, or connection security."
 
 #. js-lingui-id: sa9Q+R
 #: src/engine/api/common/common-query-runners/common-merge-many-query-runner.service.ts
@@ -11699,6 +11807,11 @@ msgstr "Please use Settings to remove a workspace member."
 #: src/engine/core-modules/auth/auth.exception.ts
 msgid "Please use single sign-on to authenticate."
 msgstr "Please use single sign-on to authenticate."
+
+#. js-lingui-id: TZ4Il/
+#: src/modules/messaging/linkedin/services/linkedin-safety-guard.service.ts
+msgid "Please wait {remainingSeconds}s before sending the next LinkedIn message (safety cooldown)."
+msgstr "Please wait {remainingSeconds}s before sending the next LinkedIn message (safety cooldown)."
 
 #. js-lingui-id: pxTMbt
 #: src/engine/workspace-manager/twenty-standard-application/utils/field-metadata/compute-opportunity-standard-flat-field-metadata.util.ts
@@ -11961,6 +12074,31 @@ msgctxt "fieldMetadata.label"
 msgid "Provider Metadata"
 msgstr "Provider Metadata"
 
+#. js-lingui-id: YHjsna
+#: src/modules/messaging/linkedin/utils/linkedin-proxy-validation.util.ts
+msgid "Proxy host cannot point to a private, loopback, or internal network address."
+msgstr "Proxy host cannot point to a private, loopback, or internal network address."
+
+#. js-lingui-id: 2gv91D
+#: src/modules/messaging/linkedin/utils/linkedin-proxy-validation.util.ts
+msgid "Proxy host cannot resolve to a private, loopback, or internal IP address."
+msgstr "Proxy host cannot resolve to a private, loopback, or internal IP address."
+
+#. js-lingui-id: iqpMkL
+#: src/modules/messaging/linkedin/utils/linkedin-proxy-validation.util.ts
+msgid "Proxy port must be between 1 and 65535."
+msgstr "Proxy port must be between 1 and 65535."
+
+#. js-lingui-id: zrH7Rl
+#: src/modules/messaging/linkedin/utils/linkedin-proxy-validation.util.ts
+msgid "Proxy URL must include a valid hostname."
+msgstr "Proxy URL must include a valid hostname."
+
+#. js-lingui-id: fJ2jK6
+#: src/modules/messaging/linkedin/utils/linkedin-proxy-validation.util.ts
+msgid "Proxy URL must start with http:// or https://."
+msgstr "Proxy URL must start with http:// or https://."
+
 #. js-lingui-id: OL88cI
 #: src/engine/core-modules/public-domain/public-domain.service.ts
 msgid "Public domain already registered"
@@ -12094,6 +12232,11 @@ msgstr "Reasoning Content"
 msgctxt "fieldMetadata.label"
 msgid "Received At"
 msgstr "Received At"
+
+#. js-lingui-id: y3vIDR
+#: src/modules/messaging/linkedin/services/linkedin-message-send.service.ts
+msgid "Recipient does not have a valid LinkedIn profile URL."
+msgstr "Recipient does not have a valid LinkedIn profile URL."
 
 #. js-lingui-id: qiBYnd
 #: src/engine/workspace-manager/twenty-standard-application/utils/field-metadata/compute-campaign-delivery-standard-flat-field-metadata.util.ts
@@ -15058,6 +15201,11 @@ msgctxt "fieldMetadata.description"
 msgid "The last editor of the link"
 msgstr "The last editor of the link"
 
+#. js-lingui-id: qxCf/r
+#: src/modules/messaging/linkedin/services/linkedin-channel-metadata.service.ts
+msgid "The LinkedIn account you signed into does not match this channel. Sign in with the same LinkedIn account or connect a new channel."
+msgstr "The LinkedIn account you signed into does not match this channel. Sign in with the same LinkedIn account or connect a new channel."
+
 #. js-lingui-id: s8R9ou
 #: src/engine/workspace-manager/twenty-standard-application/utils/field-metadata/compute-message-list-standard-flat-field-metadata.util.ts
 msgctxt "fieldMetadata.description"
@@ -15273,11 +15421,6 @@ msgstr "The provider denied access to this account. Please reconnect it."
 msgid "The provider is temporarily unavailable. Please try again later."
 msgstr "The provider is temporarily unavailable. Please try again later."
 
-#. js-lingui-id: xKvSoz
-#: src/modules/messaging/message-import-manager/drivers/inbound-email/sources/resend-inbound-email-message-source.service.ts
-msgid "The received email content is no longer available."
-msgstr "The received email content is no longer available."
-
 #. js-lingui-id: b84VDO
 #: src/engine/api/common/common-query-runners/common-create-one-query-runner.service.ts
 msgid "The record was created, but you do not have permission to see it."
@@ -15379,6 +15522,11 @@ msgctxt "fieldMetadata.description"
 msgid "The second member in the fixed direct message pair"
 msgstr "The second member in the fixed direct message pair"
 
+#. js-lingui-id: aa7InG
+#: src/modules/emailing/services/message-campaign.service.ts
+msgid "The selected LinkedIn account is no longer connected. Pick an active LinkedIn channel or reconnect it under Settings → Communications."
+msgstr "The selected LinkedIn account is no longer connected. Pick an active LinkedIn channel or reconnect it under Settings → Communications."
+
 #. js-lingui-id: NnZcfp
 #: src/engine/metadata-modules/ai/ai-models/services/ai-model-registry.service.ts
 msgid "The selected model has been disabled by the administrator."
@@ -15467,13 +15615,11 @@ msgstr "The uploaded file is larger than declared."
 
 #. js-lingui-id: 9bYo5E
 #: src/modules/connected-account-sync-webhooks/connected-account-sync-webhook.exception.ts
-#: src/modules/messaging-webhooks/messaging-webhook.exception.ts
 msgid "The webhook request could not be authenticated."
 msgstr "The webhook request could not be authenticated."
 
 #. js-lingui-id: 3nHyuH
 #: src/modules/connected-account-sync-webhooks/connected-account-sync-webhook.exception.ts
-#: src/modules/messaging-webhooks/messaging-webhook.exception.ts
 msgid "The webhook request could not be processed."
 msgstr "The webhook request could not be processed."
 
@@ -15869,6 +16015,12 @@ msgstr "This connection is not allowed."
 msgid "This connection provider scope is not supported."
 msgstr "This connection provider scope is not supported."
 
+#. js-lingui-id: AsloXr
+#: src/modules/messaging/linkedin/services/linkedin-connection.service.ts
+#: src/modules/messaging/linkedin/services/linkedin-message-send.service.ts
+msgid "This contact does not have a valid LinkedIn profile URL."
+msgstr "This contact does not have a valid LinkedIn profile URL."
+
 #. js-lingui-id: rTgIgB
 #: src/engine/metadata-modules/ai/ai-tool-call-answer/services/tool-call-answer.service.ts
 msgid "This conversation is busy. Try again."
@@ -16101,6 +16253,26 @@ msgstr "This limit cannot be saved."
 msgid "This limit changed while you were editing it. Reload and try again."
 msgstr "This limit changed while you were editing it. Reload and try again."
 
+#. js-lingui-id: HALZfO
+#: src/modules/messaging/linkedin/linkedin.exception.ts
+msgid "This LinkedIn account is already connected in this workspace."
+msgstr "This LinkedIn account is already connected in this workspace."
+
+#. js-lingui-id: Cm0H/M
+#: src/modules/messaging/linkedin/services/linkedin-safety-guard.service.ts
+msgid "This LinkedIn account is currently outside its configured active hours ({activeHoursStart}:00–{activeHoursEnd}:00 {timezone})."
+msgstr "This LinkedIn account is currently outside its configured active hours ({activeHoursStart}:00–{activeHoursEnd}:00 {timezone})."
+
+#. js-lingui-id: 6sMZsU
+#: src/modules/emailing/services/message-campaign.service.ts
+msgid "This LinkedIn account is paused or requires reconnection under Settings → Communications before sending campaigns."
+msgstr "This LinkedIn account is paused or requires reconnection under Settings → Communications before sending campaigns."
+
+#. js-lingui-id: COjV0C
+#: src/modules/messaging/linkedin/linkedin.exception.ts
+msgid "This LinkedIn channel is paused or requires reconnection before sending messages."
+msgstr "This LinkedIn channel is paused or requires reconnection before sending messages."
+
 #. js-lingui-id: STVycN
 #: src/engine/metadata-modules/ai/ai.exception.ts
 msgid "This list of chats could not be loaded. Try again."
@@ -16115,6 +16287,11 @@ msgstr "This log filter is not valid."
 #: src/engine/core-modules/event-logs/event-logs.exception.ts
 msgid "This log table is not valid."
 msgstr "This log table is not valid."
+
+#. js-lingui-id: +y6+r4
+#: src/modules/messaging/linkedin/services/linkedin-browser-login.service.ts
+msgid "This login session is no longer active. Please start a new login session."
+msgstr "This login session is no longer active. Please start a new login session."
 
 #. js-lingui-id: KiQGlB
 #: src/modules/workflow/workflow-executor/workflow-actions/mcp-tool/services/mcp-tool-step-test.service.ts
@@ -18404,6 +18581,11 @@ msgstr "Webhook not found."
 msgid "Wednesday"
 msgstr "Wednesday"
 
+#. js-lingui-id: qEGPB5
+#: src/modules/messaging/linkedin/services/linkedin-safety-guard.service.ts
+msgid "Weekly LinkedIn connection request limit ({weeklyConnectionLimit}/week) reached to keep your account safe."
+msgstr "Weekly LinkedIn connection request limit ({weeklyConnectionLimit}/week) reached to keep your account safe."
+
 #. js-lingui-id: TVkCrJ
 #: src/engine/core-modules/email-verification/services/email-verification.service.ts
 msgid "Welcome to Twenty: Please Confirm Your Email"
@@ -19222,6 +19404,11 @@ msgstr "Year First"
 msgid "Yes"
 msgstr "Yes"
 
+#. js-lingui-id: qtgO30
+#: src/modules/messaging/linkedin/services/linkedin-voyager-client.service.ts
+msgid "You are already connected with this contact on LinkedIn."
+msgstr "You are already connected with this contact on LinkedIn."
+
 #. js-lingui-id: 3N5PgZ
 #: src/engine/metadata-modules/logic-function/logic-function.exception.ts
 msgid "You are not allowed to access this function."
@@ -19510,11 +19697,6 @@ msgstr "Your app version is out of date. Please refresh the page to continue."
 msgid "Your application's production dependencies are too large to install. Move packages that are not imported by your logic functions (UI libraries, dev tooling) out of \"dependencies\"."
 msgstr "Your application's production dependencies are too large to install. Move packages that are not imported by your logic functions (UI libraries, dev tooling) out of \"dependencies\"."
 
-#. js-lingui-id: eM0QUk
-#: src/engine/core-modules/emailing-domain/drivers/exceptions/emailing-domain-driver.exception.ts
-msgid "Your AWS SES account is still in the sandbox, so this domain cannot send to unverified recipients. Request production access from AWS, then verify the domain again."
-msgstr "Your AWS SES account is still in the sandbox, so this domain cannot send to unverified recipients. Request production access from AWS, then verify the domain again."
-
 #. js-lingui-id: J5Vm4Q
 #: src/engine/core-modules/billing/utils/build-phase-update-params-or-throw.util.ts
 msgid "Your billing subscription is corrupted. Please contact support."
@@ -19525,6 +19707,11 @@ msgstr "Your billing subscription is corrupted. Please contact support."
 msgid "Your daily limit is {limitValue, plural, one {# email} other {# emails}}, and this campaign would go over what's left today. Contact us to raise it."
 msgstr "Your daily limit is {limitValue, plural, one {# email} other {# emails}}, and this campaign would go over what's left today. Contact us to raise it."
 
+#. js-lingui-id: i8obpB
+#: src/engine/core-modules/emailing-domain/drivers/exceptions/emailing-domain-driver.exception.ts
+msgid "Your email server is currently restricted from sending to external recipients."
+msgstr "Your email server is currently restricted from sending to external recipients."
+
 #. js-lingui-id: tOV45d
 #: src/engine/core-modules/imap-smtp-caldav-connection/services/imap-smtp-caldav-connection.service.ts
 msgid "Your email server's security certificate is invalid (expired, self-signed or issued for another hostname). Ask your email provider to fix it, then try again."
@@ -19534,6 +19721,11 @@ msgstr "Your email server's security certificate is invalid (expired, self-signe
 #: src/engine/core-modules/application/application-registration/application-registration.exception.ts
 msgid "Your GitHub account does not own the organization that publishes this package. If you are an owner, make sure you granted this app access to the organization on GitHub's authorization screen (Organization access section)."
 msgstr "Your GitHub account does not own the organization that publishes this package. If you are an owner, make sure you granted this app access to the organization on GitHub's authorization screen (Organization access section)."
+
+#. js-lingui-id: bqU3za
+#: src/modules/messaging/linkedin/linkedin.exception.ts
+msgid "Your LinkedIn session cookies are invalid or expired. Copy fresh li_at and JSESSIONID cookies from Chrome and try again."
+msgstr "Your LinkedIn session cookies are invalid or expired. Copy fresh li_at and JSESSIONID cookies from Chrome and try again."
 
 #. js-lingui-id: bTyBrW
 #: src/engine/core-modules/auth/services/auth.service.ts
