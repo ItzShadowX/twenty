@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { forwardRef, Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { CacheLockModule } from 'src/engine/core-modules/cache-lock/cache-lock.module';
@@ -31,6 +31,7 @@ import { MessagingProviderModule } from 'src/engine/metadata-modules/messaging-p
 import { PermissionsModule } from 'src/engine/permissions/permissions.module';
 import { MatchParticipantModule } from 'src/modules/match-participant/match-participant.module';
 import { MessagingCommonModule } from 'src/modules/messaging/common/messaging-common.module';
+import { LinkedInChannelModule } from 'src/modules/messaging/linkedin/linkedin-channel.module';
 import { MessagingFolderSyncManagerModule } from 'src/modules/messaging/message-folder-manager/messaging-folder-sync-manager.module';
 import { MessagingImportManagerModule } from 'src/modules/messaging/message-import-manager/messaging-import-manager.module';
 import { provideWorkspaceScopedRepository } from 'src/engine/twenty-orm/workspace-scoped-repository/provide-workspace-scoped-repository';
@@ -54,6 +55,7 @@ import { ChannelVisibilityModule } from 'src/engine/permissions/channel-visibili
     MessagingFolderSyncManagerModule,
     MessagingImportManagerModule,
     MessagingCommonModule,
+    forwardRef(() => LinkedInChannelModule),
     MatchParticipantModule,
     EmailingDomainModule,
     WorkspaceCacheModule,

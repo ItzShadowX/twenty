@@ -4,4 +4,5 @@ export const SETTINGS_COMMUNICATION_SECTION_IDS = {
   BLOCKLIST: 'blocklist',
   TRACKING: 'tracking',
   UNSUBSCRIBE: 'unsubscribe',
+  LINKEDIN_ACCOUNTS: 'linkedin-accounts',
 } as const;

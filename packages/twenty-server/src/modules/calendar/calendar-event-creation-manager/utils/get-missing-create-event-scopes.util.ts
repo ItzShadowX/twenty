@@ -29,6 +29,7 @@ export const getMissingCreateEventScopes = (connectedAccount: {
     case ConnectedAccountProvider.IMAP_SMTP_CALDAV:
     case ConnectedAccountProvider.EMAIL_GROUP:
     case ConnectedAccountProvider.APP:
+    case ConnectedAccountProvider.LINKEDIN:
     case ConnectedAccountProvider.OIDC:
     case ConnectedAccountProvider.SAML:
       return [];

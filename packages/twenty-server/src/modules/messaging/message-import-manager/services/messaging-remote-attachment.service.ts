@@ -176,6 +176,7 @@ export class MessagingRemoteAttachmentService
       case ConnectedAccountProvider.OIDC:
       case ConnectedAccountProvider.SAML:
       case ConnectedAccountProvider.APP:
+      case ConnectedAccountProvider.LINKEDIN:
         return null;
       default:
         return assertUnreachable(provider);

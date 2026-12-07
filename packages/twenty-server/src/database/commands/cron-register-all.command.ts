@@ -33,6 +33,7 @@ import { CalendarEventListFetchCronCommand } from 'src/modules/calendar/calendar
 import { CalendarEventsImportCronCommand } from 'src/modules/calendar/calendar-event-import-manager/crons/commands/calendar-import.cron.command';
 import { CalendarOngoingStaleCronCommand } from 'src/modules/calendar/calendar-event-import-manager/crons/commands/calendar-ongoing-stale.cron.command';
 import { CalendarRelaunchFailedCalendarChannelsCronCommand } from 'src/modules/calendar/calendar-event-import-manager/crons/commands/calendar-relaunch-failed-calendar-channels.cron.command';
+import { LinkedInMessagesFetchCronCommand } from 'src/modules/messaging/linkedin/crons/commands/linkedin-messages-fetch.cron.command';
 import { MessagingMessageListFetchCronCommand } from 'src/modules/messaging/message-import-manager/crons/commands/messaging-message-list-fetch.cron.command';
 import { MessagingMessagesImportCronCommand } from 'src/modules/messaging/message-import-manager/crons/commands/messaging-messages-import.cron.command';
 import { MessagingOngoingStaleCronCommand } from 'src/modules/messaging/message-import-manager/crons/commands/messaging-ongoing-stale.cron.command';
@@ -59,6 +60,7 @@ export class CronRegisterAllCommand extends CommandRunner {
     private readonly messagingMessageListFetchCronCommand: MessagingMessageListFetchCronCommand,
     private readonly messagingOngoingStaleCronCommand: MessagingOngoingStaleCronCommand,
     private readonly messagingRelaunchFailedMessageChannelsCronCommand: MessagingRelaunchFailedMessageChannelsCronCommand,
+    private readonly linkedInMessagesFetchCronCommand: LinkedInMessagesFetchCronCommand,
 
     private readonly calendarEventListFetchCronCommand: CalendarEventListFetchCronCommand,
     private readonly calendarEventsImportCronCommand: CalendarEventsImportCronCommand,
@@ -133,6 +135,10 @@ export class CronRegisterAllCommand extends CommandRunner {
       {
         name: 'MessagingRelaunchFailedMessageChannels',
         command: this.messagingRelaunchFailedMessageChannelsCronCommand,
+      },
+      {
+        name: 'LinkedInMessagesFetch',
+        command: this.linkedInMessagesFetchCronCommand,
       },
       {
         name: 'CalendarEventListFetch',

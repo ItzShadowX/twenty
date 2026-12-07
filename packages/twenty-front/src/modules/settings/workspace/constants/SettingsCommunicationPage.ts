@@ -1,6 +1,6 @@
 import { msg } from '@lingui/core/macro';
 import { SettingsPath } from 'twenty-shared/types';
-import { IconMail, IconMessageCircle } from 'twenty-ui/icon';
+import { IconBrandLinkedin, IconMail, IconMessageCircle } from 'twenty-ui/icon';
 
 import { type SettingsPageDefinition } from '@/settings/types/SettingsPageDefinition';
 import { SETTINGS_COMMUNICATION_SECTION_IDS } from '@/settings/workspace/constants/SettingsCommunicationSectionIds';
@@ -33,6 +33,16 @@ export const SETTINGS_COMMUNICATION_PAGE = {
         [SETTINGS_COMMUNICATION_SECTION_IDS.UNSUBSCRIBE]: {
           label: msg`Unsubscribe`,
           keywords: [msg`Opt-out`],
+        },
+      },
+    },
+    [SETTINGS_COMMUNICATION_TABS.TABS_IDS.LINKEDIN]: {
+      label: msg`LinkedIn`,
+      Icon: IconBrandLinkedin,
+      sections: {
+        [SETTINGS_COMMUNICATION_SECTION_IDS.LINKEDIN_ACCOUNTS]: {
+          label: msg`LinkedIn Accounts`,
+          keywords: [msg`LinkedIn`, msg`DM`, msg`Session`],
         },
       },
     },

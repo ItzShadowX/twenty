@@ -24,6 +24,7 @@ import { MessageChannelGraphqlApiExceptionInterceptor } from 'src/engine/metadat
 import { ApplicationMessageSendService } from 'src/engine/metadata-modules/message-channel/services/application-message-send.service';
 import { MessagingProviderGraphqlApiExceptionInterceptor } from 'src/engine/metadata-modules/messaging-provider/interceptors/messaging-provider-graphql-api-exception.interceptor';
 import { AccessPolicyGuard } from 'src/engine/guards/access-policy.guard';
+import { LinkedInChannelGraphqlApiExceptionFilter } from 'src/modules/messaging/linkedin/filters/linkedin-channel-graphql-api-exception.filter';
 
 @UseGuards(
   AccessPolicyGuard({
@@ -48,7 +49,11 @@ import { AccessPolicyGuard } from 'src/engine/guards/access-policy.guard';
 )
 @UsePipes(ResolverValidationPipe)
 @MetadataResolver()
-@UseFilters(AuthGraphqlApiExceptionFilter, UsageLimitGraphqlApiExceptionFilter)
+@UseFilters(
+  LinkedInChannelGraphqlApiExceptionFilter,
+  AuthGraphqlApiExceptionFilter,
+  UsageLimitGraphqlApiExceptionFilter,
+)
 export class ApplicationMessageSendResolver {
   constructor(
     private readonly applicationMessageSendService: ApplicationMessageSendService,

@@ -24,7 +24,9 @@ export const getAppReplyTarget = ({
   if (
     !isDefined(replyContext) ||
     replyContext.loading ||
-    replyContext.connectedAccountProvider !== ConnectedAccountProvider.APP ||
+    (replyContext.connectedAccountProvider !== ConnectedAccountProvider.APP &&
+      replyContext.connectedAccountProvider !==
+        ConnectedAccountProvider.LINKEDIN) ||
     !isDefined(replyContext.messageChannelHandle) ||
     !isDefined(messageChannelId)
   ) {
