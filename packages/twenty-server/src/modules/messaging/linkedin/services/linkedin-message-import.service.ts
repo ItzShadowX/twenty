@@ -11,6 +11,9 @@ import { isDefined } from 'twenty-shared/utils';
 import { Repository } from 'typeorm';
 
 import { CacheLockService } from 'src/engine/core-modules/cache-lock/cache-lock.service';
+import { InjectCacheStorage } from 'src/engine/core-modules/cache-storage/decorators/cache-storage.decorator';
+import { CacheStorageService } from 'src/engine/core-modules/cache-storage/services/cache-storage.service';
+import { CacheStorageNamespace } from 'src/engine/core-modules/cache-storage/types/cache-storage-namespace.enum';
 import { ConnectedAccountEntity } from 'src/engine/metadata-modules/connected-account/entities/connected-account.entity';
 import { APP_INGESTION_LOCK_OPTIONS } from 'src/engine/metadata-modules/message-channel/constants/app-ingestion-lock-options.constant';
 import { MessageChannelEntity } from 'src/engine/metadata-modules/message-channel/entities/message-channel.entity';
@@ -54,6 +57,8 @@ export class LinkedInMessageImportService {
     private readonly saveMessagesService: MessagingSaveMessagesAndEnqueueContactCreationService,
     private readonly personHandleFieldService: PersonHandleFieldService,
     private readonly cacheLockService: CacheLockService,
+    @InjectCacheStorage(CacheStorageNamespace.ModuleMessaging)
+    private readonly cacheStorage: CacheStorageService,
   ) {}
 
   async syncChannel({
@@ -194,11 +199,16 @@ export class LinkedInMessageImportService {
         const ownProfileUrl = normalizeLinkedInProfileUrl(
           connectedAccount.handle,
         );
+        const vanityUrlByMailboxUrn = await this.loadCachedVanityUrls(
+          workspaceId,
+          messagesToPersist,
+        );
         const formattedMessages = messagesToPersist.map((message) =>
           this.toMessageWithParticipants({
             message,
             ownProfileUrl,
             ownMemberUrn: connectedAccount.externalAccountId,
+            vanityUrlByMailboxUrn,
           }),
         );
 
@@ -297,21 +307,79 @@ export class LinkedInMessageImportService {
     await new Promise((resolve) => setTimeout(resolve, delayMs));
   }
 
+  private async loadCachedVanityUrls(
+    workspaceId: string,
+    messages: LinkedInVoyagerMessage[],
+  ): Promise<Map<string, string>> {
+    const mailboxUrns = new Set<string>();
+
+    for (const message of messages) {
+      mailboxUrns.add(toLinkedInMailboxUrn(message.sender.urn));
+
+      for (const recipient of message.recipients) {
+        mailboxUrns.add(toLinkedInMailboxUrn(recipient.urn));
+      }
+    }
+
+    const entries = await Promise.all(
+      [...mailboxUrns].map(async (mailboxUrn) => {
+        const cached = await this.cacheStorage.get<string>(
+          `linkedin:vanity-url:${workspaceId}:${mailboxUrn}`,
+        );
+
+        return cached ? ([mailboxUrn, cached] as const) : null;
+      }),
+    );
+
+    const map = new Map<string, string>();
+
+    for (const entry of entries) {
+      if (isDefined(entry)) {
+        map.set(entry[0], entry[1]);
+      }
+    }
+
+    return map;
+  }
+
   private toMessageWithParticipants({
     message,
     ownProfileUrl,
     ownMemberUrn,
+    vanityUrlByMailboxUrn,
   }: {
     message: LinkedInVoyagerMessage;
     ownProfileUrl: string;
     ownMemberUrn: string | null;
+    vanityUrlByMailboxUrn: Map<string, string>;
   }): MessageWithParticipants {
+    const ownMailboxUrn = isDefined(ownMemberUrn)
+      ? toLinkedInMailboxUrn(ownMemberUrn)
+      : null;
+    const resolveHandle = (participant: {
+      urn: string;
+      profileUrl: string;
+    }): string => {
+      const mailboxUrn = toLinkedInMailboxUrn(participant.urn);
+
+      if (isDefined(ownMailboxUrn) && mailboxUrn === ownMailboxUrn) {
+        return ownProfileUrl;
+      }
+
+      const cachedVanityUrl = vanityUrlByMailboxUrn.get(mailboxUrn);
+
+      if (isDefined(cachedVanityUrl)) {
+        return cachedVanityUrl;
+      }
+
+      return normalizeLinkedInProfileUrl(participant.profileUrl);
+    };
+
     const isOutgoing =
       normalizeLinkedInProfileUrl(message.sender.profileUrl) ===
         ownProfileUrl ||
-      (isDefined(ownMemberUrn) &&
-        toLinkedInMailboxUrn(message.sender.urn) ===
-          toLinkedInMailboxUrn(ownMemberUrn));
+      (isDefined(ownMailboxUrn) &&
+        toLinkedInMailboxUrn(message.sender.urn) === ownMailboxUrn);
 
     return {
       externalId: message.externalId,
@@ -328,12 +396,12 @@ export class LinkedInMessageImportService {
       participants: [
         {
           role: MessageParticipantRole.FROM,
-          handle: normalizeLinkedInProfileUrl(message.sender.profileUrl),
+          handle: resolveHandle(message.sender),
           displayName: message.sender.name,
         },
         ...message.recipients.map((recipient) => ({
           role: MessageParticipantRole.TO,
-          handle: normalizeLinkedInProfileUrl(recipient.profileUrl),
+          handle: resolveHandle(recipient),
           displayName: recipient.name,
         })),
       ],

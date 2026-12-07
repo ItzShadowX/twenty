@@ -11,6 +11,9 @@ import { isDefined } from 'twenty-shared/utils';
 import { Repository } from 'typeorm';
 
 import { CacheLockService } from 'src/engine/core-modules/cache-lock/cache-lock.service';
+import { InjectCacheStorage } from 'src/engine/core-modules/cache-storage/decorators/cache-storage.decorator';
+import { CacheStorageService } from 'src/engine/core-modules/cache-storage/services/cache-storage.service';
+import { CacheStorageNamespace } from 'src/engine/core-modules/cache-storage/types/cache-storage-namespace.enum';
 import { APP_INGESTION_LOCK_OPTIONS } from 'src/engine/metadata-modules/message-channel/constants/app-ingestion-lock-options.constant';
 import { type SendAppChannelMessageOutput } from 'src/engine/metadata-modules/message-channel/dtos/send-app-channel-message.output';
 import { MessageChannelEntity } from 'src/engine/metadata-modules/message-channel/entities/message-channel.entity';
@@ -34,7 +37,10 @@ import { LinkedInVoyagerClientService } from 'src/modules/messaging/linkedin/ser
 import {
   extractLinkedInVanitySlug,
   normalizeLinkedInProfileUrl,
+  toLinkedInMailboxUrn,
 } from 'src/modules/messaging/linkedin/utils/linkedin-voyager.utils';
+
+const LINKEDIN_VANITY_MAP_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 
 @Injectable()
 export class LinkedInMessageSendService {
@@ -48,6 +54,8 @@ export class LinkedInMessageSendService {
     private readonly saveMessagesService: MessagingSaveMessagesAndEnqueueContactCreationService,
     private readonly personHandleFieldService: PersonHandleFieldService,
     private readonly cacheLockService: CacheLockService,
+    @InjectCacheStorage(CacheStorageNamespace.ModuleMessaging)
+    private readonly cacheStorage: CacheStorageService,
   ) {}
 
   async sendReply({
@@ -230,6 +238,12 @@ export class LinkedInMessageSendService {
         credentials,
         vanitySlug,
         clientOptions,
+      );
+
+      await this.cacheStorage.set(
+        `linkedin:vanity-url:${workspaceId}:${toLinkedInMailboxUrn(resolved.profileUrn)}`,
+        normalizeLinkedInProfileUrl(vanitySlug),
+        LINKEDIN_VANITY_MAP_TTL_MS,
       );
 
       if (!isNonEmptyString(recipientName)) {

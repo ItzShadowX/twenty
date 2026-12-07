@@ -451,3 +451,115 @@ export const parseVoyagerEventsResponse = (
 
   return messages;
 };
+
+const normalizeLinkedInConversationUrn = (
+  rawUrn: string,
+  mailboxUrn: string,
+): string => {
+  if (rawUrn.startsWith('urn:li:msg_conversation:')) {
+    return rawUrn;
+  }
+
+  const threadMatch = rawUrn.match(/^urn:li:messagingThread:(.+)$/);
+
+  if (threadMatch && isNonEmptyString(threadMatch[1])) {
+    return `urn:li:msg_conversation:(${mailboxUrn},${threadMatch[1]})`;
+  }
+
+  return rawUrn;
+};
+
+export const parseVoyagerCreateMessageResponse = (
+  data: unknown,
+  mailboxUrn: string,
+  originToken: string,
+): {
+  conversationUrn: string;
+  externalId: string;
+  createdAtMs: number;
+  usedFallbackConversationUrn: boolean;
+  usedFallbackExternalId: boolean;
+} => {
+  const root = isPlainObject(data) ? data : null;
+  const nestedData =
+    isDefined(root) && isPlainObject(root.data) ? root.data : null;
+  const value =
+    isDefined(nestedData) && isPlainObject(nestedData.value)
+      ? nestedData.value
+      : isDefined(root) && isPlainObject(root.value)
+        ? root.value
+        : (nestedData ?? root);
+
+  const included =
+    isDefined(root) && Array.isArray(root.included)
+      ? root.included.filter(isPlainObject)
+      : [];
+
+  const includedMessage = included.find((item) => {
+    const entityUrn = getStringField(item, 'entityUrn') ?? '';
+    const backendUrn = getStringField(item, 'backendUrn') ?? '';
+
+    return (
+      entityUrn.startsWith('urn:li:msg_message:') ||
+      backendUrn.startsWith('urn:li:messagingMessage:')
+    );
+  });
+
+  const includedConversation = included.find((item) => {
+    const entityUrn = getStringField(item, 'entityUrn') ?? '';
+
+    return entityUrn.startsWith('urn:li:msg_conversation:');
+  });
+
+  const rawConversationUrn =
+    (isDefined(value)
+      ? (getStringField(value, 'conversationUrn') ??
+        getStringField(value, '*conversation') ??
+        getStringField(value, 'backendConversationUrn'))
+      : null) ??
+    (isDefined(includedMessage)
+      ? (getStringField(includedMessage, 'conversationUrn') ??
+        getStringField(includedMessage, '*conversation') ??
+        getStringField(includedMessage, 'backendConversationUrn'))
+      : null) ??
+    (isDefined(includedConversation)
+      ? (getStringField(includedConversation, 'entityUrn') ??
+        getStringField(includedConversation, 'backendUrn'))
+      : null);
+
+  const rawExternalId =
+    (isDefined(value)
+      ? (getStringField(value, 'backendEventUrn') ??
+        getStringField(value, 'backendUrn') ??
+        getStringField(value, 'eventUrn') ??
+        getStringField(value, 'entityUrn'))
+      : null) ??
+    (isDefined(includedMessage)
+      ? (getStringField(includedMessage, 'backendUrn') ??
+        getStringField(includedMessage, 'entityUrn'))
+      : null);
+
+  const rawCreatedAt =
+    (isDefined(value) && typeof value.createdAt === 'number'
+      ? value.createdAt
+      : null) ??
+    (isDefined(value) && typeof value.deliveredAt === 'number'
+      ? value.deliveredAt
+      : null) ??
+    (isDefined(includedMessage) &&
+    typeof includedMessage.deliveredAt === 'number'
+      ? includedMessage.deliveredAt
+      : null);
+
+  return {
+    conversationUrn: isDefined(rawConversationUrn)
+      ? normalizeLinkedInConversationUrn(rawConversationUrn, mailboxUrn)
+      : `urn:li:msg_conversation:(${mailboxUrn},${originToken})`,
+    externalId: isDefined(rawExternalId)
+      ? rawExternalId
+      : `linkedin-sent:${originToken}`,
+    createdAtMs: isDefined(rawCreatedAt) ? rawCreatedAt : Date.now(),
+    usedFallbackConversationUrn: !isDefined(rawConversationUrn),
+    usedFallbackExternalId: !isDefined(rawExternalId),
+  };
+};

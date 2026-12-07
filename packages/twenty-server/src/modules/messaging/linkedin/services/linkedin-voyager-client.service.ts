@@ -34,6 +34,7 @@ import {
   encodeRestLiParam,
   extractCsrfTokenFromJsessionId,
   parseVoyagerConversationsResponse,
+  parseVoyagerCreateMessageResponse,
   parseVoyagerEventsResponse,
   parseVoyagerMeResponse,
   toLinkedInMailboxUrn,
@@ -250,22 +251,21 @@ export class LinkedInVoyagerClientService {
       },
     });
 
-    const value =
-      isPlainObject(data) && isPlainObject(data.value) ? data.value : null;
-    const externalId =
-      isDefined(value) && typeof value.backendEventUrn === 'string'
-        ? value.backendEventUrn
-        : isDefined(value) && typeof value.eventUrn === 'string'
-          ? value.eventUrn
-          : `linkedin-sent:${originToken}`;
-    const createdAtMs =
-      isDefined(value) && typeof value.createdAt === 'number'
-        ? value.createdAt
-        : Date.now();
+    const parsed = parseVoyagerCreateMessageResponse(
+      data,
+      mailboxUrn,
+      originToken,
+    );
+
+    if (parsed.usedFallbackExternalId) {
+      this.logger.warn(
+        `LinkedIn createMessage reply response missing externalId; using fallback ${parsed.externalId}`,
+      );
+    }
 
     return {
-      externalId,
-      sentAt: new Date(createdAtMs).toISOString(),
+      externalId: parsed.externalId,
+      sentAt: new Date(parsed.createdAtMs).toISOString(),
     };
   }
 
@@ -300,27 +300,22 @@ export class LinkedInVoyagerClientService {
       },
     });
 
-    const value =
-      isPlainObject(data) && isPlainObject(data.value) ? data.value : null;
-    const conversationUrn =
-      isDefined(value) && typeof value.conversationUrn === 'string'
-        ? value.conversationUrn
-        : `urn:li:msg_conversation:(${mailboxUrn},${originToken})`;
-    const externalId =
-      isDefined(value) && typeof value.backendEventUrn === 'string'
-        ? value.backendEventUrn
-        : isDefined(value) && typeof value.eventUrn === 'string'
-          ? value.eventUrn
-          : `linkedin-sent:${originToken}`;
-    const createdAtMs =
-      isDefined(value) && typeof value.createdAt === 'number'
-        ? value.createdAt
-        : Date.now();
+    const parsed = parseVoyagerCreateMessageResponse(
+      data,
+      mailboxUrn,
+      originToken,
+    );
+
+    if (parsed.usedFallbackConversationUrn || parsed.usedFallbackExternalId) {
+      this.logger.warn(
+        `LinkedIn createMessage response missing canonical URNs (conversationFallback=${parsed.usedFallbackConversationUrn}, externalIdFallback=${parsed.usedFallbackExternalId})`,
+      );
+    }
 
     return {
-      conversationUrn,
-      externalId,
-      sentAt: new Date(createdAtMs).toISOString(),
+      conversationUrn: parsed.conversationUrn,
+      externalId: parsed.externalId,
+      sentAt: new Date(parsed.createdAtMs).toISOString(),
     };
   }
 

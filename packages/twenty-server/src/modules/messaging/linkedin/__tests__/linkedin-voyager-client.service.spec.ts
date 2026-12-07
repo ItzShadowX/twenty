@@ -121,4 +121,69 @@ describe('LinkedInVoyagerClientService', () => {
       shouldTripCircuitBreaker: true,
     });
   });
+
+  it('extracts canonical conversationUrn and backendEventUrn from normalized createMessage response', async () => {
+    requestSpy.mockResolvedValue({
+      status: 200,
+      headers: {},
+      data: {
+        data: {
+          value: {
+            backendConversationUrn: 'urn:li:messagingThread:2-abc123==',
+            backendEventUrn: 'urn:li:messagingMessage:2-msg456==',
+            createdAt: 1796645043226,
+          },
+        },
+        included: [],
+      },
+    });
+
+    const result = await service.startConversationWithRecipient(
+      credentials,
+      'urn:li:fsd_profile:ACoAAA',
+      'urn:li:fsd_profile:ACoBBB',
+      'Hello!',
+    );
+
+    expect(result).toEqual({
+      conversationUrn:
+        'urn:li:msg_conversation:(urn:li:fsd_profile:ACoAAA,2-abc123==)',
+      externalId: 'urn:li:messagingMessage:2-msg456==',
+      sentAt: new Date(1796645043226).toISOString(),
+    });
+  });
+
+  it('extracts conversationUrn and backendUrn from included entities when data.value omits them', async () => {
+    requestSpy.mockResolvedValue({
+      status: 200,
+      headers: {},
+      data: {
+        data: {
+          value: {},
+        },
+        included: [
+          {
+            entityUrn:
+              'urn:li:msg_message:(urn:li:fsd_profile:ACoAAA,2-msg789==)',
+            backendUrn: 'urn:li:messagingMessage:2-msg789==',
+            '*conversation':
+              'urn:li:msg_conversation:(urn:li:fsd_profile:ACoAAA,2-conv999==)',
+            deliveredAt: 1796645050000,
+          },
+        ],
+      },
+    });
+
+    const result = await service.sendReplyToConversation(
+      credentials,
+      'urn:li:fsd_profile:ACoAAA',
+      'urn:li:msg_conversation:(urn:li:fsd_profile:ACoAAA,2-conv999==)',
+      'Reply!',
+    );
+
+    expect(result).toEqual({
+      externalId: 'urn:li:messagingMessage:2-msg789==',
+      sentAt: new Date(1796645050000).toISOString(),
+    });
+  });
 });
