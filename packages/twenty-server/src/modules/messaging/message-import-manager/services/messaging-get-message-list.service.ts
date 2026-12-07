@@ -39,7 +39,8 @@ export class MessagingGetMessageListService {
           connectedAccount: messageChannel.connectedAccount,
           messageFolders,
         });
-      case ConnectedAccountProvider.IMAP_SMTP_CALDAV: {
+      case ConnectedAccountProvider.IMAP_SMTP_CALDAV:
+      case ConnectedAccountProvider.EMAIL_GROUP: {
         return await this.imapGetMessageListService.getMessageLists({
           messageChannel,
           connectedAccount: messageChannel.connectedAccount,

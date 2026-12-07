@@ -6,7 +6,4 @@ import { MessageChannelDTO } from 'src/engine/metadata-modules/message-channel/d
 export class CreateEmailGroupChannelOutput {
   @Field(() => MessageChannelDTO)
   messageChannel: MessageChannelDTO;
-
-  @Field()
-  forwardingAddress: string;
 }

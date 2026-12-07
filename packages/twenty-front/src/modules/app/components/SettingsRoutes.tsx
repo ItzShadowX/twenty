@@ -225,6 +225,22 @@ const SettingsWorkspaceCommunicationGroupChannelDetail = lazy(() =>
   ),
 );
 
+const SettingsWorkspaceNewLinkedInChannel = lazy(() =>
+  import('~/pages/settings/communications/SettingsWorkspaceNewLinkedInChannel').then(
+    (module) => ({
+      default: module.SettingsWorkspaceNewLinkedInChannel,
+    }),
+  ),
+);
+
+const SettingsWorkspaceLinkedInChannelDetail = lazy(() =>
+  import('~/pages/settings/communications/SettingsWorkspaceLinkedInChannelDetail').then(
+    (module) => ({
+      default: module.SettingsWorkspaceLinkedInChannelDetail,
+    }),
+  ),
+);
+
 const SettingsWorkspaceNewUnsubscribeTopic = lazy(() =>
   import('~/pages/settings/communications/SettingsWorkspaceNewUnsubscribeTopic').then(
     (module) => ({
@@ -899,6 +915,14 @@ const createSettingsRouteElements = ({
       <Route
         path={SettingsPath.EmailGroupChannelDetail}
         element={<SettingsWorkspaceCommunicationGroupChannelDetail />}
+      />
+      <Route
+        path={SettingsPath.NewLinkedInChannel}
+        element={<SettingsWorkspaceNewLinkedInChannel />}
+      />
+      <Route
+        path={SettingsPath.LinkedInChannelDetail}
+        element={<SettingsWorkspaceLinkedInChannelDetail />}
       />
       <Route
         path={SettingsPath.NewUnsubscribeTopic}

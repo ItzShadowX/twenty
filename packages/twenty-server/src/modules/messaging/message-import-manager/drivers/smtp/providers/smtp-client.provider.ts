@@ -37,8 +37,12 @@ export class SmtpClientProvider {
       );
     }
 
+    const isSmtpProvider =
+      connectedAccount.provider === ConnectedAccountProvider.IMAP_SMTP_CALDAV ||
+      connectedAccount.provider === ConnectedAccountProvider.EMAIL_GROUP;
+
     if (
-      connectedAccount.provider !== ConnectedAccountProvider.IMAP_SMTP_CALDAV ||
+      !isSmtpProvider ||
       !isDefined(connectedAccount.connectionParameters?.SMTP)
     ) {
       throw new Error('Connected account is not an SMTP provider');

@@ -13,6 +13,9 @@ const isTopLevelAtRule = (node: ChildNode) =>
 const isGlobalRule = (node: ChildNode) =>
   node.type === 'rule' && node.selector.includes(GLOBAL_SELECTOR_PREFIX);
 
+const normalizePosixPath = (value: string) =>
+  value.replace(/\\/g, '/').replace(/\/+$/, '');
+
 const isTwentyUiStylesheet = ({
   filePath,
   sourceDirectory,
@@ -20,10 +23,13 @@ const isTwentyUiStylesheet = ({
   filePath: string;
   sourceDirectory: string;
 }) => {
-  const filePathWithoutQuery = filePath.replace(/\?.*$/, '');
+  const filePathWithoutQuery = normalizePosixPath(
+    filePath.replace(/\?.*$/, ''),
+  );
+  const normalizedSourceDirectory = normalizePosixPath(sourceDirectory);
 
   return (
-    filePathWithoutQuery.startsWith(`${sourceDirectory}/`) &&
+    filePathWithoutQuery.startsWith(`${normalizedSourceDirectory}/`) &&
     filePathWithoutQuery.endsWith('.scss') &&
     !filePathWithoutQuery.includes('/__stories__/')
   );

@@ -31,7 +31,7 @@ const getEmailingDomainDriverExceptionUserFriendlyMessage = (
     case EmailingDomainDriverExceptionCode.SENDING_SUSPENDED:
       return msg`Sending is currently suspended for this email domain.`;
     case EmailingDomainDriverExceptionCode.SANDBOX_ACCOUNT:
-      return msg`Your AWS SES account is still in the sandbox, so this domain cannot send to unverified recipients. Request production access from AWS, then verify the domain again.`;
+      return msg`Your email server is currently restricted from sending to external recipients.`;
     case EmailingDomainDriverExceptionCode.ALL_RECIPIENTS_SUPPRESSED:
       return msg`All recipients are suppressed for this email domain.`;
     case EmailingDomainDriverExceptionCode.UNSUBSCRIBE_NOT_READY:

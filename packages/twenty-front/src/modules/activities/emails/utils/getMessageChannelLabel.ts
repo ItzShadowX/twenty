@@ -2,6 +2,7 @@ import { type CurrentWorkspace } from '@/auth/states/currentWorkspaceState';
 import { BUILT_IN_ACCOUNT_APPS } from '@/settings/app-preferences/constants/BuiltInAccountApps';
 import { getInstalledApplicationDisplayName } from '@/settings/app-preferences/utils/getInstalledApplicationDisplayName';
 import { t } from '@lingui/core/macro';
+import { ConnectedAccountProvider } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
 import { type TimelineThreadChannel } from '~/generated/graphql';
 
@@ -28,6 +29,10 @@ export const getMessageChannelLabel = ({
       applicationId,
       currentWorkspace,
     });
+  }
+
+  if (channel?.provider === ConnectedAccountProvider.LINKEDIN) {
+    return t`LinkedIn`;
   }
 
   const builtInAccountApp = BUILT_IN_ACCOUNT_APPS.find(

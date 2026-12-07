@@ -24,6 +24,13 @@ describe('filterConnectedAccountsAbleToSendEmail', () => {
     const sharedMailboxAccount = {
       id: 'shared-mailbox',
       provider: ConnectedAccountProvider.EMAIL_GROUP,
+      connectionParameters: { SMTP: { host: 'smtp.example.com' } },
+      archivedAt: null,
+    };
+    const sharedMailboxWithoutSmtpAccount = {
+      id: 'shared-mailbox-without-smtp',
+      provider: ConnectedAccountProvider.EMAIL_GROUP,
+      connectionParameters: { IMAP: { host: 'imap.example.com' } },
       archivedAt: null,
     };
     const oidcAccount = {
@@ -37,6 +44,7 @@ describe('filterConnectedAccountsAbleToSendEmail', () => {
         oidcAccount,
         googleAccount,
         imapWithoutSmtpAccount,
+        sharedMailboxWithoutSmtpAccount,
         sharedMailboxAccount,
         imapWithSmtpAccount,
       ]),

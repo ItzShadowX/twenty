@@ -13,8 +13,11 @@ const keepVirtualModuleImportsPlugin: esbuild.Plugin = {
   setup: (build) => {
     build.onResolve(
       { filter: NON_RELATIVE_IMPORT_PATTERN },
-      ({ path: importPath }) => {
-        if (importPath.startsWith(SOURCE_ALIAS_IMPORT_PREFIX)) {
+      ({ path: importPath, kind }) => {
+        if (
+          kind === 'entry-point' ||
+          importPath.startsWith(SOURCE_ALIAS_IMPORT_PREFIX)
+        ) {
           return undefined;
         }
 

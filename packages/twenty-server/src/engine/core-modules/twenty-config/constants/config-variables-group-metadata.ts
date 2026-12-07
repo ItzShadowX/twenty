@@ -133,18 +133,4 @@ export const CONFIG_VARIABLES_GROUP_METADATA: Record<
     isHiddenOnLoad: true,
     isHiddenInAdminPanel: false,
   },
-  [ConfigVariablesGroup.AWS_SES_SETTINGS]: {
-    position: 2100,
-    description:
-      'Configure AWS SES settings for emailing domains (mass outbound / feature not released yet)',
-    isHiddenOnLoad: true,
-    isHiddenInAdminPanel: true,
-  },
-  [ConfigVariablesGroup.RESEND_SETTINGS]: {
-    position: 2200,
-    description:
-      'Configure Resend settings for emailing domains (mass outbound and email group inbound)',
-    isHiddenOnLoad: true,
-    isHiddenInAdminPanel: true,
-  },
 };

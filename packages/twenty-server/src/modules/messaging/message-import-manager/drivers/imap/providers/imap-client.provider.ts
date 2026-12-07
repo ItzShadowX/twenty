@@ -65,9 +65,14 @@ export class ImapClientProvider {
       where: { id: connectedAccountId },
     });
 
+    const isImapProvider =
+      connectedAccount?.provider ===
+        ConnectedAccountProvider.IMAP_SMTP_CALDAV ||
+      connectedAccount?.provider === ConnectedAccountProvider.EMAIL_GROUP;
+
     if (
       !isDefined(connectedAccount) ||
-      connectedAccount.provider !== ConnectedAccountProvider.IMAP_SMTP_CALDAV ||
+      !isImapProvider ||
       !isDefined(connectedAccount.connectionParameters?.IMAP)
     ) {
       throw new MessageImportDriverException(

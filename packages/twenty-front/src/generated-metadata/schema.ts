@@ -1941,13 +1941,13 @@ export type CreateCommandMenuItemInput = {
 };
 
 export type CreateEmailGroupChannelInput = {
+  connectionParameters: EmailAccountConnectionParameters;
   displayName?: InputMaybe<Scalars['String']['input']>;
   handle: Scalars['String']['input'];
 };
 
 export type CreateEmailGroupChannelOutput = {
   __typename?: 'CreateEmailGroupChannelOutput';
-  forwardingAddress: Scalars['String']['output'];
   messageChannel: MessageChannel;
 };
 
@@ -8212,6 +8212,7 @@ export type UpdateCommandMenuItemInput = {
 };
 
 export type UpdateEmailGroupChannelInput = {
+  connectionParameters?: InputMaybe<EmailAccountConnectionParameters>;
   displayName?: InputMaybe<Scalars['String']['input']>;
   id: Scalars['UUID']['input'];
 };
@@ -9521,6 +9522,8 @@ export enum WorkflowActionType {
   PICK_RECORD = 'PICK_RECORD',
   SEND_CHAT_MESSAGE = 'SEND_CHAT_MESSAGE',
   SEND_EMAIL = 'SEND_EMAIL',
+  SEND_LINKEDIN_CONNECTION = 'SEND_LINKEDIN_CONNECTION',
+  SEND_LINKEDIN_DM = 'SEND_LINKEDIN_DM',
   UPDATE_RECORD = 'UPDATE_RECORD',
   UPSERT_RECORD = 'UPSERT_RECORD',
   WAIT_FOR_EVENT = 'WAIT_FOR_EVENT'

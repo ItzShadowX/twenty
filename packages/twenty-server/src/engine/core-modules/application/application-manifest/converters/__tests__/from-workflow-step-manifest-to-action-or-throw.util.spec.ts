@@ -167,6 +167,16 @@ const inputs = {
     recordId: '{{trigger.recordId}}',
     timeout: { days: 1 },
   },
+  SEND_LINKEDIN_DM: {
+    messageChannelId: REFERENCE_ID,
+    recipientPersonId: '{{trigger.personId}}',
+    message: 'Hello on LinkedIn',
+  },
+  SEND_LINKEDIN_CONNECTION: {
+    messageChannelId: REFERENCE_ID,
+    recipientPersonId: '{{trigger.personId}}',
+    note: 'Let us connect!',
+  },
   EMPTY: {},
 } satisfies Record<WorkflowStepManifest['type'], unknown>;
 

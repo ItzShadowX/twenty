@@ -2,8 +2,9 @@ import { AppChip } from '@/applications/components/AppChip';
 import { useMessageChannelLabel } from '@/activities/emails/hooks/useMessageChannelLabel';
 import { BUILT_IN_ACCOUNT_APPS } from '@/settings/app-preferences/constants/BuiltInAccountApps';
 import { styled } from '@linaria/react';
+import { ConnectedAccountProvider } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
-import { IconMail } from 'twenty-ui/icon';
+import { IconBrandLinkedin, IconMail } from 'twenty-ui/icon';
 import { Tooltip } from 'twenty-ui/primitives/surfaces';
 import { useTheme } from 'twenty-ui/theme';
 import { type TimelineThreadChannel } from '~/generated/graphql';
@@ -31,7 +32,10 @@ export const MessageChannelLogo = ({ channel }: MessageChannelLogoProps) => {
 
   const title = getMessageChannelLabel(channel);
 
-  const BuiltInLogo = builtInAccountApp?.Icon ?? IconMail;
+  const BuiltInLogo =
+    channel?.provider === ConnectedAccountProvider.LINKEDIN
+      ? IconBrandLinkedin
+      : (builtInAccountApp?.Icon ?? IconMail);
 
   return (
     <Tooltip content={title}>

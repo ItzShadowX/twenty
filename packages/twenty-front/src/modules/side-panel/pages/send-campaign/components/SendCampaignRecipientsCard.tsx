@@ -27,12 +27,14 @@ type SendCampaignRecipientsCardProps = {
   audiencePreview: CampaignAudiencePreviewDto;
   listName: string | null;
   topicName: string | null;
+  isLinkedIn?: boolean;
 };
 
 export const SendCampaignRecipientsCard = ({
   audiencePreview,
   listName,
   topicName,
+  isLinkedIn = false,
 }: SendCampaignRecipientsCardProps) => {
   const { t } = useLingui();
   const { formatNumber } = useNumberFormat();
@@ -41,13 +43,17 @@ export const SendCampaignRecipientsCard = ({
     {
       id: 'without-email',
       Icon: IconMailX,
-      label: t`Without an email address`,
+      label: isLinkedIn
+        ? t`Without a LinkedIn profile URL`
+        : t`Without an email address`,
       count: audiencePreview.withoutEmail,
     },
     {
       id: 'duplicate-emails',
       Icon: IconCopy,
-      label: t`Duplicate email addresses`,
+      label: isLinkedIn
+        ? t`Duplicate LinkedIn profiles`
+        : t`Duplicate email addresses`,
       count: audiencePreview.duplicateEmails,
     },
     {
@@ -95,7 +101,11 @@ export const SendCampaignRecipientsCard = ({
       ))}
       <SettingsListItemCardContent
         LeftIcon={IconSend}
-        label={t`Will get this email`}
+        label={
+          isLinkedIn
+            ? t`Will get this LinkedIn message`
+            : t`Will get this email`
+        }
         rightComponent={
           <StyledCount>{formatNumber(audiencePreview.sendable)}</StyledCount>
         }

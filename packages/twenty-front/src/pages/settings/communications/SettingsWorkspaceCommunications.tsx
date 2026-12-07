@@ -7,8 +7,10 @@ import { ClickTrackingSwitch } from '@/settings/workspace/components/ClickTracki
 import { OpenTrackingSwitch } from '@/settings/workspace/components/OpenTrackingSwitch';
 import { SettingsWorkspaceEmailGroupSection } from '@/settings/workspace/components/SettingsWorkspaceEmailGroupSection';
 import { SettingsWorkspaceEmailSyncSection } from '@/settings/workspace/components/SettingsWorkspaceEmailSyncSection';
+import { SettingsWorkspaceLinkedInSection } from '@/settings/workspace/components/SettingsWorkspaceLinkedInSection';
 import { SettingsPageLayout } from '@/settings/components/layout/SettingsPageLayout';
 import { SettingsTabBar } from '@/settings/components/layout/SettingsTabBar';
+import { useSettingsActiveTabId } from '@/settings/components/layout/useSettingsActiveTabId';
 import { SettingsPath } from 'twenty-shared/types';
 import { getSettingsPath } from 'twenty-shared/utils';
 import { Section } from 'twenty-ui/components/layout';
@@ -31,6 +33,10 @@ import { useNavigateSettings } from '~/hooks/useNavigateSettings';
 
 const EMAILS_TAB =
   SETTINGS_COMMUNICATION_PAGE.tabs[SETTINGS_COMMUNICATION_TABS.TABS_IDS.EMAILS];
+const LINKEDIN_TAB =
+  SETTINGS_COMMUNICATION_PAGE.tabs[
+    SETTINGS_COMMUNICATION_TABS.TABS_IDS.LINKEDIN
+  ];
 
 const StyledCardsColumn = styled.div`
   display: flex;
@@ -54,6 +60,11 @@ export const SettingsWorkspaceCommunications = () => {
       Icon: EMAILS_TAB.Icon,
     },
     {
+      id: SETTINGS_COMMUNICATION_TABS.TABS_IDS.LINKEDIN,
+      title: t(LINKEDIN_TAB.label),
+      Icon: LINKEDIN_TAB.Icon,
+    },
+    {
       id: SETTINGS_COMMUNICATION_TABS.TABS_IDS.WHATSAPP,
       title: t`Whatsapp`,
       Icon: IconBrandWhatsapp,
@@ -68,6 +79,14 @@ export const SettingsWorkspaceCommunications = () => {
       pill: t`Soon`,
     },
   ];
+
+  const activeTabId = useSettingsActiveTabId(
+    SETTINGS_COMMUNICATION_TABS.COMPONENT_INSTANCE_ID,
+    [
+      SETTINGS_COMMUNICATION_TABS.TABS_IDS.EMAILS,
+      SETTINGS_COMMUNICATION_TABS.TABS_IDS.LINKEDIN,
+    ],
+  );
 
   return (
     <SettingsPageLayout
@@ -90,87 +109,94 @@ export const SettingsWorkspaceCommunications = () => {
       ]}
     >
       <SettingsPageContainer>
-        <Section.Root>
-          <SettingsDiscoveryHeroCard
-            lightSrc={coverLight}
-            darkSrc={coverDark}
-            instanceIdPrefix="settings-communications-hero"
-            tabs={[]}
-          />
-        </Section.Root>
-        <SettingsWorkspaceEmailGroupSection />
-        <SettingsWorkspaceEmailSyncSection />
-        <SettingsSectionAnchor
-          sectionId={SETTINGS_COMMUNICATION_SECTION_IDS.BLOCKLIST}
-        >
-          <Section.Root>
-            <Section.Header
-              title={t(
-                EMAILS_TAB.sections[
-                  SETTINGS_COMMUNICATION_SECTION_IDS.BLOCKLIST
-                ].label,
-              )}
-              description={t`Exclude the following people and domains from the email and calendar sync of every workspace member`}
-            />
-            <StyledCardsColumn>
-              <SettingsCard
-                Icon={
-                  <IconForbid
-                    size={theme.icon.size.lg}
-                    stroke={theme.icon.stroke.md}
-                  />
-                }
-                title={t`Manage blocklist`}
-                onClick={() =>
-                  navigateSettings(SettingsPath.WorkspaceBlocklist)
-                }
+        {activeTabId === SETTINGS_COMMUNICATION_TABS.TABS_IDS.LINKEDIN ? (
+          <SettingsWorkspaceLinkedInSection />
+        ) : (
+          <>
+            <Section.Root>
+              <SettingsDiscoveryHeroCard
+                lightSrc={coverLight}
+                darkSrc={coverDark}
+                instanceIdPrefix="settings-communications-hero"
+                tabs={[]}
               />
-            </StyledCardsColumn>
-          </Section.Root>
-        </SettingsSectionAnchor>
-        <SettingsSectionAnchor
-          sectionId={SETTINGS_COMMUNICATION_SECTION_IDS.TRACKING}
-        >
-          <Section.Root>
-            <Section.Header
-              title={t(
-                EMAILS_TAB.sections[SETTINGS_COMMUNICATION_SECTION_IDS.TRACKING]
-                  .label,
-              )}
-              description={t`Measure engagement on the campaigns this workspace sends`}
-            />
-            <Card.Root>
-              <OpenTrackingSwitch divider />
-              <ClickTrackingSwitch />
-            </Card.Root>
-          </Section.Root>
-        </SettingsSectionAnchor>
-        <SettingsSectionAnchor
-          sectionId={SETTINGS_COMMUNICATION_SECTION_IDS.UNSUBSCRIBE}
-        >
-          <Section.Root>
-            <Section.Header
-              title={t(
-                EMAILS_TAB.sections[
-                  SETTINGS_COMMUNICATION_SECTION_IDS.UNSUBSCRIBE
-                ].label,
-              )}
-              description={t`Manage unsubscribers, opt-out topics, and the page recipients see`}
-            />
-            <StyledCardsColumn>
-              <SettingsCard
-                Icon={
-                  <IconMailX
-                    size={theme.icon.size.lg}
-                    stroke={theme.icon.stroke.md}
+            </Section.Root>
+            <SettingsWorkspaceEmailGroupSection />
+            <SettingsWorkspaceEmailSyncSection />
+            <SettingsSectionAnchor
+              sectionId={SETTINGS_COMMUNICATION_SECTION_IDS.BLOCKLIST}
+            >
+              <Section.Root>
+                <Section.Header
+                  title={t(
+                    EMAILS_TAB.sections[
+                      SETTINGS_COMMUNICATION_SECTION_IDS.BLOCKLIST
+                    ].label,
+                  )}
+                  description={t`Exclude the following people and domains from the email and calendar sync of every workspace member`}
+                />
+                <StyledCardsColumn>
+                  <SettingsCard
+                    Icon={
+                      <IconForbid
+                        size={theme.icon.size.lg}
+                        stroke={theme.icon.stroke.md}
+                      />
+                    }
+                    title={t`Manage blocklist`}
+                    onClick={() =>
+                      navigateSettings(SettingsPath.WorkspaceBlocklist)
+                    }
                   />
-                }
-                title={t`Manage unsubscribe`}
-                onClick={() => navigateSettings(SettingsPath.Unsubscribe)}
-              />
-            </StyledCardsColumn>
-          </Section.Root>
-        </SettingsSectionAnchor>
+                </StyledCardsColumn>
+              </Section.Root>
+            </SettingsSectionAnchor>
+            <SettingsSectionAnchor
+              sectionId={SETTINGS_COMMUNICATION_SECTION_IDS.TRACKING}
+            >
+              <Section.Root>
+                <Section.Header
+                  title={t(
+                    EMAILS_TAB.sections[
+                      SETTINGS_COMMUNICATION_SECTION_IDS.TRACKING
+                    ].label,
+                  )}
+                  description={t`Measure engagement on the campaigns this workspace sends`}
+                />
+                <Card.Root>
+                  <OpenTrackingSwitch divider />
+                  <ClickTrackingSwitch />
+                </Card.Root>
+              </Section.Root>
+            </SettingsSectionAnchor>
+            <SettingsSectionAnchor
+              sectionId={SETTINGS_COMMUNICATION_SECTION_IDS.UNSUBSCRIBE}
+            >
+              <Section.Root>
+                <Section.Header
+                  title={t(
+                    EMAILS_TAB.sections[
+                      SETTINGS_COMMUNICATION_SECTION_IDS.UNSUBSCRIBE
+                    ].label,
+                  )}
+                  description={t`Manage unsubscribers, opt-out topics, and the page recipients see`}
+                />
+                <StyledCardsColumn>
+                  <SettingsCard
+                    Icon={
+                      <IconMailX
+                        size={theme.icon.size.lg}
+                        stroke={theme.icon.stroke.md}
+                      />
+                    }
+                    title={t`Manage unsubscribe`}
+                    onClick={() => navigateSettings(SettingsPath.Unsubscribe)}
+                  />
+                </StyledCardsColumn>
+              </Section.Root>
+            </SettingsSectionAnchor>
+          </>
+        )}
       </SettingsPageContainer>
     </SettingsPageLayout>
   );

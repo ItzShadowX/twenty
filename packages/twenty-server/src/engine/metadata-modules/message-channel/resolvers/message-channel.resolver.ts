@@ -307,7 +307,8 @@ export class MessageChannelResolver {
     }
 
     if (
-      messageChannel.type === MessageChannelType.EMAIL &&
+      (messageChannel.type === MessageChannelType.EMAIL ||
+        messageChannel.type === MessageChannelType.EMAIL_GROUP) &&
       messageChannel.syncStage !==
         MessageChannelSyncStage.PENDING_CONFIGURATION &&
       isDefined(input.update.excludeGroupEmails) &&
@@ -339,6 +340,7 @@ export class MessageChannelResolver {
     return this.messageChannelMetadataService.createEmailGroupChannel({
       handle: input.handle,
       displayName: input.displayName,
+      connectionParameters: input.connectionParameters,
       userWorkspaceId,
       workspaceId: workspace.id,
     });
@@ -354,6 +356,7 @@ export class MessageChannelResolver {
     return this.messageChannelMetadataService.updateEmailGroupChannel({
       id: input.id,
       displayName: input.displayName,
+      connectionParameters: input.connectionParameters,
       userWorkspaceId,
       workspaceId: workspace.id,
     });

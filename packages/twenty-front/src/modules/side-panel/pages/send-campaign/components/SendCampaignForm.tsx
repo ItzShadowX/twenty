@@ -6,7 +6,7 @@ import {
   StandardObjectNameSingular,
   MessageCampaignStatus,
 } from 'twenty-shared/types';
-import { isDefined } from 'twenty-shared/utils';
+import { isDefined, isLinkedInCampaignFromAddress } from 'twenty-shared/utils';
 import { doNotTranslate } from 'twenty-shared/i18n';
 import { SegmentedControl } from 'twenty-ui/components/input';
 import { IconClock, IconSend } from 'twenty-ui/icon';
@@ -56,6 +56,9 @@ export const SendCampaignForm = ({ campaign }: SendCampaignFormProps) => {
   const { t } = useLingui();
   const isAlreadyScheduled =
     campaign.status === MessageCampaignStatus.SCHEDULED;
+  const isLinkedInCampaign = isLinkedInCampaignFromAddress(
+    campaign.fromAddress?.primaryEmail,
+  );
   const hasList = isNonEmptyString(campaign.listId);
 
   const { closeSidePanelMenu } = useSidePanelMenu();
@@ -163,7 +166,13 @@ export const SendCampaignForm = ({ campaign }: SendCampaignFormProps) => {
                 audiencePreview={audiencePreview}
                 listName={listName}
                 topicName={topicName}
+                isLinkedIn={isLinkedInCampaign}
               />
+            )}
+            {isLinkedInCampaign && (
+              <Field.Description>
+                {t`LinkedIn messages are queued and spaced 60-180s apart automatically within your account's daily and hourly safety limits.`}
+              </Field.Description>
             )}
             {!isDefined(sendPreview) && (
               <Field.Description>

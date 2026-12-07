@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { forwardRef, Inject, Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 
 import { msg } from '@lingui/core/macro';
@@ -9,6 +9,7 @@ import {
   type StartAppConversationRecipient,
 } from 'twenty-shared/application';
 import {
+  ConnectedAccountProvider,
   MessageChannelType,
   MessageParticipantRole,
 } from 'twenty-shared/types';
@@ -64,6 +65,7 @@ import { type MessageParticipantWorkspaceEntity } from 'src/modules/messaging/co
 import { type MessageWorkspaceEntity } from 'src/modules/messaging/common/standard-objects/message.workspace-entity';
 import { type PersonWorkspaceEntity } from 'src/modules/person/standard-objects/person.workspace-entity';
 import { ApplicationThreadLatestMessagesService } from 'src/engine/metadata-modules/message-channel/services/application-thread-latest-messages.service';
+import { LinkedInMessageSendService } from 'src/modules/messaging/linkedin/services/linkedin-message-send.service';
 
 const APP_MESSAGE_DELIVERY_TTL_MS = 24 * 60 * 60 * 1000;
 
@@ -161,6 +163,9 @@ export class ApplicationMessageSendService {
     private readonly cacheLockService: CacheLockService,
     @InjectCacheStorage(CacheStorageNamespace.ModuleMessaging)
     private readonly cacheStorageService: CacheStorageService,
+    @Optional()
+    @Inject(forwardRef(() => LinkedInMessageSendService))
+    private readonly linkedInMessageSendService?: LinkedInMessageSendService,
   ) {}
 
   async findStartableMessageChannelIds({
@@ -211,6 +216,16 @@ export class ApplicationMessageSendService {
       );
 
       if (
+        isDefined(connectedAccount) &&
+        connectedAccount.provider === ConnectedAccountProvider.LINKEDIN &&
+        !isDefined(connectedAccount.authFailedAt) &&
+        isConnectedAccountUsableByCaller({ connectedAccount, userWorkspaceId })
+      ) {
+        startableMessageChannelIds.add(messageChannel.id);
+        continue;
+      }
+
+      if (
         !isDefined(connectedAccount) ||
         !isDefined(connectedAccount.applicationId) ||
         !isDefined(connectedAccount.connectionProviderId) ||
@@ -259,6 +274,22 @@ export class ApplicationMessageSendService {
       );
     }
 
+    if (
+      isDefined(this.linkedInMessageSendService) &&
+      (await this.isLinkedInAppChannel({
+        workspaceId,
+        userWorkspaceId,
+        messageChannelId,
+      }))
+    ) {
+      return this.linkedInMessageSendService.sendReply({
+        workspaceId,
+        messageChannelId,
+        messageThreadId,
+        text: text ?? '',
+      });
+    }
+
     const reply = await this.validateReplyOrThrow({ text, email });
 
     const sendableChannel = await this.findSendableChannelOrThrow({
@@ -296,6 +327,22 @@ export class ApplicationMessageSendService {
     text,
     idempotencyKey,
   }: StartConversationArgs): Promise<SendAppChannelMessageOutput> {
+    if (
+      isDefined(this.linkedInMessageSendService) &&
+      (await this.isLinkedInAppChannel({
+        workspaceId,
+        userWorkspaceId,
+        messageChannelId,
+      }))
+    ) {
+      return this.linkedInMessageSendService.startConversation({
+        workspaceId,
+        messageChannelId,
+        personId,
+        text,
+      });
+    }
+
     const sendableChannel = await this.findSendableChannelOrThrow({
       workspaceId,
       userWorkspaceId,
@@ -320,6 +367,37 @@ export class ApplicationMessageSendService {
           deliveryKey,
         }),
     });
+  }
+
+  private async isLinkedInAppChannel({
+    workspaceId,
+    userWorkspaceId,
+    messageChannelId,
+  }: {
+    workspaceId: string;
+    userWorkspaceId: string;
+    messageChannelId: string;
+  }): Promise<boolean> {
+    const messageChannel = await this.messageChannelRepository.findOne({
+      where: {
+        id: messageChannelId,
+        workspaceId,
+        type: MessageChannelType.APP,
+      },
+    });
+
+    if (!isDefined(messageChannel)) {
+      return false;
+    }
+
+    const connectedAccount =
+      await this.connectedAccountMetadataService.verifyUsableByCaller({
+        id: messageChannel.connectedAccountId,
+        userWorkspaceId,
+        workspaceId,
+      });
+
+    return connectedAccount.provider === ConnectedAccountProvider.LINKEDIN;
   }
 
   private async findSendableChannelOrThrow({

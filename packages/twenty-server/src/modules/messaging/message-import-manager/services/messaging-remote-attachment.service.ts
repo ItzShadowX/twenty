@@ -169,13 +169,14 @@ export class MessagingRemoteAttachmentService
           params,
         );
       case ConnectedAccountProvider.IMAP_SMTP_CALDAV:
+      case ConnectedAccountProvider.EMAIL_GROUP:
         return this.imapFetchMessageAttachmentService.fetchMessageAttachment(
           params,
         );
       case ConnectedAccountProvider.OIDC:
       case ConnectedAccountProvider.SAML:
-      case ConnectedAccountProvider.EMAIL_GROUP:
       case ConnectedAccountProvider.APP:
+      case ConnectedAccountProvider.LINKEDIN:
         return null;
       default:
         return assertUnreachable(provider);

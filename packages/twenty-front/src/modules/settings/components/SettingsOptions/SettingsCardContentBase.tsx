@@ -3,9 +3,11 @@ import { Card } from 'twenty-ui/primitives/surfaces';
 import { themeCssVariables } from 'twenty-ui/theme';
 
 export const StyledSettingsCardContent = styled(Card.Content)`
-  align-items: center;
-  display: flex;
-  gap: ${themeCssVariables.spacing[3]};
+  && {
+    align-items: center;
+    display: flex;
+    gap: ${themeCssVariables.spacing[3]};
+  }
 `;
 export const StyledSettingsCardIcon = styled.div`
   align-items: center;

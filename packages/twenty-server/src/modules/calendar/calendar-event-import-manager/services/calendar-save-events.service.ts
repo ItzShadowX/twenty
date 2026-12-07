@@ -350,6 +350,7 @@ export class CalendarSaveEventsService {
       case ConnectedAccountProvider.SAML:
       case ConnectedAccountProvider.EMAIL_GROUP:
       case ConnectedAccountProvider.APP:
+      case ConnectedAccountProvider.LINKEDIN:
         return [];
       default:
         return assertUnreachable(provider);

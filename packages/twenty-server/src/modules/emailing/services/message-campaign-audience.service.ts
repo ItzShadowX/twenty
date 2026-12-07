@@ -12,7 +12,13 @@ import { type RawCampaignRecipient } from 'src/engine/core-modules/emailing-doma
 import { WorkspaceOrmManager } from 'src/engine/twenty-orm/workspace-orm.manager';
 import { MessageSuppressionService } from 'src/modules/emailing/services/message-suppression.service';
 import { MessageListMemberWorkspaceEntity } from 'src/modules/emailing/standard-objects/message-list-member.workspace-entity';
+import {
+  extractLinkedInVanitySlug,
+  normalizeLinkedInProfileUrl,
+} from 'src/modules/messaging/linkedin/utils/linkedin-voyager.utils';
 import { PersonWorkspaceEntity } from 'src/modules/person/standard-objects/person.workspace-entity';
+
+export type CampaignAudienceChannelType = 'email' | 'linkedin';
 
 @Injectable()
 export class MessageCampaignAudienceService {
@@ -25,16 +31,19 @@ export class MessageCampaignAudienceService {
     workspaceId,
     listId,
     unsubscribeTopicId,
+    channelType = 'email',
   }: {
     workspaceId: string;
     listId: string;
     unsubscribeTopicId?: string;
+    channelType?: CampaignAudienceChannelType;
   }): Promise<CampaignAudienceResolution> {
     return this.workspaceOrmManager.executeInWorkspaceContext(() =>
       this.resolveAudience({
         workspaceId,
         listId,
         unsubscribeTopicId,
+        channelType,
       }),
     );
   }
@@ -43,15 +52,29 @@ export class MessageCampaignAudienceService {
     workspaceId,
     listId,
     unsubscribeTopicId,
+    channelType = 'email',
   }: {
     workspaceId: string;
     listId: string;
     unsubscribeTopicId?: string;
+    channelType?: CampaignAudienceChannelType;
   }): Promise<CampaignAudienceResolution> {
     const { rawRecipients, totalMemberCount } =
       await this.resolveRecipientsFromList({
         listId,
+        channelType,
       });
+
+    if (channelType === 'linkedin') {
+      return resolveCampaignAudience({
+        rawRecipients,
+        totalMemberCount,
+        hardSuppressedEmails: new Set<string>(),
+        globallySuppressedEmails: new Set<string>(),
+        topicSuppressedEmails: new Set<string>(),
+        trackingRefusedEmails: new Set<string>(),
+      });
+    }
 
     const emailAddresses = rawRecipients
       .map((rawRecipient) => rawRecipient.email)
@@ -102,10 +125,12 @@ export class MessageCampaignAudienceService {
     workspaceId,
     listId,
     unsubscribeTopicId,
+    channelType = 'email',
   }: {
     workspaceId: string;
     listId: string;
     unsubscribeTopicId?: string;
+    channelType?: CampaignAudienceChannelType;
   }): Promise<CampaignAudienceResolution['audience']> {
     const { audience } =
       await this.workspaceOrmManager.executeInWorkspaceContext(() =>
@@ -113,6 +138,7 @@ export class MessageCampaignAudienceService {
           workspaceId,
           listId,
           unsubscribeTopicId,
+          channelType,
         }),
       );
 
@@ -121,8 +147,10 @@ export class MessageCampaignAudienceService {
 
   private async resolveRecipientsFromList({
     listId,
+    channelType,
   }: {
     listId: string;
+    channelType: CampaignAudienceChannelType;
   }): Promise<{
     rawRecipients: RawCampaignRecipient[];
     totalMemberCount: number;
@@ -145,6 +173,21 @@ export class MessageCampaignAudienceService {
     const people = await personRepository.find({
       where: { id: In(personIds) },
     });
+
+    if (channelType === 'linkedin') {
+      return {
+        rawRecipients: people.map((person) => {
+          const rawUrl = person.linkedinLink?.primaryLinkUrl ?? '';
+          const slug = extractLinkedInVanitySlug(rawUrl);
+
+          return {
+            personId: person.id,
+            email: isDefined(slug) ? normalizeLinkedInProfileUrl(slug) : null,
+          };
+        }),
+        totalMemberCount: members.length,
+      };
+    }
 
     return {
       rawRecipients: people.map((person) => ({

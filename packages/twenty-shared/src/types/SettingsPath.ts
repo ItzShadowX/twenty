@@ -40,6 +40,8 @@ export enum SettingsPath {
   WorkspaceCommunications = 'communications',
   EmailGroupChannelDetail = 'email/email-group/:messageChannelId',
   NewEmailGroupChannel = 'email/new-email-group',
+  LinkedInChannelDetail = 'communications/linkedin/:messageChannelId',
+  NewLinkedInChannel = 'communications/linkedin/new',
   NewUnsubscribeTopic = 'email/new-unsubscribe-topic',
   UnsubscribeTopicDetail = 'email/unsubscribe-topic/:unsubscribeTopicId',
   Unsubscribe = 'communications/unsubscribe',

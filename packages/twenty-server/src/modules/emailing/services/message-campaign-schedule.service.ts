@@ -53,20 +53,27 @@ export class MessageCampaignScheduleService {
     scheduledAt?: Date;
     expectedRecipientCount?: number;
   }): Promise<SendCampaignResult> {
-    const isPayingCustomer =
-      await this.billingService.isPayingCustomer(workspaceId);
-
-    if (!isPayingCustomer) {
-      throw new EmailingDomainException(
-        `Campaign ${campaignId} cannot be sent: workspace ${workspaceId} is not on a paid plan`,
-        EmailingDomainExceptionCode.MESSAGE_CAMPAIGN_REQUIRES_PAID_PLAN,
-      );
-    }
-
-    await this.emailBillingService.validateEmailSendOrThrow({
+    const isLinkedIn = await this.messageCampaignService.isLinkedInCampaign({
       workspaceId,
-      spenders: { userWorkspaceId },
+      campaignId,
     });
+
+    if (!isLinkedIn) {
+      const isPayingCustomer =
+        await this.billingService.isPayingCustomer(workspaceId);
+
+      if (!isPayingCustomer) {
+        throw new EmailingDomainException(
+          `Campaign ${campaignId} cannot be sent: workspace ${workspaceId} is not on a paid plan`,
+          EmailingDomainExceptionCode.MESSAGE_CAMPAIGN_REQUIRES_PAID_PLAN,
+        );
+      }
+
+      await this.emailBillingService.validateEmailSendOrThrow({
+        workspaceId,
+        spenders: { userWorkspaceId },
+      });
+    }
 
     if (isDefined(scheduledAt)) {
       return this.schedule({

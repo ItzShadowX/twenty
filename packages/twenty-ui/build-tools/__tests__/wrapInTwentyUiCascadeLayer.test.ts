@@ -100,6 +100,18 @@ describe('wrapInTwentyUiCascadeLayer', () => {
     expect(getChildLabels(root)).toEqual(['@layer twenty-ui']);
   });
 
+  it('wraps stylesheets when Windows backslash paths are mixed with forward slashes', () => {
+    const root = postcss([
+      wrapInTwentyUiCascadeLayer({
+        sourceDirectory: 'D:\\twenty\\packages\\twenty-ui\\src',
+      }),
+    ]).process('.root { color: red; }', {
+      from: 'D:/twenty/packages/twenty-ui/src/primitives/surfaces/Card/CardContent.module.scss',
+    }).root;
+
+    expect(getChildLabels(root)).toEqual(['@layer twenty-ui']);
+  });
+
   it.each([
     `${SOURCE_DIRECTORY}/primitives/layout/Collapsible/__stories__/Collapsible.stories.module.scss`,
     `${SOURCE_DIRECTORY}/theme/theme-light.css`,

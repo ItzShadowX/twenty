@@ -2,6 +2,7 @@ import { type FieldActorValue } from '@/object-record/record-field/ui/types/Fiel
 import { ConnectedAccountProvider } from 'twenty-shared/types';
 import {
   IconApi,
+  IconBrandLinkedin,
   IconCalendar,
   IconGmail,
   IconGoogleCalendar,
@@ -27,6 +28,7 @@ const PROVIDERS_ICON_MAPPING = {
     // App-managed connections aren't email accounts; this case is unreachable
     // for the EMAIL source but the lookup type still requires every provider.
     [ConnectedAccountProvider.APP]: IconMail,
+    [ConnectedAccountProvider.LINKEDIN]: IconBrandLinkedin,
     default: IconMail,
   },
   CALENDAR: {

@@ -310,6 +310,42 @@ export class WorkflowVersionStepOperationsWorkspaceService {
           },
         };
       }
+      case WorkflowActionType.SEND_LINKEDIN_DM: {
+        return {
+          builtStep: {
+            ...baseStep,
+            name: 'Send LinkedIn DM',
+            type: WorkflowActionType.SEND_LINKEDIN_DM,
+            settings: {
+              ...BASE_STEP_DEFINITION,
+              input: {
+                messageChannelId: '',
+                recipientPersonId: '',
+                recipientLinkedInUrl: '',
+                message: '',
+              },
+            },
+          },
+        };
+      }
+      case WorkflowActionType.SEND_LINKEDIN_CONNECTION: {
+        return {
+          builtStep: {
+            ...baseStep,
+            name: 'Send LinkedIn Connection',
+            type: WorkflowActionType.SEND_LINKEDIN_CONNECTION,
+            settings: {
+              ...BASE_STEP_DEFINITION,
+              input: {
+                messageChannelId: '',
+                recipientPersonId: '',
+                recipientLinkedInUrl: '',
+                note: '',
+              },
+            },
+          },
+        };
+      }
       case WorkflowActionType.CREATE_CALENDAR_EVENT: {
         return {
           builtStep: {

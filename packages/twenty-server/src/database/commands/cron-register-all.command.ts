@@ -6,7 +6,6 @@ import { isDefined } from 'twenty-shared/utils';
 import { MarketplaceCatalogSyncCronCommand } from 'src/engine/core-modules/application/application-marketplace/crons/commands/marketplace-catalog-sync.cron.command';
 import { StaleRegistrationCleanupCronCommand } from 'src/engine/core-modules/application/application-oauth/stale-registration-cleanup/commands/stale-registration-cleanup.cron.command';
 import { BillingReminderCronCommand } from 'src/engine/core-modules/billing/reminders/crons/commands/billing-reminder.cron.command';
-import { CheckEmailingDomainVerificationCronCommand } from 'src/engine/core-modules/emailing-domain/crons/commands/check-emailing-domain-verification.cron.command';
 import { EnterpriseKeyValidationCronCommand } from 'src/engine/core-modules/enterprise/cron/command/organization-key-validation.cron.command';
 import { EventLogCleanupCronCommand } from 'src/engine/core-modules/event-logs/cleanup/commands/event-log-cleanup.cron.command';
 import { PendingFileCleanupCronCommand } from 'src/engine/core-modules/file/file-upload/crons/commands/pending-file-cleanup.cron.command';
@@ -34,6 +33,7 @@ import { CalendarEventListFetchCronCommand } from 'src/modules/calendar/calendar
 import { CalendarEventsImportCronCommand } from 'src/modules/calendar/calendar-event-import-manager/crons/commands/calendar-import.cron.command';
 import { CalendarOngoingStaleCronCommand } from 'src/modules/calendar/calendar-event-import-manager/crons/commands/calendar-ongoing-stale.cron.command';
 import { CalendarRelaunchFailedCalendarChannelsCronCommand } from 'src/modules/calendar/calendar-event-import-manager/crons/commands/calendar-relaunch-failed-calendar-channels.cron.command';
+import { LinkedInMessagesFetchCronCommand } from 'src/modules/messaging/linkedin/crons/commands/linkedin-messages-fetch.cron.command';
 import { MessagingMessageListFetchCronCommand } from 'src/modules/messaging/message-import-manager/crons/commands/messaging-message-list-fetch.cron.command';
 import { MessagingMessagesImportCronCommand } from 'src/modules/messaging/message-import-manager/crons/commands/messaging-messages-import.cron.command';
 import { MessagingOngoingStaleCronCommand } from 'src/modules/messaging/message-import-manager/crons/commands/messaging-ongoing-stale.cron.command';
@@ -45,6 +45,7 @@ import { WorkflowCronTriggerCronCommand } from 'src/modules/workflow/workflow-tr
 const LEGACY_CRON_JOB_NAMES = [
   'ApplicationRecurringChargeCronJob',
   'WorkflowRunEnqueueCronJob',
+  'CheckEmailingDomainVerificationCronJob',
 ];
 
 @Command({
@@ -59,6 +60,7 @@ export class CronRegisterAllCommand extends CommandRunner {
     private readonly messagingMessageListFetchCronCommand: MessagingMessageListFetchCronCommand,
     private readonly messagingOngoingStaleCronCommand: MessagingOngoingStaleCronCommand,
     private readonly messagingRelaunchFailedMessageChannelsCronCommand: MessagingRelaunchFailedMessageChannelsCronCommand,
+    private readonly linkedInMessagesFetchCronCommand: LinkedInMessagesFetchCronCommand,
 
     private readonly calendarEventListFetchCronCommand: CalendarEventListFetchCronCommand,
     private readonly calendarEventsImportCronCommand: CalendarEventsImportCronCommand,
@@ -77,7 +79,6 @@ export class CronRegisterAllCommand extends CommandRunner {
 
     private readonly checkCustomDomainValidRecordsCronCommand: CheckCustomDomainValidRecordsCronCommand,
     private readonly checkPublicDomainsValidRecordsCronCommand: CheckPublicDomainsValidRecordsCronCommand,
-    private readonly checkEmailingDomainVerificationCronCommand: CheckEmailingDomainVerificationCronCommand,
     private readonly cronTriggerCronCommand: CronTriggerCronCommand,
     private readonly agentCronTriggerCronCommand: AgentCronTriggerCronCommand,
     private readonly cleanSuspendedWorkspacesCronCommand: CleanSuspendedWorkspacesCronCommand,
@@ -136,6 +137,10 @@ export class CronRegisterAllCommand extends CommandRunner {
         command: this.messagingRelaunchFailedMessageChannelsCronCommand,
       },
       {
+        name: 'LinkedInMessagesFetch',
+        command: this.linkedInMessagesFetchCronCommand,
+      },
+      {
         name: 'CalendarEventListFetch',
         command: this.calendarEventListFetchCronCommand,
       },
@@ -170,10 +175,6 @@ export class CronRegisterAllCommand extends CommandRunner {
       {
         name: 'CheckPublicDomainsValidRecords',
         command: this.checkPublicDomainsValidRecordsCronCommand,
-      },
-      {
-        name: 'CheckEmailingDomainVerification',
-        command: this.checkEmailingDomainVerificationCronCommand,
       },
       {
         name: 'WorkflowCronTrigger',

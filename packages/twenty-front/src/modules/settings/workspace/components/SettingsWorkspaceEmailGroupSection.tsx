@@ -4,7 +4,7 @@ import { type MessageChannel } from '@/accounts/types/MessageChannel';
 import { useMyMessageChannels } from '@/settings/accounts/hooks/useMyMessageChannels';
 import { SettingsSectionAnchor } from '@/settings/components/SettingsSectionAnchor';
 import { SettingsTableListSection } from '@/settings/components/SettingsTableListSection';
-import { SettingsWorkspaceEmailChannelDomainStatusCell } from '@/settings/workspace/components/SettingsWorkspaceEmailChannelDomainStatusCell';
+import { SettingsWorkspaceEmailChannelConnectionStatusCell } from '@/settings/workspace/components/SettingsWorkspaceEmailChannelConnectionStatusCell';
 import { SettingsWorkspaceEmailGroupSourceCell } from '@/settings/workspace/components/SettingsWorkspaceEmailGroupSourceCell';
 import { SETTINGS_COMMUNICATION_PAGE } from '@/settings/workspace/constants/SettingsCommunicationPage';
 import { SETTINGS_COMMUNICATION_SECTION_IDS } from '@/settings/workspace/constants/SettingsCommunicationSectionIds';
@@ -31,14 +31,14 @@ export const SettingsWorkspaceEmailGroupSection = () => {
     >
       <SettingsTableListSection<MessageChannel>
         title={t(CHANNELS_SECTION.label)}
-        description={t`Addresses your workspace uses to send and receive email from shared inboxes`}
+        description={t`Shared workspace email addresses connected via your own SMTP and IMAP servers`}
         items={emailGroupChannels}
         columns={[
           { label: t`Email`, Cell: SettingsWorkspaceEmailGroupSourceCell },
           {
-            label: t`Domain`,
+            label: t`Connection`,
             align: 'right',
-            Cell: SettingsWorkspaceEmailChannelDomainStatusCell,
+            Cell: SettingsWorkspaceEmailChannelConnectionStatusCell,
           },
         ]}
         gridAutoColumns="1fr 1fr"

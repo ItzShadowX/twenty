@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 
 import { isNonEmptyString } from '@sniptt/guards';
 import { MessageChannelType } from 'twenty-shared/types';
+import { getDomainFromEmail, isDefined } from 'twenty-shared/utils';
 import { Repository } from 'typeorm';
 
 import {
@@ -10,70 +11,63 @@ import {
   EmailingDomainDriverExceptionCode,
 } from 'src/engine/core-modules/emailing-domain/drivers/exceptions/emailing-domain-driver.exception';
 import { EmailingDomainDriverFactory } from 'src/engine/core-modules/emailing-domain/drivers/emailing-domain-driver.factory';
-import { EmailingDomainStatus } from 'src/engine/core-modules/emailing-domain/drivers/types/emailing-domain-status.type';
-import { EmailingDomainTenantStatus } from 'src/engine/core-modules/emailing-domain/drivers/types/emailing-domain-tenant-status.type';
-import { type EmailingDomainEmailContent } from 'src/engine/core-modules/emailing-domain/drivers/types/emailing-domain-email-content.type';
+import { EmailingDomainDriver } from 'src/engine/core-modules/emailing-domain/drivers/types/emailing-domain-driver.type';
 import { type EmailingDomainBatchRecipient } from 'src/engine/core-modules/emailing-domain/drivers/types/emailing-domain-batch-recipient.type';
+import { type EmailingDomainEmailContent } from 'src/engine/core-modules/emailing-domain/drivers/types/emailing-domain-email-content.type';
 import { type EmailingDomainEmailTemplate } from 'src/engine/core-modules/emailing-domain/drivers/types/emailing-domain-email-template.type';
-import { type EmailingDomainSendKind } from 'src/engine/core-modules/emailing-domain/drivers/types/emailing-domain-send-kind.type';
 import { type EmailingDomainSendEmailRequest } from 'src/engine/core-modules/emailing-domain/drivers/types/emailing-domain-send-email-input.type';
 import { type EmailingDomainSendEmailResult } from 'src/engine/core-modules/emailing-domain/drivers/types/emailing-domain-send-email-result.type';
-import { EmailingDomainEntity } from 'src/engine/core-modules/emailing-domain/emailing-domain.entity';
-import { formatMessageFromHeader } from 'src/modules/messaging/message-outbound-manager/utils/format-message-from-header.util';
-import { MessageSuppressionService } from 'src/modules/emailing/services/message-suppression.service';
-import { MessageChannelEntity } from 'src/engine/metadata-modules/message-channel/entities/message-channel.entity';
-import { type CampaignBatchSendOutcome } from 'src/modules/emailing/types/campaign-batch-send-outcome.type';
+import { type EmailingDomainSendKind } from 'src/engine/core-modules/emailing-domain/drivers/types/emailing-domain-send-kind.type';
 import { type DeliverableRecipients } from 'src/engine/core-modules/emailing-domain/types/deliverable-recipients.type';
 import { isSuppressionBlockingSend } from 'src/engine/core-modules/emailing-domain/utils/is-suppression-blocking-send.util';
-import { InjectWorkspaceScopedRepository } from 'src/engine/twenty-orm/workspace-scoped-repository/inject-workspace-scoped-repository.decorator';
-import { WorkspaceScopedRepository } from 'src/engine/twenty-orm/workspace-scoped-repository/workspace-scoped-repository';
-import { getDomainFromEmail, isDefined } from 'twenty-shared/utils';
+import { TwentyConfigService } from 'src/engine/core-modules/twenty-config/twenty-config.service';
+import { MessageChannelEntity } from 'src/engine/metadata-modules/message-channel/entities/message-channel.entity';
+import { MessageSuppressionService } from 'src/modules/emailing/services/message-suppression.service';
+import { type CampaignBatchSendOutcome } from 'src/modules/emailing/types/campaign-batch-send-outcome.type';
+import { formatMessageFromHeader } from 'src/modules/messaging/message-outbound-manager/utils/format-message-from-header.util';
 
 @Injectable()
 export class EmailingDomainSenderService {
   constructor(
-    @InjectWorkspaceScopedRepository(EmailingDomainEntity)
-    private readonly emailingDomainRepository: WorkspaceScopedRepository<EmailingDomainEntity>,
     private readonly emailingDomainDriverFactory: EmailingDomainDriverFactory,
     private readonly messageSuppressionService: MessageSuppressionService,
+    private readonly twentyConfigService: TwentyConfigService,
     @InjectRepository(MessageChannelEntity)
     private readonly messageChannelRepository: Repository<MessageChannelEntity>,
   ) {}
 
   async sendEmail(
     workspaceId: string,
-    emailingDomainId: string,
+    messageChannelId: string,
     emailContent: EmailingDomainEmailContent,
   ): Promise<EmailingDomainSendEmailResult> {
-    const emailingDomain = await this.findEmailingDomainByIdOrThrow(
+    const emailGroupChannel = await this.findSendReadyEmailGroupChannelOrThrow({
       workspaceId,
-      emailingDomainId,
-    );
+      messageChannelId,
+      fromAddress: emailContent.from,
+    });
 
-    this.assertDomainCanSend(emailingDomain, emailContent.from);
+    const senderHandle = emailGroupChannel.connectedAccount.handle;
+    const senderDomain =
+      getDomainFromEmail(senderHandle)?.toLowerCase() ?? 'localhost';
 
     const recipients = await this.selectDeliverableRecipients(
       workspaceId,
-      emailingDomain,
+      senderHandle,
       emailContent,
     );
 
-    const emailGroupChannel = await this.findEmailGroupChannel(
-      workspaceId,
-      emailContent.from,
-    );
-
-    const replyTo = this.resolveReplyTo(emailContent, emailGroupChannel);
+    const replyTo = this.resolveReplyTo(emailContent, senderHandle);
 
     const emailToSend: EmailingDomainSendEmailRequest = {
       ...emailContent,
       from: formatMessageFromHeader({
-        fromEmail: emailContent.from,
-        fromName: emailGroupChannel?.displayName,
+        fromEmail: senderHandle,
+        fromName: emailGroupChannel.displayName,
       }),
       workspaceId,
-      domain: emailingDomain.domain,
-      emailingDomain,
+      domain: senderDomain,
+      connectedAccountId: emailGroupChannel.connectedAccount.id,
       replyTo,
       to: recipients.to,
       cc: recipients.cc,
@@ -87,7 +81,7 @@ export class EmailingDomainSenderService {
 
   async sendEmailBatch({
     workspaceId,
-    emailingDomainId,
+    messageChannelId,
     sendKind,
     from,
     template,
@@ -95,19 +89,22 @@ export class EmailingDomainSenderService {
     unsubscribeTopicId,
   }: {
     workspaceId: string;
-    emailingDomainId: string;
+    messageChannelId: string;
     sendKind: EmailingDomainSendKind;
     from: string;
     template: EmailingDomainEmailTemplate;
     recipients: EmailingDomainBatchRecipient[];
     unsubscribeTopicId?: string;
   }): Promise<CampaignBatchSendOutcome> {
-    const emailingDomain = await this.findEmailingDomainByIdOrThrow(
+    const emailGroupChannel = await this.findSendReadyEmailGroupChannelOrThrow({
       workspaceId,
-      emailingDomainId,
-    );
+      messageChannelId,
+      fromAddress: from,
+    });
 
-    this.assertDomainCanSend(emailingDomain, from);
+    const senderHandle = emailGroupChannel.connectedAccount.handle;
+    const senderDomain =
+      getDomainFromEmail(senderHandle)?.toLowerCase() ?? 'localhost';
 
     // Resolved here, immediately before the handoff, and never taken from the
     // caller: everything between choosing recipients and sending them is time
@@ -138,25 +135,18 @@ export class EmailingDomainSenderService {
       return { entries: [], suppressedRecipientIndexes };
     }
 
-    const emailGroupChannel = await this.findEmailGroupChannel(
-      workspaceId,
-      from,
-    );
-
     const { entries } = await this.emailingDomainDriverFactory
       .getCurrentDriver()
       .sendEmailBatch({
         sendKind,
         workspaceId,
-        domain: emailingDomain.domain,
-        emailingDomain,
+        domain: senderDomain,
+        connectedAccountId: emailGroupChannel.connectedAccount.id,
         from: formatMessageFromHeader({
-          fromEmail: from,
-          fromName: emailGroupChannel?.displayName,
+          fromEmail: senderHandle,
+          fromName: emailGroupChannel.displayName,
         }),
-        replyTo: isNonEmptyString(emailGroupChannel?.handle)
-          ? [emailGroupChannel.handle]
-          : undefined,
+        replyTo: [senderHandle],
         template,
         recipients: deliverableRecipients,
         unsubscribeTopicId,
@@ -208,85 +198,72 @@ export class EmailingDomainSenderService {
     );
   }
 
-  private async findEmailGroupChannel(
-    workspaceId: string,
-    fromAddress: string,
-  ): Promise<MessageChannelEntity | null> {
-    return this.messageChannelRepository.findOne({
+  private async findSendReadyEmailGroupChannelOrThrow({
+    workspaceId,
+    messageChannelId,
+    fromAddress,
+  }: {
+    workspaceId: string;
+    messageChannelId: string;
+    fromAddress: string;
+  }): Promise<MessageChannelEntity> {
+    const channel = await this.messageChannelRepository.findOne({
       where: {
+        id: messageChannelId,
         workspaceId,
         type: MessageChannelType.EMAIL_GROUP,
-        connectedAccount: { handle: fromAddress },
       },
       relations: { connectedAccount: true },
     });
+
+    if (!isDefined(channel) || !isDefined(channel.connectedAccount)) {
+      throw new EmailingDomainDriverException(
+        `Email channel ${messageChannelId} not found`,
+        EmailingDomainDriverExceptionCode.NOT_FOUND,
+      );
+    }
+
+    if (
+      channel.connectedAccount.handle.trim().toLowerCase() !==
+      fromAddress.trim().toLowerCase()
+    ) {
+      throw new EmailingDomainDriverException(
+        `From address ${fromAddress} does not match email channel ${channel.connectedAccount.handle}`,
+        EmailingDomainDriverExceptionCode.CONFIGURATION_ERROR,
+      );
+    }
+
+    const isLogDriver =
+      this.twentyConfigService.get('EMAILING_DOMAIN_DRIVER') ===
+      EmailingDomainDriver.LOG;
+
+    if (
+      !isLogDriver &&
+      !isDefined(channel.connectedAccount.connectionParameters?.SMTP)
+    ) {
+      throw new EmailingDomainDriverException(
+        `Email channel ${channel.connectedAccount.handle} does not have SMTP configured`,
+        EmailingDomainDriverExceptionCode.CONFIGURATION_ERROR,
+      );
+    }
+
+    return channel;
   }
 
   private resolveReplyTo(
     emailContent: EmailingDomainEmailContent,
-    emailGroupChannel: MessageChannelEntity | null,
+    senderHandle: string,
   ): string[] | undefined {
     if (isDefined(emailContent.replyTo) && emailContent.replyTo.length > 0) {
       return emailContent.replyTo;
     }
 
-    const forwardingAddress = emailGroupChannel?.handle;
-
-    return isNonEmptyString(forwardingAddress)
-      ? [forwardingAddress]
-      : undefined;
-  }
-
-  private async findEmailingDomainByIdOrThrow(
-    workspaceId: string,
-    emailingDomainId: string,
-  ): Promise<EmailingDomainEntity> {
-    const emailingDomain = await this.emailingDomainRepository.findOne(
-      workspaceId,
-      { where: { id: emailingDomainId } },
-    );
-
-    if (!isDefined(emailingDomain)) {
-      throw new EmailingDomainDriverException(
-        'Emailing domain not found',
-        EmailingDomainDriverExceptionCode.NOT_FOUND,
-      );
-    }
-
-    return emailingDomain;
-  }
-
-  private assertDomainCanSend(
-    emailingDomain: EmailingDomainEntity,
-    fromAddress: string,
-  ): void {
-    if (emailingDomain.status !== EmailingDomainStatus.VERIFIED) {
-      throw new EmailingDomainDriverException(
-        `Emailing domain is not verified (status: ${emailingDomain.status})`,
-        EmailingDomainDriverExceptionCode.CONFIGURATION_ERROR,
-      );
-    }
-
-    if (emailingDomain.tenantStatus !== EmailingDomainTenantStatus.ACTIVE) {
-      throw new EmailingDomainDriverException(
-        `Sending is suspended for emailing domain ${emailingDomain.domain} (tenantStatus: ${emailingDomain.tenantStatus})`,
-        EmailingDomainDriverExceptionCode.SENDING_SUSPENDED,
-      );
-    }
-
-    const fromAddressDomain = getDomainFromEmail(fromAddress)?.toLowerCase();
-
-    if (fromAddressDomain !== emailingDomain.domain.toLowerCase()) {
-      throw new EmailingDomainDriverException(
-        `From address ${fromAddress} does not match verified domain ${emailingDomain.domain}`,
-        EmailingDomainDriverExceptionCode.CONFIGURATION_ERROR,
-      );
-    }
+    return isNonEmptyString(senderHandle) ? [senderHandle] : undefined;
   }
 
   private async selectDeliverableRecipients(
     workspaceId: string,
-    emailingDomain: EmailingDomainEntity,
+    senderHandle: string,
     emailContent: EmailingDomainEmailContent,
   ): Promise<DeliverableRecipients> {
     const allRecipients = [
@@ -321,7 +298,7 @@ export class EmailingDomainSenderService {
 
     if (to.length === 0) {
       throw new EmailingDomainDriverException(
-        `All primary recipients are suppressed for emailing domain ${emailingDomain.domain}`,
+        `All primary recipients are suppressed for email channel ${senderHandle}`,
         EmailingDomainDriverExceptionCode.ALL_RECIPIENTS_SUPPRESSED,
       );
     }

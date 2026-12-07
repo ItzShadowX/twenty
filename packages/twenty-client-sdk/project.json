@@ -13,8 +13,11 @@
       "outputs": ["{projectRoot}/dist"],
       "options": {
         "cwd": "{projectRoot}",
+        "env": {
+          "NODE_ENV": "production"
+        },
         "commands": [
-          "npx rimraf dist && NODE_ENV=production npx vite build && NODE_ENV=production npx vite build -c vite.metadata.config.ts",
+          "npx rimraf dist && npx vite build && npx vite build -c vite.metadata.config.ts",
           "tsgo -p tsconfig.lib.json --declaration --emitDeclarationOnly --noEmit false --outDir dist --rootDir src && npx tsc-alias -p tsconfig.lib.json --outDir dist"
         ],
         "parallel": false

@@ -15,6 +15,8 @@ import { type WorkflowLogicFunctionActionSettings } from 'src/modules/workflow/w
 import { type WorkflowMcpToolActionSettings } from 'src/modules/workflow/workflow-executor/workflow-actions/mcp-tool/types/workflow-mcp-tool-action-settings.type';
 import { type WorkflowSendEmailActionSettings } from 'src/modules/workflow/workflow-executor/workflow-actions/mail-sender/types/workflow-send-email-action-settings.type';
 import { type WorkflowSendChatMessageActionSettings } from 'src/modules/workflow/workflow-executor/workflow-actions/send-chat-message/types/workflow-send-chat-message-action-settings.type';
+import { type WorkflowSendLinkedInConnectionActionSettings } from 'src/modules/workflow/workflow-executor/workflow-actions/send-linkedin-connection/types/workflow-send-linkedin-connection-action-settings.type';
+import { type WorkflowSendLinkedInDmActionSettings } from 'src/modules/workflow/workflow-executor/workflow-actions/send-linkedin-dm/types/workflow-send-linkedin-dm-action-settings.type';
 import {
   type WorkflowCreateRecordActionSettings,
   type WorkflowDeleteRecordActionSettings,
@@ -66,6 +68,16 @@ export type WorkflowDraftEmailAction = BaseWorkflowAction & {
 export type WorkflowSendChatMessageAction = BaseWorkflowAction & {
   type: WorkflowActionType.SEND_CHAT_MESSAGE;
   settings: WorkflowSendChatMessageActionSettings;
+};
+
+export type WorkflowSendLinkedInDmAction = BaseWorkflowAction & {
+  type: WorkflowActionType.SEND_LINKEDIN_DM;
+  settings: WorkflowSendLinkedInDmActionSettings;
+};
+
+export type WorkflowSendLinkedInConnectionAction = BaseWorkflowAction & {
+  type: WorkflowActionType.SEND_LINKEDIN_CONNECTION;
+  settings: WorkflowSendLinkedInConnectionActionSettings;
 };
 
 export type WorkflowCreateCalendarEventAction = BaseWorkflowAction & {
@@ -159,6 +171,8 @@ export type WorkflowAction =
   | WorkflowSendEmailAction
   | WorkflowDraftEmailAction
   | WorkflowSendChatMessageAction
+  | WorkflowSendLinkedInDmAction
+  | WorkflowSendLinkedInConnectionAction
   | WorkflowCreateCalendarEventAction
   | WorkflowCreateRecordAction
   | WorkflowUpdateRecordAction

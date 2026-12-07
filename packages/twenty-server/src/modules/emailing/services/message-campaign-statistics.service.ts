@@ -121,7 +121,8 @@ export class MessageCampaignStatisticsService {
       workspaceId,
       campaignId,
       engagementCounts,
-      deliveredCount: counts.deliveredCount,
+      denominatorCount:
+        counts.deliveredCount > 0 ? counts.deliveredCount : counts.sentCount,
     });
   }
 
@@ -219,12 +220,12 @@ export class MessageCampaignStatisticsService {
     workspaceId,
     campaignId,
     engagementCounts,
-    deliveredCount,
+    denominatorCount,
   }: {
     workspaceId: string;
     campaignId: string;
     engagementCounts: CampaignEngagementCounts;
-    deliveredCount: number;
+    denominatorCount: number;
   }): Promise<void> {
     await this.workspaceOrmManager.executeInWorkspaceContext(async () => {
       const campaignRepository =
@@ -251,12 +252,12 @@ export class MessageCampaignStatisticsService {
         uniqueClickCount: engagementCounts.uniqueClickCount,
         clickRate: this.computeRate(
           engagementCounts.uniqueClickCount,
-          deliveredCount,
+          denominatorCount,
         ),
         uniqueOpenCount: engagementCounts.uniqueOpenCount,
         openRate: this.computeRate(
           engagementCounts.uniqueOpenCount,
-          deliveredCount,
+          denominatorCount,
         ),
       };
 
@@ -275,11 +276,11 @@ export class MessageCampaignStatisticsService {
     }, buildSystemAuthContext(workspaceId));
   }
 
-  private computeRate(count: number, deliveredCount: number): number {
-    if (deliveredCount === 0) {
+  private computeRate(count: number, denominatorCount: number): number {
+    if (denominatorCount === 0) {
       return 0;
     }
 
-    return count / deliveredCount;
+    return count / denominatorCount;
   }
 }

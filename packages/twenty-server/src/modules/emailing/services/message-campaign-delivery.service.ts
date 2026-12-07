@@ -280,7 +280,7 @@ export class MessageCampaignDeliveryService {
       campaignId,
       messageId,
       recipientEmail,
-      emailingDomainId,
+      messageChannelId,
       userWorkspaceId,
     } = data;
 
@@ -319,7 +319,7 @@ export class MessageCampaignDeliveryService {
       claimToken,
       campaignId,
       workspaceId,
-      emailingDomainId,
+      messageChannelId,
       email: {
         from: fromAddress,
         to: [recipientEmail],
@@ -406,20 +406,20 @@ export class MessageCampaignDeliveryService {
     claimToken,
     campaignId,
     workspaceId,
-    emailingDomainId,
+    messageChannelId,
     email,
   }: {
     messageId: string;
     claimToken: string;
     campaignId: string;
     workspaceId: string;
-    emailingDomainId: string;
+    messageChannelId: string;
     email: EmailingDomainEmailContent;
   }): Promise<EmailingDomainSendEmailResult | null> {
     try {
       return await this.emailingDomainSenderService.sendEmail(
         workspaceId,
-        emailingDomainId,
+        messageChannelId,
         email,
       );
     } catch (error) {
