@@ -12,6 +12,19 @@ import {
 export const extractCsrfTokenFromJsessionId = (jsessionId: string): string =>
   jsessionId.trim().replace(/^"+|"+$/g, '');
 
+export const toLinkedInMailboxUrn = (memberUrn: string): string => {
+  const trimmed = memberUrn.trim();
+
+  if (trimmed.startsWith('urn:li:fs_miniProfile:')) {
+    return trimmed.replace('urn:li:fs_miniProfile:', 'urn:li:fsd_profile:');
+  }
+
+  return trimmed;
+};
+
+export const encodeRestLiParam = (value: string): string =>
+  encodeURIComponent(value).replace(/\(/g, '%28').replace(/\)/g, '%29');
+
 export const extractLinkedInVanitySlug = (
   urlOrHandle: string,
 ): string | null => {
@@ -78,11 +91,68 @@ const getStringField = (
     : null;
 };
 
+const getAttributedText = (value: unknown): string | null => {
+  if (typeof value === 'string' && isNonEmptyString(value.trim())) {
+    return value.trim();
+  }
+
+  if (isPlainObject(value)) {
+    return getStringField(value, 'text');
+  }
+
+  return null;
+};
+
 const extractMiniProfile = (
   raw: unknown,
 ): LinkedInParticipantInfo | null => {
   if (!isPlainObject(raw)) {
     return null;
+  }
+
+  // Handle voyagerMessagingGraphQL MessagingParticipant shape
+  if (isPlainObject(raw.participantType)) {
+    const participantType = raw.participantType;
+    const hostIdentityUrn =
+      getStringField(raw, 'hostIdentityUrn') ??
+      getStringField(raw, 'backendUrn') ??
+      getStringField(raw, 'entityUrn');
+
+    if (isPlainObject(participantType.member)) {
+      const member = participantType.member;
+      const firstName = getAttributedText(member.firstName) ?? '';
+      const lastName = getAttributedText(member.lastName) ?? '';
+      const fullName = `${firstName} ${lastName}`.trim();
+      const rawProfileUrl = getStringField(member, 'profileUrl');
+      const resolvedUrn = hostIdentityUrn ?? rawProfileUrl ?? '';
+
+      if (!isNonEmptyString(resolvedUrn)) {
+        return null;
+      }
+
+      const profileUrl = isDefined(rawProfileUrl)
+        ? normalizeLinkedInProfileUrl(rawProfileUrl)
+        : resolvedUrn;
+
+      return {
+        urn: toLinkedInMailboxUrn(resolvedUrn),
+        name: isNonEmptyString(fullName) ? fullName : profileUrl,
+        profileUrl,
+      };
+    }
+
+    if (isPlainObject(participantType.organization)) {
+      const org = participantType.organization;
+      const orgName = getAttributedText(org.name) ?? 'LinkedIn Organization';
+      const orgUrl =
+        getStringField(org, 'pageUrl') ?? hostIdentityUrn ?? orgName;
+
+      return {
+        urn: hostIdentityUrn ?? orgUrl,
+        name: orgName,
+        profileUrl: orgUrl,
+      };
+    }
   }
 
   const nestedMiniProfile = isPlainObject(raw.miniProfile)
@@ -183,7 +253,20 @@ export const parseVoyagerConversationsResponse = (
     return [];
   }
 
-  const elements = Array.isArray(data.elements) ? data.elements : [];
+  const graphData = isPlainObject(data.data) ? data.data : null;
+  const bySyncToken =
+    isDefined(graphData) && isPlainObject(graphData.messengerConversationsBySyncToken)
+      ? graphData.messengerConversationsBySyncToken
+      : isDefined(graphData) &&
+          isPlainObject(graphData.messengerConversationsByCategoryQuery)
+        ? graphData.messengerConversationsByCategoryQuery
+        : null;
+
+  const elements = isDefined(bySyncToken) && Array.isArray(bySyncToken.elements)
+    ? bySyncToken.elements
+    : Array.isArray(data.elements)
+      ? data.elements
+      : [];
   const conversations: LinkedInConversationSummary[] = [];
 
   for (const element of elements) {
@@ -200,9 +283,11 @@ export const parseVoyagerConversationsResponse = (
     const lastActivityAtMs =
       typeof element.lastActivityAt === 'number' ? element.lastActivityAt : 0;
 
-    const rawParticipants = Array.isArray(element.participants)
-      ? element.participants
-      : [];
+    const rawParticipants = Array.isArray(element.conversationParticipants)
+      ? element.conversationParticipants
+      : Array.isArray(element.participants)
+        ? element.participants
+        : [];
     const participants: LinkedInParticipantInfo[] = [];
 
     for (const rawParticipant of rawParticipants) {
@@ -232,7 +317,17 @@ export const parseVoyagerEventsResponse = (
     return [];
   }
 
-  const elements = Array.isArray(data.elements) ? data.elements : [];
+  const graphData = isPlainObject(data.data) ? data.data : null;
+  const bySyncToken =
+    isDefined(graphData) && isPlainObject(graphData.messengerMessagesBySyncToken)
+      ? graphData.messengerMessagesBySyncToken
+      : null;
+
+  const elements = isDefined(bySyncToken) && Array.isArray(bySyncToken.elements)
+    ? bySyncToken.elements
+    : Array.isArray(data.elements)
+      ? data.elements
+      : [];
   const messages: LinkedInVoyagerMessage[] = [];
 
   for (const element of elements) {
@@ -240,14 +335,63 @@ export const parseVoyagerEventsResponse = (
       continue;
     }
 
-    const externalId = getStringField(element, 'entityUrn');
+    const externalId =
+      getStringField(element, 'backendUrn') ??
+      getStringField(element, 'entityUrn');
+
+    if (!isDefined(externalId)) {
+      continue;
+    }
+
+    // Handle voyagerMessagingGraphQL Message shape
+    if (isPlainObject(element.body) || isDefined(element.deliveredAt)) {
+      const text =
+        getAttributedText(element.body) ??
+        getStringField(element, 'renderContentFallbackText') ??
+        '';
+
+      if (!isNonEmptyString(text)) {
+        continue;
+      }
+
+      const sender =
+        extractMiniProfile(element.sender) ?? extractMiniProfile(element.actor);
+
+      if (!isDefined(sender)) {
+        continue;
+      }
+
+      const createdAtMs =
+        typeof element.deliveredAt === 'number' && element.deliveredAt > 0
+          ? element.deliveredAt
+          : Date.now();
+
+      const recipients = conversationParticipants.filter(
+        (participant) =>
+          toLinkedInMailboxUrn(participant.urn) !==
+            toLinkedInMailboxUrn(sender.urn) &&
+          participant.profileUrl !== sender.profileUrl,
+      );
+
+      messages.push({
+        externalId,
+        conversationUrn,
+        sender,
+        recipients,
+        text,
+        createdAtMs,
+      });
+
+      continue;
+    }
+
     const createdAtMs =
       typeof element.createdAt === 'number' ? element.createdAt : 0;
     const eventContent = isPlainObject(element.eventContent)
       ? element.eventContent
       : null;
 
-    if (!isDefined(externalId) || !isDefined(eventContent)) {
+    if (!isDefined(eventContent)) {
       continue;
     }
 

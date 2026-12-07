@@ -99,8 +99,14 @@ export class LinkedInMessageSendService {
     let sentResult: { externalId: string; sentAt: string };
 
     try {
+      const memberUrn =
+        connectedAccount.externalAccountId ??
+        (await this.voyagerClient.verifySession(credentials, clientOptions))
+          .memberUrn;
+
       sentResult = await this.voyagerClient.sendReplyToConversation(
         credentials,
+        memberUrn,
         conversationUrn,
         trimmedText,
         clientOptions,
@@ -220,8 +226,14 @@ export class LinkedInMessageSendService {
         recipientName = resolved.fullName;
       }
 
+      const memberUrn =
+        connectedAccount.externalAccountId ??
+        (await this.voyagerClient.verifySession(credentials, clientOptions))
+          .memberUrn;
+
       started = await this.voyagerClient.startConversationWithRecipient(
         credentials,
+        memberUrn,
         resolved.profileUrn,
         trimmedText,
         clientOptions,

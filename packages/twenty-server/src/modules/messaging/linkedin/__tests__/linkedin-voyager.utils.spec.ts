@@ -1,5 +1,6 @@
 import {
   computeJitteredNextPollDate,
+  encodeRestLiParam,
   extractCsrfTokenFromJsessionId,
   extractLinkedInVanitySlug,
   formatProxyHostDisplay,
@@ -7,6 +8,7 @@ import {
   parseVoyagerConversationsResponse,
   parseVoyagerEventsResponse,
   parseVoyagerMeResponse,
+  toLinkedInMailboxUrn,
 } from 'src/modules/messaging/linkedin/utils/linkedin-voyager.utils';
 
 describe('linkedin-voyager.utils', () => {
@@ -142,6 +144,92 @@ describe('linkedin-voyager.utils', () => {
       expect(messages[0].sender.profileUrl).toBe(
         'https://www.linkedin.com/in/them-user',
       );
+      expect(messages[0].recipients).toHaveLength(1);
+      expect(messages[0].recipients[0].profileUrl).toBe(
+        'https://www.linkedin.com/in/me-user',
+      );
+    });
+
+    it('parses voyagerMessagingGraphQL conversations and messages shapes', () => {
+      expect(toLinkedInMailboxUrn('urn:li:fs_miniProfile:ACoAA123')).toBe(
+        'urn:li:fsd_profile:ACoAA123',
+      );
+      expect(encodeRestLiParam('urn:li:msg_conversation:(a,b)')).toContain(
+        '%28a%2Cb%29',
+      );
+
+      const conversations = parseVoyagerConversationsResponse({
+        data: {
+          messengerConversationsBySyncToken: {
+            elements: [
+              {
+                entityUrn:
+                  'urn:li:msg_conversation:(urn:li:fsd_profile:ACoAA1,2-xyz)',
+                lastActivityAt: 1_796_486_862_239,
+                conversationParticipants: [
+                  {
+                    hostIdentityUrn: 'urn:li:fsd_profile:ACoAA1',
+                    participantType: {
+                      member: {
+                        profileUrl: 'https://www.linkedin.com/in/me-user',
+                        firstName: { text: 'Me' },
+                        lastName: { text: 'User' },
+                      },
+                    },
+                  },
+                  {
+                    hostIdentityUrn: 'urn:li:fsd_profile:ACoAA2',
+                    participantType: {
+                      member: {
+                        profileUrl: 'https://www.linkedin.com/in/other-user',
+                        firstName: { text: 'Other' },
+                        lastName: { text: 'Person' },
+                      },
+                    },
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      });
+
+      expect(conversations).toHaveLength(1);
+      expect(conversations[0].participants).toHaveLength(2);
+
+      const messages = parseVoyagerEventsResponse(
+        {
+          data: {
+            messengerMessagesBySyncToken: {
+              elements: [
+                {
+                  entityUrn: 'urn:li:msg_message:(urn:li:fsd_profile:ACoAA1,1)',
+                  backendUrn: 'urn:li:messagingMessage:2-msg1',
+                  deliveredAt: 1_796_486_862_239,
+                  body: { text: 'GraphQL LinkedIn DM' },
+                  sender: {
+                    hostIdentityUrn: 'urn:li:fsd_profile:ACoAA2',
+                    participantType: {
+                      member: {
+                        profileUrl: 'https://www.linkedin.com/in/other-user',
+                        firstName: { text: 'Other' },
+                        lastName: { text: 'Person' },
+                      },
+                    },
+                  },
+                },
+              ],
+            },
+          },
+        },
+        conversations[0].conversationUrn,
+        conversations[0].participants,
+      );
+
+      expect(messages).toHaveLength(1);
+      expect(messages[0].externalId).toBe('urn:li:messagingMessage:2-msg1');
+      expect(messages[0].text).toBe('GraphQL LinkedIn DM');
+      expect(messages[0].sender.name).toBe('Other Person');
       expect(messages[0].recipients).toHaveLength(1);
       expect(messages[0].recipients[0].profileUrl).toBe(
         'https://www.linkedin.com/in/me-user',

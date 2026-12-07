@@ -27,6 +27,7 @@ import { type LinkedInVoyagerMessage } from 'src/modules/messaging/linkedin/type
 import {
   computeJitteredNextPollDate,
   normalizeLinkedInProfileUrl,
+  toLinkedInMailboxUrn,
 } from 'src/modules/messaging/linkedin/utils/linkedin-voyager.utils';
 
 @Injectable()
@@ -91,8 +92,14 @@ export class LinkedInMessageImportService {
       this.credentialsService.buildClientOptions(connectedAccount);
 
     try {
+      const memberUrn =
+        connectedAccount.externalAccountId ??
+        (await this.voyagerClient.verifySession(credentials, clientOptions))
+          .memberUrn;
+
       const conversations = await this.voyagerClient.fetchConversations(
         credentials,
+        memberUrn,
         clientOptions,
       );
       const lastCursorMs = config.lastSyncCursorMs ?? 0;
@@ -226,7 +233,9 @@ export class LinkedInMessageImportService {
     const isOutgoing =
       normalizeLinkedInProfileUrl(message.sender.profileUrl) ===
         ownProfileUrl ||
-      (isDefined(ownMemberUrn) && message.sender.urn === ownMemberUrn);
+      (isDefined(ownMemberUrn) &&
+        toLinkedInMailboxUrn(message.sender.urn) ===
+          toLinkedInMailboxUrn(ownMemberUrn));
 
     return {
       externalId: message.externalId,

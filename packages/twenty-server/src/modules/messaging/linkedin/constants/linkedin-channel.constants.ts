@@ -18,6 +18,11 @@ export const LINKEDIN_REQUEST_TIMEOUT_MS = 20_000;
 export const LINKEDIN_MAX_CONVERSATIONS_PER_SYNC = 20;
 export const LINKEDIN_MAX_EVENTS_PER_CONVERSATION = 20;
 
+export const LINKEDIN_MESSENGER_CONVERSATIONS_QUERY_ID =
+  'messengerConversations.05bbed349f58585b3270fc478e2fc81c';
+export const LINKEDIN_MESSENGER_MESSAGES_QUERY_ID =
+  'messengerMessages.b88ffdf26effae7a346a4df9ee0e764c';
+
 export const LINKEDIN_LOGIN_URL = 'https://www.linkedin.com/login';
 export const LINKEDIN_LOGIN_VIEWPORT_WIDTH = 1024;
 export const LINKEDIN_LOGIN_VIEWPORT_HEIGHT = 680;
