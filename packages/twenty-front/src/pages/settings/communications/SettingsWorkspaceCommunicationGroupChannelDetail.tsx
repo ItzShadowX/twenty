@@ -63,6 +63,8 @@ export const SettingsWorkspaceCommunicationGroupChannelDetail = () => {
   const [displayNameDraft, setDisplayNameDraft] = useState<string | null>(null);
   const [connectionState, setConnectionState] =
     useState<WorkspaceSmtpImapFormState | null>(null);
+  const [loadedChannelId, setLoadedChannelId] = useState<string | null>(null);
+  const [formResetVersion, setFormResetVersion] = useState(0);
 
   const tabListComponentInstanceId = `${EMAIL_GROUP_CHANNEL_TAB_LIST_ID}-${messageChannelId}`;
   const tabs = [
@@ -92,12 +94,15 @@ export const SettingsWorkspaceCommunicationGroupChannelDetail = () => {
     channel?.connectedAccount?.connectionParameters ?? null;
 
   useEffect(() => {
-    if (isDefined(channel) && !isDefined(connectionState)) {
+    if (isDefined(channel) && loadedChannelId !== channel.id) {
+      setLoadedChannelId(channel.id);
+      setDisplayNameDraft(null);
       setConnectionState(
         createInitialWorkspaceSmtpImapFormState(existingConnectionParameters),
       );
+      setFormResetVersion((version) => version + 1);
     }
-  }, [channel, connectionState, existingConnectionParameters]);
+  }, [channel, existingConnectionParameters, loadedChannelId]);
 
   if (loading) {
     return <SettingsSkeletonLoader />;
@@ -127,16 +132,20 @@ export const SettingsWorkspaceCommunicationGroupChannelDetail = () => {
       return;
     }
 
-    const result = await updateEmailGroupChannel({
-      id: channel.id,
-      displayName: trimmed.length > 0 ? trimmed : null,
-    });
-
-    if (isDefined(result.data)) {
-      enqueueToast({
-        status: 'success',
-        children: t`Sender name updated`,
+    try {
+      const result = await updateEmailGroupChannel({
+        id: channel.id,
+        displayName: trimmed.length > 0 ? trimmed : null,
       });
+
+      if (isDefined(result.data)) {
+        enqueueToast({
+          status: 'success',
+          children: t`Sender name updated`,
+        });
+      }
+    } catch {
+      // Error toast is already displayed by useUpdateEmailGroupChannel
     }
   };
 
@@ -146,32 +155,41 @@ export const SettingsWorkspaceCommunicationGroupChannelDetail = () => {
       existingConnectionParameters,
     );
 
-    const result = await updateEmailGroupChannel({
-      id: channel.id,
-      connectionParameters,
-    });
-
-    if (isDefined(result.data)) {
-      setConnectionState(
-        createInitialWorkspaceSmtpImapFormState(
-          result.data.updateEmailGroupChannel.connectedAccount
-            ?.connectionParameters ?? existingConnectionParameters,
-        ),
-      );
-      enqueueToast({
-        status: 'success',
-        children: t`Connection settings updated`,
+    try {
+      const result = await updateEmailGroupChannel({
+        id: channel.id,
+        connectionParameters,
       });
+
+      if (isDefined(result.data)) {
+        setConnectionState(
+          createInitialWorkspaceSmtpImapFormState(
+            result.data.updateEmailGroupChannel.connectedAccount
+              ?.connectionParameters ?? existingConnectionParameters,
+          ),
+        );
+        setFormResetVersion((version) => version + 1);
+        enqueueToast({
+          status: 'success',
+          children: t`Connection settings updated`,
+        });
+      }
+    } catch {
+      // Error toast is already displayed by useUpdateEmailGroupChannel
     }
   };
 
   const handleDelete = async () => {
-    await deleteEmailGroupChannel(channel.id);
-    enqueueToast({
-      status: 'success',
-      children: t`Email channel deleted`,
-    });
-    navigateSettings(SettingsPath.WorkspaceCommunications);
+    try {
+      await deleteEmailGroupChannel(channel.id);
+      enqueueToast({
+        status: 'success',
+        children: t`Email channel deleted`,
+      });
+      navigateSettings(SettingsPath.WorkspaceCommunications);
+    } catch {
+      // Error toast is already displayed by useDeleteEmailGroupChannel
+    }
   };
 
   return (
@@ -237,6 +255,7 @@ export const SettingsWorkspaceCommunicationGroupChannelDetail = () => {
 
             <Section.Root>
               <SettingsWorkspaceEmailChannelSmtpImapForm
+                key={`${channel.id}-${formResetVersion}`}
                 value={effectiveConnectionState}
                 onChange={setConnectionState}
                 existing={existingConnectionParameters}

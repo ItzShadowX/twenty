@@ -33,6 +33,7 @@ import { useSettingsActiveTabId } from '@/settings/components/layout/useSettings
 import {
   createInitialLinkedInFormState,
   isLinkedInFormValid,
+  isLinkedInProxyUrlValid,
   type LinkedInChannelFormState,
   SettingsWorkspaceLinkedInForm,
 } from '@/settings/workspace/components/SettingsWorkspaceLinkedInForm';
@@ -162,6 +163,8 @@ export const SettingsWorkspaceLinkedInChannelDetail = () => {
   const [formState, setFormState] = useState<LinkedInChannelFormState | null>(
     null,
   );
+  const [loadedChannelId, setLoadedChannelId] = useState<string | null>(null);
+  const [formResetVersion, setFormResetVersion] = useState(0);
 
   const tabListComponentInstanceId = `${LINKEDIN_CHANNEL_TAB_LIST_ID}-${messageChannelId}`;
   const tabs = [
@@ -184,10 +187,13 @@ export const SettingsWorkspaceLinkedInChannelDetail = () => {
   const channel = channels.find((item) => item.id === messageChannelId);
 
   useEffect(() => {
-    if (isDefined(channel) && !isDefined(formState)) {
+    if (isDefined(channel) && loadedChannelId !== channel.id) {
+      setLoadedChannelId(channel.id);
+      setDisplayNameDraft(null);
       setFormState(createInitialLinkedInFormState(channel));
+      setFormResetVersion((version) => version + 1);
     }
-  }, [channel, formState]);
+  }, [channel, loadedChannelId]);
 
   if (loading) {
     return <SettingsSkeletonLoader />;
@@ -200,6 +206,8 @@ export const SettingsWorkspaceLinkedInChannelDetail = () => {
   const effectiveFormState =
     formState ?? createInitialLinkedInFormState(channel);
   const canSaveConnection = isLinkedInFormValid(effectiveFormState) && !updating;
+  const canLaunchReconnect =
+    !updating && isLinkedInProxyUrlValid(effectiveFormState.proxyUrl);
 
   const commitDisplayName = async () => {
     const trimmed = (displayNameDraft ?? channel.displayName ?? '').trim();
@@ -211,16 +219,20 @@ export const SettingsWorkspaceLinkedInChannelDetail = () => {
       return;
     }
 
-    const result = await updateLinkedInChannel({
-      id: channel.id,
-      displayName: trimmed.length > 0 ? trimmed : null,
-    });
-
-    if (isDefined(result.data)) {
-      enqueueToast({
-        status: 'success',
-        children: t`Display name updated`,
+    try {
+      const result = await updateLinkedInChannel({
+        id: channel.id,
+        displayName: trimmed.length > 0 ? trimmed : null,
       });
+
+      if (isDefined(result.data)) {
+        enqueueToast({
+          status: 'success',
+          children: t`Display name updated`,
+        });
+      }
+    } catch {
+      // Error toast is already displayed by useUpdateLinkedInChannel
     }
   };
 
@@ -228,100 +240,124 @@ export const SettingsWorkspaceLinkedInChannelDetail = () => {
     const trimmedProxy = effectiveFormState.proxyUrl.trim();
     const trimmedTimezone = effectiveFormState.timezone.trim();
 
-    const result = await updateLinkedInChannel({
-      id: channel.id,
-      ...(effectiveFormState.clearProxy
-        ? { clearProxy: true }
-        : isNonEmptyString(trimmedProxy)
-          ? { proxyUrl: trimmedProxy }
+    try {
+      const result = await updateLinkedInChannel({
+        id: channel.id,
+        ...(effectiveFormState.clearProxy
+          ? { clearProxy: true }
+          : isNonEmptyString(trimmedProxy)
+            ? { proxyUrl: trimmedProxy }
+            : {}),
+        dailySendLimit: Number.parseInt(effectiveFormState.dailySendLimit, 10),
+        hourlySendLimit: Number.parseInt(
+          effectiveFormState.hourlySendLimit,
+          10,
+        ),
+        dailyNewConversationLimit: Number.parseInt(
+          effectiveFormState.dailyNewConversationLimit,
+          10,
+        ),
+        isWarmupEnabled: effectiveFormState.isWarmupEnabled,
+        pollIntervalMinutes: Number.parseInt(
+          effectiveFormState.pollIntervalMinutes,
+          10,
+        ),
+        activeHoursEnabled: effectiveFormState.activeHoursEnabled,
+        activeHoursStart: Number.parseInt(
+          effectiveFormState.activeHoursStart,
+          10,
+        ),
+        activeHoursEnd: Number.parseInt(effectiveFormState.activeHoursEnd, 10),
+        ...(isNonEmptyString(trimmedTimezone)
+          ? { timezone: trimmedTimezone }
           : {}),
-      dailySendLimit: Number.parseInt(effectiveFormState.dailySendLimit, 10),
-      hourlySendLimit: Number.parseInt(effectiveFormState.hourlySendLimit, 10),
-      dailyNewConversationLimit: Number.parseInt(
-        effectiveFormState.dailyNewConversationLimit,
-        10,
-      ),
-      isWarmupEnabled: effectiveFormState.isWarmupEnabled,
-      pollIntervalMinutes: Number.parseInt(
-        effectiveFormState.pollIntervalMinutes,
-        10,
-      ),
-      activeHoursEnabled: effectiveFormState.activeHoursEnabled,
-      activeHoursStart: Number.parseInt(
-        effectiveFormState.activeHoursStart,
-        10,
-      ),
-      activeHoursEnd: Number.parseInt(effectiveFormState.activeHoursEnd, 10),
-      ...(isNonEmptyString(trimmedTimezone)
-        ? { timezone: trimmedTimezone }
-        : {}),
-    });
-
-    if (isDefined(result.data)) {
-      setFormState(
-        createInitialLinkedInFormState(result.data.updateLinkedInChannel),
-      );
-      enqueueToast({
-        status: 'success',
-        children: t`LinkedIn connection updated`,
       });
+
+      if (isDefined(result.data)) {
+        setFormState(
+          createInitialLinkedInFormState(result.data.updateLinkedInChannel),
+        );
+        setFormResetVersion((version) => version + 1);
+        enqueueToast({
+          status: 'success',
+          children: t`LinkedIn connection updated`,
+        });
+      }
+    } catch {
+      // Error toast is already displayed by useUpdateLinkedInChannel
     }
   };
 
   const handleToggleSyncEnabled = async (nextValue: boolean) => {
-    const result = await updateLinkedInChannel({
-      id: channel.id,
-      isSyncEnabled: nextValue,
-    });
-
-    if (isDefined(result.data)) {
-      enqueueToast({
-        status: 'success',
-        children: nextValue
-          ? t`LinkedIn sync enabled`
-          : t`LinkedIn sync paused`,
+    try {
+      const result = await updateLinkedInChannel({
+        id: channel.id,
+        isSyncEnabled: nextValue,
       });
+
+      if (isDefined(result.data)) {
+        enqueueToast({
+          status: 'success',
+          children: nextValue
+            ? t`LinkedIn sync enabled`
+            : t`LinkedIn sync paused`,
+        });
+      }
+    } catch {
+      // Error toast is already displayed by useUpdateLinkedInChannel
     }
   };
 
   const handleToggleAutoCreation = async (nextValue: boolean) => {
-    const result = await updateLinkedInChannel({
-      id: channel.id,
-      isContactAutoCreationEnabled: nextValue,
-    });
-
-    if (isDefined(result.data)) {
-      enqueueToast({
-        status: 'success',
-        children: t`Contact auto-creation setting updated`,
+    try {
+      const result = await updateLinkedInChannel({
+        id: channel.id,
+        isContactAutoCreationEnabled: nextValue,
       });
+
+      if (isDefined(result.data)) {
+        enqueueToast({
+          status: 'success',
+          children: t`Contact auto-creation setting updated`,
+        });
+      }
+    } catch {
+      // Error toast is already displayed by useUpdateLinkedInChannel
     }
   };
 
   const handleSyncNow = async () => {
-    const result = await triggerLinkedInChannelSync(channel.id);
+    try {
+      const result = await triggerLinkedInChannelSync(channel.id);
 
-    if (result.data?.triggerLinkedInChannelSync) {
-      enqueueToast({
-        status: 'success',
-        children: t`LinkedIn sync queued`,
-      });
+      if (result.data?.triggerLinkedInChannelSync) {
+        enqueueToast({
+          status: 'success',
+          children: t`LinkedIn sync queued`,
+        });
+      }
+    } catch {
+      // Error toast is already displayed by useTriggerLinkedInChannelSync
     }
   };
 
   const handleDelete = async () => {
-    await deleteLinkedInChannel(channel.id);
-    enqueueToast({
-      status: 'success',
-      children: t`LinkedIn account deleted`,
-    });
-    navigateSettings(
-      SettingsPath.WorkspaceCommunications,
-      undefined,
-      undefined,
-      undefined,
-      SETTINGS_COMMUNICATION_TABS.TABS_IDS.LINKEDIN,
-    );
+    try {
+      await deleteLinkedInChannel(channel.id);
+      enqueueToast({
+        status: 'success',
+        children: t`LinkedIn account deleted`,
+      });
+      navigateSettings(
+        SettingsPath.WorkspaceCommunications,
+        undefined,
+        undefined,
+        undefined,
+        SETTINGS_COMMUNICATION_TABS.TABS_IDS.LINKEDIN,
+      );
+    } catch {
+      // Error toast is already displayed by useDeleteLinkedInChannel
+    }
   };
 
   const lastSyncedLabel = channel.syncedAt
@@ -587,6 +623,7 @@ export const SettingsWorkspaceLinkedInChannelDetail = () => {
 
             <Section.Root>
               <SettingsWorkspaceLinkedInForm
+                key={`${channel.id}-${formResetVersion}`}
                 value={effectiveFormState}
                 onChange={setFormState}
                 existing={channel}
@@ -597,7 +634,7 @@ export const SettingsWorkspaceLinkedInChannelDetail = () => {
                   startIcon={<IconBrandLinkedin />}
                   variant="outline"
                   size="sm"
-                  disabled={updating}
+                  disabled={!canLaunchReconnect}
                   onClick={() =>
                     openDialog(RECONNECT_LINKEDIN_BROWSER_LOGIN_MODAL_ID)
                   }

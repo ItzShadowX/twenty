@@ -30,7 +30,9 @@ export class CalDavClientProvider {
 
     if (
       !isDefined(connectedAccount) ||
-      connectedAccount.provider !== ConnectedAccountProvider.IMAP_SMTP_CALDAV ||
+      (connectedAccount.provider !==
+        ConnectedAccountProvider.IMAP_SMTP_CALDAV &&
+        connectedAccount.provider !== ConnectedAccountProvider.EMAIL_GROUP) ||
       !isDefined(connectedAccount.connectionParameters?.CALDAV)
     ) {
       throw new CalendarEventImportDriverException(

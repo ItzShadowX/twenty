@@ -8,8 +8,10 @@ import { In, IsNull, Repository } from 'typeorm';
 
 import {
   MessageChannelSyncStage,
+  MessageChannelType,
   WebhookSubscriptionStatus,
 } from 'twenty-shared/types';
+import { isDefined } from 'twenty-shared/utils';
 import { SentryCronMonitor } from 'src/engine/core-modules/cron/sentry-cron-monitor.decorator';
 import { ExceptionHandlerService } from 'src/engine/core-modules/exception-handler/exception-handler.service';
 import { InjectMessageQueue } from 'src/engine/core-modules/message-queue/decorators/message-queue.decorator';
@@ -59,6 +61,7 @@ export class MessagingMessageListFetchCronJob {
             deletedAt: IsNull(),
           },
         },
+        relations: { connectedAccount: true },
       });
 
     const pendingMessageChannelsByWorkspaceId = groupBy(
@@ -72,6 +75,10 @@ export class MessagingMessageListFetchCronJob {
       try {
         const messageChannelsToSchedule = pendingMessageChannels.filter(
           (messageChannel) =>
+            (messageChannel.type !== MessageChannelType.EMAIL_GROUP ||
+              isDefined(
+                messageChannel.connectedAccount?.connectionParameters?.IMAP,
+              )) &&
             !isThrottled(
               toIsoStringOrNull(messageChannel.syncStageStartedAt),
               messageChannel.throttleFailureCount,

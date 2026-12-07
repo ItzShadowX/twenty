@@ -287,6 +287,7 @@ export class ApplicationMessageSendService {
         messageChannelId,
         messageThreadId,
         text: text ?? '',
+        idempotencyKey,
       });
     }
 
@@ -340,6 +341,8 @@ export class ApplicationMessageSendService {
         messageChannelId,
         personId,
         text,
+        callerAuthContext,
+        idempotencyKey,
       });
     }
 

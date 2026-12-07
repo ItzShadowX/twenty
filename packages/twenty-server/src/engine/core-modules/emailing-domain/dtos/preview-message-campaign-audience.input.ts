@@ -1,6 +1,6 @@
 import { Field, InputType } from '@nestjs/graphql';
 
-import { IsOptional, IsUUID } from 'class-validator';
+import { IsIn, IsOptional, IsUUID } from 'class-validator';
 
 @InputType()
 export class PreviewMessageCampaignAudienceInput {
@@ -12,4 +12,9 @@ export class PreviewMessageCampaignAudienceInput {
   @IsOptional()
   @IsUUID('4')
   unsubscribeTopicId?: string;
+
+  @Field(() => String, { nullable: true })
+  @IsOptional()
+  @IsIn(['email', 'linkedin'])
+  channelType?: 'email' | 'linkedin';
 }

@@ -42,23 +42,27 @@ export const SettingsAccountsNewEmailGroupChannel = () => {
     const connectionParameters =
       buildWorkspaceConnectionParametersPayload(connectionState);
 
-    const result = await createEmailGroupChannel({
-      handle: handle.trim(),
-      displayName:
-        trimmedDisplayName.length > 0 ? trimmedDisplayName : undefined,
-      connectionParameters,
-    });
-    const messageChannelId =
-      result.data?.createEmailGroupChannel.messageChannel.id;
+    try {
+      const result = await createEmailGroupChannel({
+        handle: handle.trim(),
+        displayName:
+          trimmedDisplayName.length > 0 ? trimmedDisplayName : undefined,
+        connectionParameters,
+      });
+      const messageChannelId =
+        result.data?.createEmailGroupChannel.messageChannel.id;
 
-    if (messageChannelId) {
-      enqueueToast({
-        status: 'success',
-        children: t`Email channel connected`,
-      });
-      navigate(SettingsPath.EmailGroupChannelDetail, {
-        messageChannelId,
-      });
+      if (messageChannelId) {
+        enqueueToast({
+          status: 'success',
+          children: t`Email channel connected`,
+        });
+        navigate(SettingsPath.EmailGroupChannelDetail, {
+          messageChannelId,
+        });
+      }
+    } catch {
+      // Error toast is already displayed by useCreateEmailGroupChannel
     }
   }, [
     connectionState,

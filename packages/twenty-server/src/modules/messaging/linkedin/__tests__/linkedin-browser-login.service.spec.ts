@@ -6,6 +6,7 @@ import { type LinkedInChannelDTO } from 'src/modules/messaging/linkedin/dtos/lin
 import { LinkedInChannelExceptionCode } from 'src/modules/messaging/linkedin/linkedin.exception';
 import {
   extractLinkedInQueryIdsFromUrl,
+  isAllowedBrowserLoginRequestUrl,
   isAuthenticatedLinkedInUrl,
   LinkedInBrowserLoginService,
   parsePlaywrightProxyConfig,
@@ -41,6 +42,32 @@ describe('LinkedInBrowserLoginService', () => {
       expect(
         extractLinkedInQueryIdsFromUrl('https://www.linkedin.com/feed/'),
       ).toEqual({});
+
+      expect(
+        extractLinkedInQueryIdsFromUrl(
+          'https://evil.example.com/voyagerMessagingGraphQL/graphql?queryId=messengerConversations.abc123',
+        ),
+      ).toEqual({});
+    });
+  });
+
+  describe('isAllowedBrowserLoginRequestUrl', () => {
+    it('allows LinkedIn HTTPS requests and blocks internal/non-allowlisted hosts', () => {
+      expect(
+        isAllowedBrowserLoginRequestUrl('https://www.linkedin.com/login'),
+      ).toBe(true);
+      expect(
+        isAllowedBrowserLoginRequestUrl('https://static.licdn.com/app.js'),
+      ).toBe(true);
+      expect(
+        isAllowedBrowserLoginRequestUrl('http://127.0.0.1:3000/graphql'),
+      ).toBe(false);
+      expect(
+        isAllowedBrowserLoginRequestUrl('http://169.254.169.254/latest/meta-data/'),
+      ).toBe(false);
+      expect(
+        isAllowedBrowserLoginRequestUrl('https://evil.example.com/phish'),
+      ).toBe(false);
     });
   });
 
@@ -55,10 +82,14 @@ describe('LinkedInBrowserLoginService', () => {
       });
     });
 
-    it('rejects unsupported proxy protocols', () => {
+    it('rejects unsupported proxy protocols and internal IP addresses', () => {
       expect(() =>
         parsePlaywrightProxyConfig('socks5://proxy.test:1080'),
       ).toThrow('Only http:// and https:// proxy URLs are supported');
+
+      expect(() =>
+        parsePlaywrightProxyConfig('http://127.0.0.1:8080'),
+      ).toThrow(/restricted internal/);
     });
   });
 

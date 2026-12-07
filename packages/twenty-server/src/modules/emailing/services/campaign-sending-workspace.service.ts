@@ -3,7 +3,10 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 
 import chunk from 'lodash.chunk';
-import { MessageChannelType } from 'twenty-shared/types';
+import {
+  ConnectedAccountProvider,
+  MessageChannelType,
+} from 'twenty-shared/types';
 import { WorkspaceActivationStatus } from 'twenty-shared/workspace';
 import { IsNull, Repository } from 'typeorm';
 
@@ -48,19 +51,29 @@ export class CampaignSendingWorkspaceService {
   }
 
   private async findSendingWorkspaceIds(): Promise<string[]> {
-    const emailGroupChannels = await this.messageChannelRepository.find({
+    const channels = await this.messageChannelRepository.find({
       select: { workspaceId: true },
-      where: {
-        type: MessageChannelType.EMAIL_GROUP,
-        workspace: {
-          deletedAt: IsNull(),
-          activationStatus: WorkspaceActivationStatus.ACTIVE,
+      where: [
+        {
+          type: MessageChannelType.EMAIL_GROUP,
+          workspace: {
+            deletedAt: IsNull(),
+            activationStatus: WorkspaceActivationStatus.ACTIVE,
+          },
         },
-      },
+        {
+          type: MessageChannelType.APP,
+          connectedAccount: {
+            provider: ConnectedAccountProvider.LINKEDIN,
+          },
+          workspace: {
+            deletedAt: IsNull(),
+            activationStatus: WorkspaceActivationStatus.ACTIVE,
+          },
+        },
+      ],
     });
 
-    return [
-      ...new Set(emailGroupChannels.map(({ workspaceId }) => workspaceId)),
-    ];
+    return [...new Set(channels.map(({ workspaceId }) => workspaceId))];
   }
 }

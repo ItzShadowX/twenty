@@ -325,4 +325,88 @@ describe('LinkedInVoyagerClientService', () => {
       message: expect.stringContaining('Already connected'),
     });
   });
+
+  it('blocks SSRF private/loopback proxy URLs', async () => {
+    await expect(
+      service.verifySession(credentials, {
+        proxyUrl: 'http://127.0.0.1:8080',
+      }),
+    ).rejects.toMatchObject({
+      code: LinkedInChannelExceptionCode.PROXY_ERROR,
+    });
+
+    await expect(
+      service.verifySession(credentials, {
+        proxyUrl: 'http://169.254.169.254:80',
+      }),
+    ).rejects.toMatchObject({
+      code: LinkedInChannelExceptionCode.PROXY_ERROR,
+    });
+  });
+
+  it('resolves profile URN from normalized included array and ignores non-profile URNs', async () => {
+    requestSpy.mockResolvedValueOnce({
+      status: 200,
+      headers: {},
+      data: {
+        elements: [],
+        included: [
+          {
+            entityUrn: 'urn:li:fsd_company:999',
+            name: 'Acme',
+          },
+          {
+            entityUrn: 'urn:li:fsd_profile:ACoTARGET',
+            publicIdentifier: 'ada-lovelace',
+            firstName: 'Ada',
+            lastName: 'Lovelace',
+          },
+        ],
+      },
+    });
+
+    const resolved = await service.resolveProfileUrnByVanity(
+      credentials,
+      'ada-lovelace',
+    );
+
+    expect(resolved).toEqual({
+      profileUrn: 'urn:li:fsd_profile:ACoTARGET',
+      fullName: 'Ada Lovelace',
+    });
+  });
+
+  it('trips circuit breaker on /login redirect and avoids tripping on non-auth 403 recipient blocks', async () => {
+    requestSpy.mockRejectedValueOnce(
+      new AxiosError('Found', 'ERR_BAD_REQUEST', undefined, undefined, {
+        status: 302,
+        statusText: 'Found',
+        headers: { location: 'https://www.linkedin.com/authwall' },
+        config: {} as never,
+        data: {},
+      }),
+    );
+
+    await expect(service.verifySession(credentials)).rejects.toMatchObject({
+      code: LinkedInChannelExceptionCode.CHECKPOINT_REQUIRED,
+      shouldTripCircuitBreaker: true,
+    });
+
+    requestSpy.mockRejectedValueOnce(
+      new AxiosError('Forbidden', 'ERR_BAD_REQUEST', undefined, undefined, {
+        status: 403,
+        statusText: 'Forbidden',
+        headers: {},
+        config: {} as never,
+        data: { message: 'Member cannot be messaged' },
+      }),
+    );
+
+    await expect(
+      service.sendConnectionRequest(credentials, 'urn:li:fsd_profile:ACoBLOCKED'),
+    ).rejects.toMatchObject({
+      code: LinkedInChannelExceptionCode.API_ERROR,
+      shouldTripCircuitBreaker: false,
+    });
+  });
 });

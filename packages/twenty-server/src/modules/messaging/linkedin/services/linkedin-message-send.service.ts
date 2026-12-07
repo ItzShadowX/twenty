@@ -12,6 +12,7 @@ import {
 import { isDefined } from 'twenty-shared/utils';
 import { In, Repository } from 'typeorm';
 
+import { type WorkspaceAuthContext } from 'src/engine/core-modules/auth/types/workspace-auth-context.type';
 import { CacheLockService } from 'src/engine/core-modules/cache-lock/cache-lock.service';
 import { InjectCacheStorage } from 'src/engine/core-modules/cache-storage/decorators/cache-storage.decorator';
 import { CacheStorageService } from 'src/engine/core-modules/cache-storage/services/cache-storage.service';
@@ -24,6 +25,7 @@ import { APP_INGESTION_LOCK_OPTIONS } from 'src/engine/metadata-modules/message-
 import { type SendAppChannelMessageOutput } from 'src/engine/metadata-modules/message-channel/dtos/send-app-channel-message.output';
 import { MessageChannelEntity } from 'src/engine/metadata-modules/message-channel/entities/message-channel.entity';
 import { buildAppIngestionLockKey } from 'src/engine/metadata-modules/message-channel/utils/build-app-ingestion-lock-key.util';
+import { PermissionsException } from 'src/engine/permissions/permissions.exception';
 import { WorkspaceOrmManager } from 'src/engine/twenty-orm/workspace-orm.manager';
 import { buildSystemAuthContext } from 'src/engine/twenty-orm/utils/build-system-auth-context.util';
 import { PersonHandleFieldService } from 'src/modules/match-participant/person-handle-field/person-handle-field.service';
@@ -31,6 +33,7 @@ import { MessageDirection } from 'src/modules/messaging/common/enums/message-dir
 import { type MessageChannelMessageAssociationWorkspaceEntity } from 'src/modules/messaging/common/standard-objects/message-channel-message-association.workspace-entity';
 import { type MessageParticipantWorkspaceEntity } from 'src/modules/messaging/common/standard-objects/message-participant.workspace-entity';
 import { type MessageThreadTargetWorkspaceEntity } from 'src/modules/messaging/common/standard-objects/message-thread-target.workspace-entity';
+import { type MessageThreadWorkspaceEntity } from 'src/modules/messaging/common/standard-objects/message-thread.workspace-entity';
 import { type MessageWorkspaceEntity } from 'src/modules/messaging/common/standard-objects/message.workspace-entity';
 import { MessagingSaveMessagesAndEnqueueContactCreationService } from 'src/modules/messaging/message-import-manager/services/messaging-save-messages-and-enqueue-contact-creation.service';
 import { type PersonWorkspaceEntity } from 'src/modules/person/standard-objects/person.workspace-entity';
@@ -52,13 +55,18 @@ import { LinkedInChannelCredentialsService } from 'src/modules/messaging/linkedi
 import { LinkedInSafetyGuardService } from 'src/modules/messaging/linkedin/services/linkedin-safety-guard.service';
 import { LinkedInVoyagerClientService } from 'src/modules/messaging/linkedin/services/linkedin-voyager-client.service';
 import {
+  canonicalizeLinkedInParticipantHandle,
   extractLinkedInVanitySlug,
   normalizeLinkedInProfileUrl,
   toLinkedInMailboxUrn,
 } from 'src/modules/messaging/linkedin/utils/linkedin-voyager.utils';
 
 const LINKEDIN_VANITY_MAP_TTL_MS = 90 * 24 * 60 * 60 * 1000;
+const LINKEDIN_IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
 const LINKEDIN_MESSAGE_SEND_JOB_NAME = 'LinkedInMessageSendJob';
+
+const escapeSqlLikePattern = (value: string): string =>
+  value.replace(/[\\%_]/g, (match) => `\\${match}`);
 
 @Injectable()
 export class LinkedInMessageSendService {
@@ -87,6 +95,34 @@ export class LinkedInMessageSendService {
     messageChannelId,
     messageThreadId,
     text,
+    idempotencyKey,
+  }: {
+    workspaceId: string;
+    messageChannelId: string;
+    messageThreadId: string;
+    text: string;
+    idempotencyKey?: string;
+  }): Promise<SendAppChannelMessageOutput> {
+    return this.runIdempotentSend({
+      workspaceId,
+      messageChannelId,
+      scopeKey: `reply:${messageThreadId}`,
+      idempotencyKey,
+      fn: () =>
+        this.sendReplyInternal({
+          workspaceId,
+          messageChannelId,
+          messageThreadId,
+          text,
+        }),
+    });
+  }
+
+  private async sendReplyInternal({
+    workspaceId,
+    messageChannelId,
+    messageThreadId,
+    text,
   }: {
     workspaceId: string;
     messageChannelId: string;
@@ -110,7 +146,17 @@ export class LinkedInMessageSendService {
     const { connectedAccount } = messageChannel;
     const config = this.credentialsService.readConfig(connectedAccount);
 
-    await this.safetyGuard.assertWithinHardLimitsOrThrow({
+    const { conversationUrn, recipientParticipants } =
+      await this.resolveThreadContextOrThrow({
+        workspaceId,
+        messageChannelId,
+        messageThreadId,
+        ownHandle: canonicalizeLinkedInParticipantHandle(
+          connectedAccount.handle,
+        ),
+      });
+
+    const admission = await this.safetyGuard.admitSendOrReserveSlot({
       connectedAccountId: connectedAccount.id,
       dailySendLimit: config.dailySendLimit,
       hourlySendLimit: config.hourlySendLimit,
@@ -118,56 +164,72 @@ export class LinkedInMessageSendService {
       isWarmupEnabled: config.isWarmupEnabled,
       accountCreatedAt: connectedAccount.createdAt,
       isNewConversation: false,
+      activeHoursEnabled: config.activeHoursEnabled,
+      activeHoursStart: config.activeHoursStart,
+      activeHoursEnd: config.activeHoursEnd,
+      timezone: config.timezone,
     });
 
-    const { conversationUrn, recipientParticipants } =
-      await this.resolveThreadContextOrThrow({
-        workspaceId,
-        messageChannelId,
-        messageThreadId,
-        ownHandle: normalizeLinkedInProfileUrl(connectedAccount.handle),
-      });
+    if (admission.mode === 'queued') {
+      const originToken = randomUUID();
+      const queuedExternalId = `linkedin-queued:${originToken}`;
+      let persisted: { messageId: string; messageThreadId: string } | null =
+        null;
 
-    const queueDelayMs = await this.safetyGuard.getSendQueueDelayMs(
-      connectedAccount.id,
-    );
-
-    if (queueDelayMs > 0) {
-      const slot = await this.safetyGuard.reserveQueuedSendSlot(
-        connectedAccount.id,
-      );
-      const queuedExternalId = `linkedin-queued:${randomUUID()}`;
-      const persisted = await this.persistSentMessage({
-        workspaceId,
-        messageChannel,
-        externalId: queuedExternalId,
-        conversationUrn,
-        text: trimmedText,
-        sentAt: new Date().toISOString(),
-        recipients: recipientParticipants,
-      });
-
-      await this.messageQueueService.add<LinkedInMessageSendJobData>(
-        LINKEDIN_MESSAGE_SEND_JOB_NAME,
-        {
+      try {
+        persisted = await this.persistSentMessage({
           workspaceId,
-          messageChannelId,
-          kind: 'reply',
-          text: trimmedText,
-          persistedMessageId: persisted.messageId,
-          persistedMessageThreadId: persisted.messageThreadId || messageThreadId,
+          messageChannel,
+          externalId: queuedExternalId,
           conversationUrn,
-        },
-        {
-          workspaceId,
-          isWorkspaceJob: true,
-          delay: slot.delayMs,
-          retryLimit: 1,
-        },
-      );
+          text: trimmedText,
+          sentAt: new Date().toISOString(),
+          recipients: recipientParticipants,
+          isDraft: true,
+        });
+
+        await this.messageQueueService.add<LinkedInMessageSendJobData>(
+          LINKEDIN_MESSAGE_SEND_JOB_NAME,
+          {
+            workspaceId,
+            messageChannelId,
+            connectedAccountId: connectedAccount.id,
+            originToken,
+            kind: 'reply',
+            text: trimmedText,
+            persistedMessageId: persisted.messageId,
+            persistedMessageThreadId:
+              persisted.messageThreadId || messageThreadId,
+            conversationUrn,
+          },
+          {
+            workspaceId,
+            isWorkspaceJob: true,
+            delay: admission.delayMs,
+            retryLimit: 0,
+          },
+        );
+      } catch (error) {
+        await this.safetyGuard
+          .releaseQueuedSendSlot(connectedAccount.id, {
+            isNewConversation: false,
+          })
+          .catch(() => undefined);
+
+        if (isDefined(persisted?.messageId) && isNonEmptyString(persisted.messageId)) {
+          await this.deleteProvisionalMessage({
+            workspaceId,
+            messageId: persisted.messageId,
+            messageThreadId: persisted.messageThreadId,
+            deleteThreadIfEmpty: false,
+          }).catch(() => undefined);
+        }
+
+        throw error;
+      }
 
       this.logger.log(
-        `Queued LinkedIn reply for channel ${messageChannelId} (delay ${Math.round(slot.delayMs / 1000)}s)`,
+        `Queued LinkedIn reply for channel ${messageChannelId} (delay ${Math.round(admission.delayMs / 1000)}s)`,
       );
 
       return {
@@ -178,8 +240,10 @@ export class LinkedInMessageSendService {
 
     const credentials =
       this.credentialsService.extractCredentialsOrThrow(connectedAccount);
-    const clientOptions =
-      this.credentialsService.buildClientOptions(connectedAccount);
+    const clientOptions = {
+      ...this.credentialsService.buildClientOptions(connectedAccount),
+      originToken: randomUUID(),
+    };
 
     let sentResult: { externalId: string; sentAt: string };
 
@@ -197,6 +261,13 @@ export class LinkedInMessageSendService {
         clientOptions,
       );
     } catch (error) {
+      await this.safetyGuard
+        .releaseImmediateSendReservation(
+          connectedAccount.id,
+          admission.reservationUntilMs,
+        )
+        .catch(() => undefined);
+
       if (
         error instanceof LinkedInChannelException &&
         error.shouldTripCircuitBreaker
@@ -212,7 +283,11 @@ export class LinkedInMessageSendService {
       throw error;
     }
 
-    await this.safetyGuard.recordSuccessfulSend(connectedAccount.id);
+    await this.safetyGuard.recordSuccessfulSend(
+      connectedAccount.id,
+      Math.random,
+      { isNewConversation: false, timezone: config.timezone },
+    );
     await this.schedulePostSendFollowUpSync({ workspaceId, messageChannelId });
 
     const persisted = await this.persistSentMessage({
@@ -236,11 +311,54 @@ export class LinkedInMessageSendService {
     messageChannelId,
     personId,
     text,
+    callerAuthContext,
+    idempotencyKey,
+    fallbackLinkedInUrl,
+    allowQueueing = true,
   }: {
     workspaceId: string;
     messageChannelId: string;
     personId: string;
     text: string;
+    callerAuthContext?: WorkspaceAuthContext;
+    idempotencyKey?: string;
+    fallbackLinkedInUrl?: string;
+    allowQueueing?: boolean;
+  }): Promise<SendAppChannelMessageOutput> {
+    return this.runIdempotentSend({
+      workspaceId,
+      messageChannelId,
+      scopeKey: `start:${personId}`,
+      idempotencyKey,
+      fn: () =>
+        this.startConversationInternal({
+          workspaceId,
+          messageChannelId,
+          personId,
+          text,
+          callerAuthContext,
+          fallbackLinkedInUrl,
+          allowQueueing,
+        }),
+    });
+  }
+
+  private async startConversationInternal({
+    workspaceId,
+    messageChannelId,
+    personId,
+    text,
+    callerAuthContext,
+    fallbackLinkedInUrl,
+    allowQueueing = true,
+  }: {
+    workspaceId: string;
+    messageChannelId: string;
+    personId: string;
+    text: string;
+    callerAuthContext?: WorkspaceAuthContext;
+    fallbackLinkedInUrl?: string;
+    allowQueueing?: boolean;
   }): Promise<SendAppChannelMessageOutput> {
     const trimmedText = text.trim();
 
@@ -259,29 +377,17 @@ export class LinkedInMessageSendService {
     const { connectedAccount } = messageChannel;
     const config = this.credentialsService.readConfig(connectedAccount);
 
-    await this.safetyGuard.assertWithinHardLimitsOrThrow({
-      connectedAccountId: connectedAccount.id,
-      dailySendLimit: config.dailySendLimit,
-      hourlySendLimit: config.hourlySendLimit,
-      dailyNewConversationLimit: config.dailyNewConversationLimit,
-      isWarmupEnabled: config.isWarmupEnabled,
-      accountCreatedAt: connectedAccount.createdAt,
-      isNewConversation: true,
+    const person = await this.findPersonForCaller({
+      workspaceId,
+      personId,
+      callerAuthContext,
     });
 
-    const person = await this.workspaceOrmManager.executeInWorkspaceContext(
-      async () => {
-        const personRepository =
-          this.workspaceOrmManager.getRepositoryWithoutPermissionChecks<PersonWorkspaceEntity>(
-            'person',
-          );
-
-        return personRepository.findOne({ where: { id: personId } });
-      },
-      buildSystemAuthContext(workspaceId),
-    );
-
-    const linkedInUrl = person?.linkedinLink?.primaryLinkUrl ?? '';
+    const linkedInUrl = isNonEmptyString(
+      person?.linkedinLink?.primaryLinkUrl?.trim(),
+    )
+      ? person!.linkedinLink!.primaryLinkUrl!.trim()
+      : (fallbackLinkedInUrl?.trim() ?? '');
     const vanitySlug = extractLinkedInVanitySlug(linkedInUrl);
 
     if (!isDefined(person) || !isDefined(vanitySlug)) {
@@ -294,14 +400,36 @@ export class LinkedInMessageSendService {
       );
     }
 
+    const admission = allowQueueing
+      ? await this.safetyGuard.admitSendOrReserveSlot({
+          connectedAccountId: connectedAccount.id,
+          dailySendLimit: config.dailySendLimit,
+          hourlySendLimit: config.hourlySendLimit,
+          dailyNewConversationLimit: config.dailyNewConversationLimit,
+          isWarmupEnabled: config.isWarmupEnabled,
+          accountCreatedAt: connectedAccount.createdAt,
+          isNewConversation: true,
+          activeHoursEnabled: config.activeHoursEnabled,
+          activeHoursStart: config.activeHoursStart,
+          activeHoursEnd: config.activeHoursEnd,
+          timezone: config.timezone,
+        })
+      : await this.admitImmediateOnlyOrThrow({
+          connectedAccount,
+          config,
+          isNewConversation: true,
+        });
+
     const credentials =
       this.credentialsService.extractCredentialsOrThrow(connectedAccount);
     const clientOptions =
       this.credentialsService.buildClientOptions(connectedAccount);
-    const recipientHandle = normalizeLinkedInProfileUrl(vanitySlug);
+    const recipientProfileUrl = normalizeLinkedInProfileUrl(vanitySlug);
+    const recipientHandle = canonicalizeLinkedInParticipantHandle(vanitySlug);
 
     let resolvedProfileUrn: string;
-    let recipientName = `${person.name?.firstName ?? ''} ${person.name?.lastName ?? ''}`.trim();
+    let recipientName =
+      `${person.name?.firstName ?? ''} ${person.name?.lastName ?? ''}`.trim();
 
     try {
       const resolved = await this.voyagerClient.resolveProfileUrnByVanity(
@@ -320,9 +448,15 @@ export class LinkedInMessageSendService {
         workspaceId,
         connectedAccount,
         profileUrn: resolved.profileUrn,
-        vanityUrl: recipientHandle,
+        vanityUrl: recipientProfileUrl,
       });
     } catch (error) {
+      await this.releaseAdmissionOnFailure({
+        connectedAccountId: connectedAccount.id,
+        admission,
+        isNewConversation: true,
+      });
+
       if (
         error instanceof LinkedInChannelException &&
         error.shouldTripCircuitBreaker
@@ -338,55 +472,73 @@ export class LinkedInMessageSendService {
       throw error;
     }
 
-    const queueDelayMs = await this.safetyGuard.getSendQueueDelayMs(
-      connectedAccount.id,
-    );
+    if (admission.mode === 'queued') {
+      const originToken = randomUUID();
+      const provisionalConversationUrn = `urn:li:msg_conversation:queued:${originToken}`;
+      let persisted: { messageId: string; messageThreadId: string } | null =
+        null;
 
-    if (queueDelayMs > 0) {
-      const slot = await this.safetyGuard.reserveQueuedSendSlot(
-        connectedAccount.id,
-      );
-      const queuedToken = randomUUID();
-      const provisionalConversationUrn = `urn:li:msg_conversation:queued:${queuedToken}`;
-      const persisted = await this.persistSentMessage({
-        workspaceId,
-        messageChannel,
-        externalId: `linkedin-queued:${queuedToken}`,
-        conversationUrn: provisionalConversationUrn,
-        text: trimmedText,
-        sentAt: new Date().toISOString(),
-        recipients: [
+      try {
+        persisted = await this.persistSentMessage({
+          workspaceId,
+          messageChannel,
+          externalId: `linkedin-queued:${originToken}`,
+          conversationUrn: provisionalConversationUrn,
+          text: trimmedText,
+          sentAt: new Date().toISOString(),
+          isDraft: true,
+          recipients: [
+            {
+              handle: recipientHandle,
+              displayName: recipientName || vanitySlug,
+              personId: person.id,
+            },
+          ],
+        });
+
+        await this.messageQueueService.add<LinkedInMessageSendJobData>(
+          LINKEDIN_MESSAGE_SEND_JOB_NAME,
           {
-            handle: recipientHandle,
-            displayName: recipientName || vanitySlug,
+            workspaceId,
+            messageChannelId,
+            connectedAccountId: connectedAccount.id,
+            originToken,
+            kind: 'start',
+            text: trimmedText,
+            persistedMessageId: persisted.messageId,
+            persistedMessageThreadId: persisted.messageThreadId,
+            recipientProfileUrn: resolvedProfileUrn,
+            recipientHandle,
             personId: person.id,
           },
-        ],
-      });
+          {
+            workspaceId,
+            isWorkspaceJob: true,
+            delay: admission.delayMs,
+            retryLimit: 0,
+          },
+        );
+      } catch (error) {
+        await this.safetyGuard
+          .releaseQueuedSendSlot(connectedAccount.id, {
+            isNewConversation: true,
+          })
+          .catch(() => undefined);
 
-      await this.messageQueueService.add<LinkedInMessageSendJobData>(
-        LINKEDIN_MESSAGE_SEND_JOB_NAME,
-        {
-          workspaceId,
-          messageChannelId,
-          kind: 'start',
-          text: trimmedText,
-          persistedMessageId: persisted.messageId,
-          persistedMessageThreadId: persisted.messageThreadId,
-          recipientProfileUrn: resolvedProfileUrn,
-          recipientHandle,
-          personId: person.id,
-        },
-        {
-          workspaceId,
-          isWorkspaceJob: true,
-          delay: slot.delayMs,
-          retryLimit: 1,
-        },
-      );
+        if (isDefined(persisted?.messageId) && isNonEmptyString(persisted.messageId)) {
+          await this.deleteProvisionalMessage({
+            workspaceId,
+            messageId: persisted.messageId,
+            messageThreadId: persisted.messageThreadId,
+            deleteThreadIfEmpty: true,
+          }).catch(() => undefined);
+        }
+
+        throw error;
+      }
 
       this.logger.log(
-        `Queued new LinkedIn conversation for channel ${messageChannelId} (delay ${Math.round(slot.delayMs / 1000)}s)`,
+        `Queued new LinkedIn conversation for channel ${messageChannelId} (delay ${Math.round(admission.delayMs / 1000)}s)`,
       );
 
       return {
@@ -412,9 +564,19 @@ export class LinkedInMessageSendService {
         memberUrn,
         resolvedProfileUrn,
         trimmedText,
-        clientOptions,
+        {
+          ...clientOptions,
+          originToken: randomUUID(),
+        },
       );
     } catch (error) {
+      await this.safetyGuard
+        .releaseImmediateSendReservation(
+          connectedAccount.id,
+          admission.reservationUntilMs,
+        )
+        .catch(() => undefined);
+
       if (
         error instanceof LinkedInChannelException &&
         error.shouldTripCircuitBreaker
@@ -433,7 +595,7 @@ export class LinkedInMessageSendService {
     await this.safetyGuard.recordSuccessfulSend(
       connectedAccount.id,
       Math.random,
-      { isNewConversation: true },
+      { isNewConversation: true, timezone: config.timezone },
     );
     await this.schedulePostSendFollowUpSync({ workspaceId, messageChannelId });
 
@@ -472,11 +634,13 @@ export class LinkedInMessageSendService {
     messageChannelId,
     linkedInUrl,
     text,
+    allowQueueing = true,
   }: {
     workspaceId: string;
     messageChannelId: string;
     linkedInUrl: string;
     text: string;
+    allowQueueing?: boolean;
   }): Promise<SendAppChannelMessageOutput> {
     const vanitySlug = extractLinkedInVanitySlug(linkedInUrl);
 
@@ -491,8 +655,10 @@ export class LinkedInMessageSendService {
     }
 
     const normalizedUrl = normalizeLinkedInProfileUrl(vanitySlug);
-    const matchingPerson = await this.workspaceOrmManager.executeInWorkspaceContext(
-      async () => {
+    const recipientHandle = canonicalizeLinkedInParticipantHandle(vanitySlug);
+    const escapedSlug = escapeSqlLikePattern(vanitySlug.toLowerCase());
+    const matchingCandidates =
+      await this.workspaceOrmManager.executeInWorkspaceContext(async () => {
         const personRepository =
           this.workspaceOrmManager.getRepositoryWithoutPermissionChecks<PersonWorkspaceEntity>(
             'person',
@@ -501,12 +667,18 @@ export class LinkedInMessageSendService {
         return personRepository
           .createQueryBuilder('person')
           .where(
-            'LOWER(person."linkedinLinkPrimaryLinkUrl") LIKE :slugPattern',
-            { slugPattern: `%/in/${vanitySlug.toLowerCase()}%` },
+            `LOWER(person."linkedinLinkPrimaryLinkUrl") LIKE :slugPattern ESCAPE '\\'`,
+            { slugPattern: `%/in/${escapedSlug}%` },
           )
-          .getOne();
-      },
-      buildSystemAuthContext(workspaceId),
+          .take(25)
+          .getMany();
+      }, buildSystemAuthContext(workspaceId));
+
+    const matchingPerson = matchingCandidates.find(
+      (candidate) =>
+        extractLinkedInVanitySlug(
+          candidate.linkedinLink?.primaryLinkUrl ?? '',
+        ) === vanitySlug,
     );
 
     if (isDefined(matchingPerson)) {
@@ -515,6 +687,7 @@ export class LinkedInMessageSendService {
         messageChannelId,
         personId: matchingPerson.id,
         text,
+        allowQueueing,
       });
     }
 
@@ -535,77 +708,129 @@ export class LinkedInMessageSendService {
     const { connectedAccount } = messageChannel;
     const config = this.credentialsService.readConfig(connectedAccount);
 
-    await this.safetyGuard.assertWithinHardLimitsOrThrow({
-      connectedAccountId: connectedAccount.id,
-      dailySendLimit: config.dailySendLimit,
-      hourlySendLimit: config.hourlySendLimit,
-      dailyNewConversationLimit: config.dailyNewConversationLimit,
-      isWarmupEnabled: config.isWarmupEnabled,
-      accountCreatedAt: connectedAccount.createdAt,
-      isNewConversation: true,
-    });
+    const admission = allowQueueing
+      ? await this.safetyGuard.admitSendOrReserveSlot({
+          connectedAccountId: connectedAccount.id,
+          dailySendLimit: config.dailySendLimit,
+          hourlySendLimit: config.hourlySendLimit,
+          dailyNewConversationLimit: config.dailyNewConversationLimit,
+          isWarmupEnabled: config.isWarmupEnabled,
+          accountCreatedAt: connectedAccount.createdAt,
+          isNewConversation: true,
+          activeHoursEnabled: config.activeHoursEnabled,
+          activeHoursStart: config.activeHoursStart,
+          activeHoursEnd: config.activeHoursEnd,
+          timezone: config.timezone,
+        })
+      : await this.admitImmediateOnlyOrThrow({
+          connectedAccount,
+          config,
+          isNewConversation: true,
+        });
 
     const credentials =
       this.credentialsService.extractCredentialsOrThrow(connectedAccount);
     const clientOptions =
       this.credentialsService.buildClientOptions(connectedAccount);
 
-    const resolved = await this.voyagerClient.resolveProfileUrnByVanity(
-      credentials,
-      vanitySlug,
-      clientOptions,
-    );
+    let resolved: { profileUrn: string; fullName: string };
 
-    await this.persistVanityMapping({
-      workspaceId,
-      connectedAccount,
-      profileUrn: resolved.profileUrn,
-      vanityUrl: normalizedUrl,
-    });
-
-    const queueDelayMs = await this.safetyGuard.getSendQueueDelayMs(
-      connectedAccount.id,
-    );
-
-    if (queueDelayMs > 0) {
-      const slot = await this.safetyGuard.reserveQueuedSendSlot(
-        connectedAccount.id,
+    try {
+      resolved = await this.voyagerClient.resolveProfileUrnByVanity(
+        credentials,
+        vanitySlug,
+        clientOptions,
       );
-      const queuedToken = randomUUID();
-      const persisted = await this.persistSentMessage({
+
+      await this.persistVanityMapping({
         workspaceId,
-        messageChannel,
-        externalId: `linkedin-queued:${queuedToken}`,
-        conversationUrn: `urn:li:msg_conversation:queued:${queuedToken}`,
-        text: trimmedText,
-        sentAt: new Date().toISOString(),
-        recipients: [
-          {
-            handle: normalizedUrl,
-            displayName: resolved.fullName || vanitySlug,
-          },
-        ],
+        connectedAccount,
+        profileUrn: resolved.profileUrn,
+        vanityUrl: normalizedUrl,
+      });
+    } catch (error) {
+      await this.releaseAdmissionOnFailure({
+        connectedAccountId: connectedAccount.id,
+        admission,
+        isNewConversation: true,
       });
 
-      await this.messageQueueService.add<LinkedInMessageSendJobData>(
-        LINKEDIN_MESSAGE_SEND_JOB_NAME,
-        {
+      if (
+        error instanceof LinkedInChannelException &&
+        error.shouldTripCircuitBreaker
+      ) {
+        await this.safetyGuard.tripCircuitBreaker({
           workspaceId,
-          messageChannelId,
-          kind: 'start',
+          connectedAccountId: connectedAccount.id,
+          messageChannelId: messageChannel.id,
+          reason: error.message,
+        });
+      }
+
+      throw error;
+    }
+
+    if (admission.mode === 'queued') {
+      const originToken = randomUUID();
+      let persisted: { messageId: string; messageThreadId: string } | null =
+        null;
+
+      try {
+        persisted = await this.persistSentMessage({
+          workspaceId,
+          messageChannel,
+          externalId: `linkedin-queued:${originToken}`,
+          conversationUrn: `urn:li:msg_conversation:queued:${originToken}`,
           text: trimmedText,
-          persistedMessageId: persisted.messageId,
-          persistedMessageThreadId: persisted.messageThreadId,
-          recipientProfileUrn: resolved.profileUrn,
-          recipientHandle: normalizedUrl,
-        },
-        {
-          workspaceId,
-          isWorkspaceJob: true,
-          delay: slot.delayMs,
-          retryLimit: 1,
-        },
-      );
+          sentAt: new Date().toISOString(),
+          isDraft: true,
+          recipients: [
+            {
+              handle: recipientHandle,
+              displayName: resolved.fullName || vanitySlug,
+            },
+          ],
+        });
+
+        await this.messageQueueService.add<LinkedInMessageSendJobData>(
+          LINKEDIN_MESSAGE_SEND_JOB_NAME,
+          {
+            workspaceId,
+            messageChannelId,
+            connectedAccountId: connectedAccount.id,
+            originToken,
+            kind: 'start',
+            text: trimmedText,
+            persistedMessageId: persisted.messageId,
+            persistedMessageThreadId: persisted.messageThreadId,
+            recipientProfileUrn: resolved.profileUrn,
+            recipientHandle,
+          },
+          {
+            workspaceId,
+            isWorkspaceJob: true,
+            delay: admission.delayMs,
+            retryLimit: 0,
+          },
+        );
+      } catch (error) {
+        await this.safetyGuard
+          .releaseQueuedSendSlot(connectedAccount.id, {
+            isNewConversation: true,
+          })
+          .catch(() => undefined);
+
+        if (isDefined(persisted?.messageId) && isNonEmptyString(persisted.messageId)) {
+          await this.deleteProvisionalMessage({
+            workspaceId,
+            messageId: persisted.messageId,
+            messageThreadId: persisted.messageThreadId,
+            deleteThreadIfEmpty: true,
+          }).catch(() => undefined);
+        }
+
+        throw error;
+      }
 
       return {
         messageId: persisted.messageId,
@@ -613,23 +838,55 @@ export class LinkedInMessageSendService {
       };
     }
 
-    const memberUrn =
-      connectedAccount.externalAccountId ??
-      (await this.voyagerClient.verifySession(credentials, clientOptions))
-        .memberUrn;
+    let started: {
+      conversationUrn: string;
+      externalId: string;
+      sentAt: string;
+    };
 
-    const started = await this.voyagerClient.startConversationWithRecipient(
-      credentials,
-      memberUrn,
-      resolved.profileUrn,
-      trimmedText,
-      clientOptions,
-    );
+    try {
+      const memberUrn =
+        connectedAccount.externalAccountId ??
+        (await this.voyagerClient.verifySession(credentials, clientOptions))
+          .memberUrn;
+
+      started = await this.voyagerClient.startConversationWithRecipient(
+        credentials,
+        memberUrn,
+        resolved.profileUrn,
+        trimmedText,
+        {
+          ...clientOptions,
+          originToken: randomUUID(),
+        },
+      );
+    } catch (error) {
+      await this.safetyGuard
+        .releaseImmediateSendReservation(
+          connectedAccount.id,
+          admission.reservationUntilMs,
+        )
+        .catch(() => undefined);
+
+      if (
+        error instanceof LinkedInChannelException &&
+        error.shouldTripCircuitBreaker
+      ) {
+        await this.safetyGuard.tripCircuitBreaker({
+          workspaceId,
+          connectedAccountId: connectedAccount.id,
+          messageChannelId: messageChannel.id,
+          reason: error.message,
+        });
+      }
+
+      throw error;
+    }
 
     await this.safetyGuard.recordSuccessfulSend(
       connectedAccount.id,
       Math.random,
-      { isNewConversation: true },
+      { isNewConversation: true, timezone: config.timezone },
     );
     await this.schedulePostSendFollowUpSync({ workspaceId, messageChannelId });
 
@@ -642,7 +899,7 @@ export class LinkedInMessageSendService {
       sentAt: started.sentAt,
       recipients: [
         {
-          handle: normalizedUrl,
+          handle: recipientHandle,
           displayName: resolved.fullName || vanitySlug,
         },
       ],
@@ -655,14 +912,25 @@ export class LinkedInMessageSendService {
   }
 
   async executeQueuedSend(data: LinkedInMessageSendJobData): Promise<void> {
-    const messageChannel = await this.loadActiveLinkedInChannelOrThrow({
-      workspaceId: data.workspaceId,
-      messageChannelId: data.messageChannelId,
-    });
-    const { connectedAccount } = messageChannel;
+    let resolvedConnectedAccountId = data.connectedAccountId;
+    let voyagerDelivered = false;
 
     try {
+      const messageChannel = await this.loadActiveLinkedInChannelOrThrow({
+        workspaceId: data.workspaceId,
+        messageChannelId: data.messageChannelId,
+      });
+      const { connectedAccount } = messageChannel;
+
+      resolvedConnectedAccountId = connectedAccount.id;
       const config = this.credentialsService.readConfig(connectedAccount);
+
+      this.safetyGuard.assertWithinActiveHoursOrThrow({
+        activeHoursEnabled: config.activeHoursEnabled,
+        activeHoursStart: config.activeHoursStart,
+        activeHoursEnd: config.activeHoursEnd,
+        timezone: config.timezone,
+      });
 
       await this.safetyGuard.assertWithinHardLimitsOrThrow({
         connectedAccountId: connectedAccount.id,
@@ -672,12 +940,18 @@ export class LinkedInMessageSendService {
         isWarmupEnabled: config.isWarmupEnabled,
         accountCreatedAt: connectedAccount.createdAt,
         isNewConversation: data.kind === 'start',
+        timezone: config.timezone,
+        includeQueued: false,
       });
 
       const credentials =
         this.credentialsService.extractCredentialsOrThrow(connectedAccount);
-      const clientOptions =
-        this.credentialsService.buildClientOptions(connectedAccount);
+      const clientOptions = {
+        ...this.credentialsService.buildClientOptions(connectedAccount),
+        ...(isNonEmptyString(data.originToken)
+          ? { originToken: data.originToken }
+          : {}),
+      };
       const memberUrn =
         connectedAccount.externalAccountId ??
         (await this.voyagerClient.verifySession(credentials, clientOptions))
@@ -719,6 +993,8 @@ export class LinkedInMessageSendService {
             LinkedInChannelExceptionCode.INVALID_INPUT,
           );
         }
+
+        voyagerDelivered = true;
       } catch (error) {
         if (
           error instanceof LinkedInChannelException &&
@@ -738,13 +1014,14 @@ export class LinkedInMessageSendService {
       await this.safetyGuard.recordSuccessfulSend(
         connectedAccount.id,
         Math.random,
-        { isNewConversation: data.kind === 'start' },
+        { isNewConversation: data.kind === 'start', timezone: config.timezone },
       );
 
-      await this.reconcileQueuedPersistedMessage({
+      const finalThreadId = await this.reconcileQueuedPersistedMessage({
         workspaceId: data.workspaceId,
         messageChannelId: data.messageChannelId,
         persistedMessageId: data.persistedMessageId,
+        persistedMessageThreadId: data.persistedMessageThreadId,
         realExternalId,
         realConversationUrn,
       });
@@ -757,7 +1034,7 @@ export class LinkedInMessageSendService {
       ) {
         await this.backfillThreadPersonLink({
           workspaceId: data.workspaceId,
-          messageThreadId: data.persistedMessageThreadId,
+          messageThreadId: finalThreadId,
           personId: data.personId,
           profileUrn: data.recipientProfileUrn,
           recipientHandle: data.recipientHandle,
@@ -768,8 +1045,25 @@ export class LinkedInMessageSendService {
         workspaceId: data.workspaceId,
         messageChannelId: data.messageChannelId,
       });
+    } catch (error) {
+      if (!voyagerDelivered && isNonEmptyString(data.persistedMessageId)) {
+        await this.deleteProvisionalMessage({
+          workspaceId: data.workspaceId,
+          messageId: data.persistedMessageId,
+          messageThreadId: data.persistedMessageThreadId,
+          deleteThreadIfEmpty: data.kind === 'start',
+        }).catch(() => undefined);
+      }
+
+      throw error;
     } finally {
-      await this.safetyGuard.releaseQueuedSendSlot(connectedAccount.id);
+      if (isNonEmptyString(resolvedConnectedAccountId)) {
+        await this.safetyGuard
+          .releaseQueuedSendSlot(resolvedConnectedAccountId, {
+            isNewConversation: data.kind === 'start',
+          })
+          .catch(() => undefined);
+      }
     }
   }
 
@@ -806,6 +1100,196 @@ export class LinkedInMessageSendService {
     );
   }
 
+  private async runIdempotentSend({
+    workspaceId,
+    messageChannelId,
+    scopeKey,
+    idempotencyKey,
+    fn,
+  }: {
+    workspaceId: string;
+    messageChannelId: string;
+    scopeKey: string;
+    idempotencyKey?: string;
+    fn: () => Promise<SendAppChannelMessageOutput>;
+  }): Promise<SendAppChannelMessageOutput> {
+    if (!isNonEmptyString(idempotencyKey?.trim())) {
+      return fn();
+    }
+
+    const cacheKey = `linkedin:send-idempotency:${workspaceId}:${messageChannelId}:${scopeKey}:${idempotencyKey.trim()}`;
+
+    return this.cacheLockService.withLock(
+      async () => {
+        const cached =
+          await this.cacheStorage.get<SendAppChannelMessageOutput>(cacheKey);
+
+        if (isDefined(cached) && isNonEmptyString(cached.messageId)) {
+          return cached;
+        }
+
+        const result = await fn();
+
+        await this.cacheStorage.set(
+          cacheKey,
+          result,
+          LINKEDIN_IDEMPOTENCY_TTL_MS,
+        );
+
+        return result;
+      },
+      `linkedin:send-idempotency-lock:${cacheKey}`,
+      { ttl: 30_000, maxRetries: 40, ms: 100 },
+    );
+  }
+
+  private async findPersonForCaller({
+    workspaceId,
+    personId,
+    callerAuthContext,
+  }: {
+    workspaceId: string;
+    personId: string;
+    callerAuthContext?: WorkspaceAuthContext;
+  }): Promise<PersonWorkspaceEntity | null> {
+    if (isDefined(callerAuthContext)) {
+      try {
+        return await this.workspaceOrmManager.executeInWorkspaceContext(
+          () =>
+            this.workspaceOrmManager
+              .getRepository<PersonWorkspaceEntity>('person')
+              .findOne({ where: { id: personId } }),
+          callerAuthContext,
+        );
+      } catch (error) {
+        if (error instanceof PermissionsException) {
+          return null;
+        }
+
+        throw error;
+      }
+    }
+
+    return this.workspaceOrmManager.executeInWorkspaceContext(
+      () =>
+        this.workspaceOrmManager
+          .getRepositoryWithoutPermissionChecks<PersonWorkspaceEntity>('person')
+          .findOne({ where: { id: personId } }),
+      buildSystemAuthContext(workspaceId),
+    );
+  }
+
+  private async admitImmediateOnlyOrThrow({
+    connectedAccount,
+    config,
+    isNewConversation,
+  }: {
+    connectedAccount: ConnectedAccountEntity;
+    config: ReturnType<LinkedInChannelCredentialsService['readConfig']>;
+    isNewConversation: boolean;
+  }): Promise<{ mode: 'immediate'; reservationUntilMs: number }> {
+    this.safetyGuard.assertWithinActiveHoursOrThrow({
+      activeHoursEnabled: config.activeHoursEnabled,
+      activeHoursStart: config.activeHoursStart,
+      activeHoursEnd: config.activeHoursEnd,
+      timezone: config.timezone,
+    });
+
+    await this.safetyGuard.assertCanSendOrThrow({
+      connectedAccountId: connectedAccount.id,
+      dailySendLimit: config.dailySendLimit,
+      hourlySendLimit: config.hourlySendLimit,
+      dailyNewConversationLimit: config.dailyNewConversationLimit,
+      isWarmupEnabled: config.isWarmupEnabled,
+      accountCreatedAt: connectedAccount.createdAt,
+      isNewConversation,
+      timezone: config.timezone,
+      includeQueued: true,
+    });
+
+    return { mode: 'immediate', reservationUntilMs: 0 };
+  }
+
+  private async releaseAdmissionOnFailure({
+    connectedAccountId,
+    admission,
+    isNewConversation,
+  }: {
+    connectedAccountId: string;
+    admission:
+      | { mode: 'immediate'; reservationUntilMs: number }
+      | { mode: 'queued'; delayMs: number; scheduledAtMs: number };
+    isNewConversation: boolean;
+  }): Promise<void> {
+    if (admission.mode === 'queued') {
+      await this.safetyGuard
+        .releaseQueuedSendSlot(connectedAccountId, { isNewConversation })
+        .catch(() => undefined);
+
+      return;
+    }
+
+    if (admission.reservationUntilMs > 0) {
+      await this.safetyGuard
+        .releaseImmediateSendReservation(
+          connectedAccountId,
+          admission.reservationUntilMs,
+        )
+        .catch(() => undefined);
+    }
+  }
+
+  private async deleteProvisionalMessage({
+    workspaceId,
+    messageId,
+    messageThreadId,
+    deleteThreadIfEmpty,
+  }: {
+    workspaceId: string;
+    messageId: string;
+    messageThreadId: string;
+    deleteThreadIfEmpty: boolean;
+  }): Promise<void> {
+    await this.workspaceOrmManager.executeInWorkspaceContext(async () => {
+      const messageRepository =
+        this.workspaceOrmManager.getRepositoryWithoutPermissionChecks<MessageWorkspaceEntity>(
+          'message',
+        );
+      const associationRepository =
+        this.workspaceOrmManager.getRepositoryWithoutPermissionChecks<MessageChannelMessageAssociationWorkspaceEntity>(
+          'messageChannelMessageAssociation',
+        );
+      const participantRepository =
+        this.workspaceOrmManager.getRepositoryWithoutPermissionChecks<MessageParticipantWorkspaceEntity>(
+          'messageParticipant',
+        );
+
+      await associationRepository.delete({ messageId });
+      await participantRepository.delete({ messageId });
+      await messageRepository.delete({ id: messageId });
+
+      if (deleteThreadIfEmpty && isNonEmptyString(messageThreadId)) {
+        const remainingCount = await messageRepository.count({
+          where: { messageThreadId },
+        });
+
+        if (remainingCount === 0) {
+          const targetRepository =
+            this.workspaceOrmManager.getRepositoryWithoutPermissionChecks<MessageThreadTargetWorkspaceEntity>(
+              'messageThreadTarget',
+            );
+          const threadRepository =
+            this.workspaceOrmManager.getRepositoryWithoutPermissionChecks<MessageThreadWorkspaceEntity>(
+              'messageThread',
+            );
+
+          await targetRepository.delete({ messageThreadId });
+          await threadRepository.delete({ id: messageThreadId });
+        }
+      }
+    }, buildSystemAuthContext(workspaceId));
+  }
+
   private async persistVanityMapping({
     workspaceId,
     connectedAccount,
@@ -825,67 +1309,126 @@ export class LinkedInMessageSendService {
       LINKEDIN_VANITY_MAP_TTL_MS,
     );
 
-    const existingConfig = this.credentialsService.readConfig(connectedAccount);
-    const nextMap: Record<string, string> = {
-      ...(existingConfig.vanityUrlByMailboxUrn ?? {}),
-      [mailboxUrn]: vanityUrl,
-    };
-    const entries = Object.entries(nextMap);
-    const trimmedMap =
-      entries.length > LINKEDIN_VANITY_MAP_MAX_ENTRIES
-        ? Object.fromEntries(entries.slice(-LINKEDIN_VANITY_MAP_MAX_ENTRIES))
-        : nextMap;
+    await this.credentialsService.mergeChannelConfigAtomically({
+      workspaceId,
+      connectedAccountId: connectedAccount.id,
+      buildPatch: (latestConfig) => {
+        const nextMap: Record<string, string> = {
+          ...(latestConfig.vanityUrlByMailboxUrn ?? {}),
+          [mailboxUrn]: vanityUrl,
+        };
+        const entries = Object.entries(nextMap);
+        const trimmedMap =
+          entries.length > LINKEDIN_VANITY_MAP_MAX_ENTRIES
+            ? Object.fromEntries(entries.slice(-LINKEDIN_VANITY_MAP_MAX_ENTRIES))
+            : nextMap;
 
-    await this.connectedAccountRepository.update(
-      { id: connectedAccount.id, workspaceId },
-      {
-        oidcTokenClaims: {
-          ...existingConfig,
-          vanityUrlByMailboxUrn: trimmedMap,
-        } as Record<string, unknown>,
-      } as Record<string, unknown>,
-    );
+        return { vanityUrlByMailboxUrn: trimmedMap };
+      },
+    });
   }
 
   private async reconcileQueuedPersistedMessage({
     workspaceId,
     messageChannelId,
     persistedMessageId,
+    persistedMessageThreadId,
     realExternalId,
     realConversationUrn,
   }: {
     workspaceId: string;
     messageChannelId: string;
     persistedMessageId: string;
+    persistedMessageThreadId: string;
     realExternalId: string;
     realConversationUrn: string;
-  }): Promise<void> {
-    await this.workspaceOrmManager.executeInWorkspaceContext(async () => {
-      const messageRepository =
-        this.workspaceOrmManager.getRepositoryWithoutPermissionChecks<MessageWorkspaceEntity>(
-          'message',
-        );
-      const associationRepository =
-        this.workspaceOrmManager.getRepositoryWithoutPermissionChecks<MessageChannelMessageAssociationWorkspaceEntity>(
-          'messageChannelMessageAssociation',
-        );
+  }): Promise<string> {
+    return this.cacheLockService.withLock(
+      async () =>
+        this.workspaceOrmManager.executeInWorkspaceContext(async () => {
+          const messageRepository =
+            this.workspaceOrmManager.getRepositoryWithoutPermissionChecks<MessageWorkspaceEntity>(
+              'message',
+            );
+          const associationRepository =
+            this.workspaceOrmManager.getRepositoryWithoutPermissionChecks<MessageChannelMessageAssociationWorkspaceEntity>(
+              'messageChannelMessageAssociation',
+            );
+          const targetRepository =
+            this.workspaceOrmManager.getRepositoryWithoutPermissionChecks<MessageThreadTargetWorkspaceEntity>(
+              'messageThreadTarget',
+            );
+          const threadRepository =
+            this.workspaceOrmManager.getRepositoryWithoutPermissionChecks<MessageThreadWorkspaceEntity>(
+              'messageThread',
+            );
 
-      await messageRepository.update(
-        { id: persistedMessageId },
-        { headerMessageId: `linkedin:${realExternalId}` },
-      );
+          // If LinkedIn reused an existing conversation thread, merge into it
+          const existingThreadAssoc = await associationRepository
+            .createQueryBuilder('assoc')
+            .innerJoin('message', 'msg', 'msg.id = assoc."messageId"')
+            .where('assoc."messageChannelId" = :messageChannelId', {
+              messageChannelId,
+            })
+            .andWhere('assoc."messageThreadExternalId" = :realConversationUrn', {
+              realConversationUrn,
+            })
+            .andWhere('assoc."messageId" != :persistedMessageId', {
+              persistedMessageId,
+            })
+            .select(['assoc.messageId', 'msg.messageThreadId'])
+            .getRawOne<{ msg_messageThreadId?: string }>();
 
-      await associationRepository.update(
-        {
-          messageId: persistedMessageId,
-          messageChannelId,
-        },
-        {
-          messageExternalId: realExternalId,
-          messageThreadExternalId: realConversationUrn,
-        },
-      );
-    }, buildSystemAuthContext(workspaceId));
+          const existingThreadId = existingThreadAssoc?.msg_messageThreadId;
+          const finalThreadId =
+            isNonEmptyString(existingThreadId) &&
+            existingThreadId !== persistedMessageThreadId
+              ? existingThreadId
+              : persistedMessageThreadId;
+
+          await messageRepository.update(
+            { id: persistedMessageId },
+            {
+              headerMessageId: `linkedin:${realExternalId}`,
+              isDraft: false,
+              ...(finalThreadId !== persistedMessageThreadId
+                ? { messageThreadId: finalThreadId }
+                : {}),
+            },
+          );
+
+          await associationRepository.update(
+            {
+              messageId: persistedMessageId,
+              messageChannelId,
+            },
+            {
+              messageExternalId: realExternalId,
+              messageThreadExternalId: realConversationUrn,
+            },
+          );
+
+          if (
+            finalThreadId !== persistedMessageThreadId &&
+            isNonEmptyString(persistedMessageThreadId)
+          ) {
+            const remaining = await messageRepository.count({
+              where: { messageThreadId: persistedMessageThreadId },
+            });
+
+            if (remaining === 0) {
+              await targetRepository.delete({
+                messageThreadId: persistedMessageThreadId,
+              });
+              await threadRepository.delete({ id: persistedMessageThreadId });
+            }
+          }
+
+          return finalThreadId;
+        }, buildSystemAuthContext(workspaceId)),
+      buildAppIngestionLockKey({ workspaceId, messageChannelId }),
+      APP_INGESTION_LOCK_OPTIONS,
+    );
   }
 
   private async backfillThreadPersonLink({
@@ -905,13 +1448,18 @@ export class LinkedInMessageSendService {
       return;
     }
 
+    const canonicalRecipientHandle =
+      canonicalizeLinkedInParticipantHandle(recipientHandle);
     const memberId = toLinkedInMailboxUrn(profileUrn).replace(
       /^urn:li:fsd_profile:/i,
       '',
     );
-    const opaqueHandle = isNonEmptyString(memberId)
-      ? normalizeLinkedInProfileUrl(memberId)
-      : null;
+    const opaqueHandles = isNonEmptyString(memberId)
+      ? [
+          canonicalizeLinkedInParticipantHandle(memberId),
+          normalizeLinkedInProfileUrl(memberId),
+        ]
+      : [];
 
     await this.workspaceOrmManager.executeInWorkspaceContext(async () => {
       const messageRepository =
@@ -933,14 +1481,14 @@ export class LinkedInMessageSendService {
       });
       const messageIds = threadMessages.map((msgRow) => msgRow.id);
 
-      if (messageIds.length > 0 && isDefined(opaqueHandle)) {
+      if (messageIds.length > 0 && opaqueHandles.length > 0) {
         await participantRepository.update(
           {
             messageId: In(messageIds),
-            handle: opaqueHandle,
+            handle: In(opaqueHandles),
           },
           {
-            handle: recipientHandle,
+            handle: canonicalRecipientHandle,
             personId,
           },
         );
@@ -1024,37 +1572,39 @@ export class LinkedInMessageSendService {
         this.workspaceOrmManager.getRepositoryWithoutPermissionChecks<MessageWorkspaceEntity>(
           'message',
         );
-      const associationRepository =
-        this.workspaceOrmManager.getRepositoryWithoutPermissionChecks<MessageChannelMessageAssociationWorkspaceEntity>(
-          'messageChannelMessageAssociation',
-        );
       const participantRepository =
         this.workspaceOrmManager.getRepositoryWithoutPermissionChecks<MessageParticipantWorkspaceEntity>(
           'messageParticipant',
         );
 
-      const latestMessage = await messageRepository.findOne({
-        where: { messageThreadId },
-        order: { receivedAt: 'DESC' },
-      });
-
-      if (!isDefined(latestMessage)) {
-        throw new LinkedInChannelException(
-          `No messages found in thread ${messageThreadId}`,
-          LinkedInChannelExceptionCode.CHANNEL_NOT_FOUND,
-        );
-      }
-
-      const association = await associationRepository.findOne({
-        where: {
-          messageId: latestMessage.id,
+      const latestRow = await messageRepository
+        .createQueryBuilder('message')
+        .innerJoin(
+          'messageChannelMessageAssociation',
+          'assoc',
+          'assoc."messageId" = message.id',
+        )
+        .where('message."messageThreadId" = :messageThreadId', {
+          messageThreadId,
+        })
+        .andWhere('assoc."messageChannelId" = :messageChannelId', {
           messageChannelId,
-        },
-      });
+        })
+        .andWhere('assoc."messageThreadExternalId" IS NOT NULL')
+        .andWhere(
+          `assoc."messageThreadExternalId" NOT LIKE 'urn:li:msg_conversation:queued:%'`,
+        )
+        .orderBy('message."receivedAt"', 'DESC')
+        .select([
+          'message.id AS "messageId"',
+          'assoc."messageThreadExternalId" AS "conversationUrn"',
+        ])
+        .getRawOne<{ messageId?: string; conversationUrn?: string }>();
 
-      const conversationUrn = association?.messageThreadExternalId;
+      const latestMessageId = latestRow?.messageId;
+      const conversationUrn = latestRow?.conversationUrn;
 
-      if (!isNonEmptyString(conversationUrn)) {
+      if (!isNonEmptyString(latestMessageId) || !isNonEmptyString(conversationUrn)) {
         throw new LinkedInChannelException(
           `Thread ${messageThreadId} has no LinkedIn conversation URN`,
           LinkedInChannelExceptionCode.INVALID_INPUT,
@@ -1062,17 +1612,24 @@ export class LinkedInMessageSendService {
       }
 
       const participants = await participantRepository.find({
-        where: { messageId: latestMessage.id },
+        where: { messageId: latestMessageId },
       });
 
+      const canonicalOwnHandle =
+        canonicalizeLinkedInParticipantHandle(ownHandle);
       const recipients = participants
         .filter(
-          (participant): participant is MessageParticipantWorkspaceEntity & { handle: string } =>
+          (
+            participant,
+          ): participant is MessageParticipantWorkspaceEntity & {
+            handle: string;
+          } =>
             isNonEmptyString(participant.handle) &&
-            normalizeLinkedInProfileUrl(participant.handle) !== ownHandle,
+            canonicalizeLinkedInParticipantHandle(participant.handle) !==
+              canonicalOwnHandle,
         )
         .map((participant) => ({
-          handle: normalizeLinkedInProfileUrl(participant.handle),
+          handle: canonicalizeLinkedInParticipantHandle(participant.handle),
           displayName: participant.displayName ?? participant.handle,
           personId: participant.personId ?? null,
         }));
@@ -1089,6 +1646,7 @@ export class LinkedInMessageSendService {
     text,
     sentAt,
     recipients,
+    isDraft = false,
   }: {
     workspaceId: string;
     messageChannel: MessageChannelEntity;
@@ -1101,6 +1659,7 @@ export class LinkedInMessageSendService {
       displayName: string;
       personId?: string | null;
     }>;
+    isDraft?: boolean;
   }): Promise<{ messageId: string; messageThreadId: string }> {
     const personHandleField = isDefined(
       messageChannel.participantHandleFieldUniversalIdentifier,
@@ -1112,7 +1671,7 @@ export class LinkedInMessageSendService {
         })
       : null;
 
-    const ownHandle = normalizeLinkedInProfileUrl(
+    const ownHandle = canonicalizeLinkedInParticipantHandle(
       messageChannel.connectedAccount.handle,
     );
 
@@ -1127,7 +1686,7 @@ export class LinkedInMessageSendService {
               subject: '',
               text,
               receivedAt: new Date(sentAt),
-              isDraft: false,
+              isDraft,
               direction: MessageDirection.OUTGOING,
               attachments: [],
               participants: [
@@ -1140,7 +1699,9 @@ export class LinkedInMessageSendService {
                 },
                 ...recipients.map((recipient) => ({
                   role: MessageParticipantRole.TO,
-                  handle: recipient.handle,
+                  handle: canonicalizeLinkedInParticipantHandle(
+                    recipient.handle,
+                  ),
                   displayName: recipient.displayName,
                   personId: recipient.personId,
                 })),

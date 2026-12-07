@@ -11,6 +11,7 @@ import { isDefined } from 'twenty-shared/utils';
 import { Repository } from 'typeorm';
 
 import { CacheLockService } from 'src/engine/core-modules/cache-lock/cache-lock.service';
+import { CacheLockException } from 'src/engine/core-modules/cache-lock/exceptions/cache-lock.exception';
 import { InjectCacheStorage } from 'src/engine/core-modules/cache-storage/decorators/cache-storage.decorator';
 import { CacheStorageService } from 'src/engine/core-modules/cache-storage/services/cache-storage.service';
 import { CacheStorageNamespace } from 'src/engine/core-modules/cache-storage/types/cache-storage-namespace.enum';
@@ -40,6 +41,7 @@ import {
 import { LinkedInVoyagerClientService } from 'src/modules/messaging/linkedin/services/linkedin-voyager-client.service';
 import { type LinkedInVoyagerMessage } from 'src/modules/messaging/linkedin/types/linkedin-channel-config.type';
 import {
+  canonicalizeLinkedInParticipantHandle,
   computeJitteredNextPollDate,
   isOpaqueLinkedInMemberUrl,
   normalizeLinkedInProfileUrl,
@@ -47,6 +49,7 @@ import {
 } from 'src/modules/messaging/linkedin/utils/linkedin-voyager.utils';
 
 const LINKEDIN_VANITY_CACHE_TTL_MS = 90 * 24 * 60 * 60 * 1000;
+const LINKEDIN_SYNC_CURSOR_OVERLAP_MS = 60_000;
 
 @Injectable()
 export class LinkedInMessageImportService {
@@ -68,6 +71,35 @@ export class LinkedInMessageImportService {
   ) {}
 
   async syncChannel({
+    workspaceId,
+    messageChannelId,
+    force = false,
+  }: {
+    workspaceId: string;
+    messageChannelId: string;
+    force?: boolean;
+  }): Promise<{ syncedCount: number }> {
+    try {
+      return await this.cacheLockService.withLock(
+        () =>
+          this.syncChannelLocked({
+            workspaceId,
+            messageChannelId,
+            force,
+          }),
+        `linkedin:channel-sync:${workspaceId}:${messageChannelId}`,
+        { ttl: 60_000, maxRetries: 1, ms: 50 },
+      );
+    } catch (error) {
+      if (error instanceof CacheLockException) {
+        return { syncedCount: 0 };
+      }
+
+      throw error;
+    }
+  }
+
+  private async syncChannelLocked({
     workspaceId,
     messageChannelId,
     force = false,
@@ -131,6 +163,10 @@ export class LinkedInMessageImportService {
         clientOptions,
       );
       const lastCursorMs = config.lastSyncCursorMs ?? 0;
+      const effectiveCursorMs =
+        lastCursorMs > 0
+          ? Math.max(0, lastCursorMs - LINKEDIN_SYNC_CURSOR_OVERLAP_MS)
+          : 0;
       const isInitialSync = lastCursorMs === 0;
       const conversations = isInitialSync
         ? allConversations.slice(0, LINKEDIN_INITIAL_SYNC_MAX_CONVERSATIONS)
@@ -142,22 +178,23 @@ export class LinkedInMessageImportService {
 
       for (const conversation of conversations) {
         if (
-          lastCursorMs > 0 &&
+          effectiveCursorMs > 0 &&
           conversation.lastActivityAtMs > 0 &&
-          conversation.lastActivityAtMs <= lastCursorMs
+          conversation.lastActivityAtMs <= effectiveCursorMs
         ) {
           continue;
         }
 
         const embeddedMessages = conversation.embeddedMessages ?? [];
         const newEmbeddedMessages = embeddedMessages.filter(
-          (message) => lastCursorMs === 0 || message.createdAtMs > lastCursorMs,
+          (message) =>
+            effectiveCursorMs === 0 || message.createdAtMs > effectiveCursorMs,
         );
         const embeddedCoversLatestActivity =
           !isInitialSync &&
           newEmbeddedMessages.length > 0 &&
           embeddedMessages.some(
-            (message) => message.createdAtMs <= lastCursorMs,
+            (message) => message.createdAtMs <= effectiveCursorMs,
           );
 
         let events: LinkedInVoyagerMessage[];
@@ -179,13 +216,16 @@ export class LinkedInMessageImportService {
         }
 
         for (const event of events) {
-          if (lastCursorMs > 0 && event.createdAtMs <= lastCursorMs) {
+          if (effectiveCursorMs > 0 && event.createdAtMs <= effectiveCursorMs) {
             continue;
           }
 
           messagesToPersist.push(event);
 
-          if (event.createdAtMs > newestCursorMs) {
+          if (
+            event.hasSyntheticTimestamp !== true &&
+            event.createdAtMs > newestCursorMs
+          ) {
             newestCursorMs = event.createdAtMs;
           }
         }
@@ -276,18 +316,22 @@ export class LinkedInMessageImportService {
         effectiveIntervalMinutes,
       ).toISOString();
 
-      await this.connectedAccountRepository.update(
-        { id: connectedAccount.id, workspaceId },
-        {
-          oidcTokenClaims: {
-            ...config,
-            vanityUrlByMailboxUrn: updatedVanityMap,
-            ...proxyCheckUpdate,
-            lastSyncCursorMs: newestCursorMs > 0 ? newestCursorMs : null,
-            nextPollAfter,
-          } as Record<string, unknown>,
-        } as Record<string, unknown>,
-      );
+      await this.credentialsService.mergeChannelConfigAtomically({
+        workspaceId,
+        connectedAccountId: connectedAccount.id,
+        buildPatch: (latestConfig) => ({
+          vanityUrlByMailboxUrn: this.trimVanityMap({
+            ...(latestConfig.vanityUrlByMailboxUrn ?? {}),
+            ...updatedVanityMap,
+          }),
+          ...proxyCheckUpdate,
+          lastSyncCursorMs:
+            newestCursorMs > (latestConfig.lastSyncCursorMs ?? 0)
+              ? newestCursorMs
+              : (latestConfig.lastSyncCursorMs ?? null),
+          nextPollAfter,
+        }),
+      });
 
       await this.messageChannelRepository.update(
         { id: messageChannel.id, workspaceId },
@@ -526,16 +570,16 @@ export class LinkedInMessageImportService {
       const mailboxUrn = toLinkedInMailboxUrn(participant.urn);
 
       if (isDefined(ownMailboxUrn) && mailboxUrn === ownMailboxUrn) {
-        return ownProfileUrl;
+        return canonicalizeLinkedInParticipantHandle(ownProfileUrl);
       }
 
       const cachedVanityUrl = vanityUrlByMailboxUrn.get(mailboxUrn);
 
       if (isDefined(cachedVanityUrl)) {
-        return cachedVanityUrl;
+        return canonicalizeLinkedInParticipantHandle(cachedVanityUrl);
       }
 
-      return normalizeLinkedInProfileUrl(participant.profileUrl);
+      return canonicalizeLinkedInParticipantHandle(participant.profileUrl);
     };
 
     const isOutgoing =

@@ -11,7 +11,7 @@ import { NodeDimension } from '@/ui/utilities/dimensions/components/NodeDimensio
 import { styled } from '@linaria/react';
 import { isDefined } from 'twenty-shared/utils';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Fragment, useContext, useMemo } from 'react';
+import { type ReactNode, useCallback, useContext, useMemo, useState } from 'react';
 import { StandardObjectNameSingular } from 'twenty-shared/types';
 import { useTheme } from 'twenty-ui/theme';
 import { useIsMobile } from 'twenty-ui/utilities';
@@ -61,6 +61,7 @@ export const PinnedCommandMenuItemButtons = ({
   const { commandMenuItems, commandMenuContextApi, containerType } =
     useContext(CommandMenuContext);
   const isMobile = useIsMobile();
+  const [linkedInButtonsWidth, setLinkedInButtonsWidth] = useState(0);
 
   const isSinglePersonSelected =
     commandMenuContextApi.objectMetadataItem.nameSingular ===
@@ -93,16 +94,45 @@ export const PinnedCommandMenuItemButtons = ({
     (shouldLabelSingleCommandMenuItem &&
       commandMenuItemId !== labelledCommandMenuItemId);
 
+  const reservedLinkedInWidth = isSinglePersonSelected
+    ? linkedInButtonsWidth
+    : 0;
+  const effectiveContainerWidth = isDefined(containerWidth)
+    ? Math.max(0, containerWidth - reservedLinkedInWidth)
+    : undefined;
+
   const {
     pinnedInlineCommandMenuItems,
     pinnedOverflowCommandMenuItems,
-    onContainerDimensionChange,
+    onContainerDimensionChange: onRawContainerDimensionChange,
     onCommandMenuItemDimensionChange,
   } = usePinnedCommandMenuItemsInlineLayout({
     pinnedCommandMenuItems,
     layoutKey: isSidePanelFooter ? 'side-panel-footer' : 'page-header',
-    containerWidth,
+    containerWidth: effectiveContainerWidth,
   });
+
+  const handleContainerDimensionChange = useCallback(
+    (dimensions: { width: number; height: number }) => {
+      onRawContainerDimensionChange({
+        width: Math.max(0, dimensions.width - reservedLinkedInWidth),
+        height: dimensions.height,
+      });
+    },
+    [onRawContainerDimensionChange, reservedLinkedInWidth],
+  );
+
+  const handleLinkedInDimensionChange = useCallback(
+    (dimensions: { width: number; height: number }) => {
+      const nextWidth =
+        dimensions.width > 0
+          ? dimensions.width + PINNED_COMMAND_MENU_ITEMS_GAP * 2
+          : 0;
+
+      setLinkedInButtonsWidth((prev) => (prev === nextWidth ? prev : nextWidth));
+    },
+    [],
+  );
 
   const isCommandMenuItemLabelled = (
     commandMenuItem: CommandMenuItemFieldsFragment,
@@ -118,73 +148,82 @@ export const PinnedCommandMenuItemButtons = ({
     ...pinnedInlineCommandMenuItems.filter(isCommandMenuItemLabelled),
   ];
 
+  const composeEmailItem = displayedInlineCommandMenuItems.find(
+    (item) => item.engineComponentKey === EngineComponentKey.COMPOSE_EMAIL,
+  );
+  const shouldHideLinkedInLabels = isDefined(composeEmailItem)
+    ? shouldHideCommandMenuItemLabel(composeEmailItem.id)
+    : isMobile && !isSidePanelFooter;
+
+  const animatedTransition = {
+    duration: theme.animation.duration.instant,
+    ease: 'easeInOut' as const,
+  };
+
+  const buildLinkedInMotionNodes = (): ReactNode[] => [
+    <StyledCommandMenuItemContainer
+      key="send-linkedin-message"
+      layout
+      initial={{ width: 0, opacity: 0 }}
+      animate={{ width: 'unset', opacity: 1 }}
+      exit={{ width: 0, opacity: 0 }}
+      transition={animatedTransition}
+    >
+      <NodeDimension onDimensionChange={handleLinkedInDimensionChange}>
+        <div style={{ display: 'flex', gap: `${PINNED_COMMAND_MENU_ITEMS_GAP}px` }}>
+          <SendLinkedInMessageCommandButton
+            shouldHideLabel={shouldHideLinkedInLabels}
+          />
+          <SendLinkedInConnectionCommandButton
+            shouldHideLabel={shouldHideLinkedInLabels}
+          />
+        </div>
+      </NodeDimension>
+    </StyledCommandMenuItemContainer>,
+  ];
+
+  const directAnimatedChildren: ReactNode[] = [];
+  let insertedLinkedIn = false;
+
+  for (const item of displayedInlineCommandMenuItems) {
+    directAnimatedChildren.push(
+      <StyledCommandMenuItemContainer
+        key={item.id}
+        layout
+        initial={{ width: 0, opacity: 0 }}
+        animate={{ width: 'unset', opacity: 1 }}
+        exit={{ width: 0, opacity: 0 }}
+        transition={animatedTransition}
+      >
+        <CommandMenuItemRenderer
+          item={item}
+          shouldHideLabel={shouldHideCommandMenuItemLabel(item.id)}
+          isPrimaryAction={
+            item.engineComponentKey === EngineComponentKey.CREATE_NEW_RECORD ||
+            item.engineComponentKey === EngineComponentKey.COMPOSE_CAMPAIGN ||
+            item.engineComponentKey ===
+              EngineComponentKey.SEND_MESSAGE_CAMPAIGN
+          }
+        />
+      </StyledCommandMenuItemContainer>,
+    );
+
+    if (
+      item.engineComponentKey === EngineComponentKey.COMPOSE_EMAIL &&
+      isSinglePersonSelected
+    ) {
+      directAnimatedChildren.push(...buildLinkedInMotionNodes());
+      insertedLinkedIn = true;
+    }
+  }
+
+  if (isSinglePersonSelected && !insertedLinkedIn) {
+    directAnimatedChildren.push(...buildLinkedInMotionNodes());
+  }
+
   const inlineItemsRow = (
     <StyledItemsContainer shouldReverse={!isSidePanelFooter}>
-      <AnimatePresence initial={false}>
-        {displayedInlineCommandMenuItems.map((item) => (
-          <Fragment key={item.id}>
-            <StyledCommandMenuItemContainer
-              key={item.id}
-              layout
-              initial={{ width: 0, opacity: 0 }}
-              animate={{ width: 'unset', opacity: 1 }}
-              exit={{ width: 0, opacity: 0 }}
-              transition={{
-                duration: theme.animation.duration.instant,
-                ease: 'easeInOut',
-              }}
-            >
-              <CommandMenuItemRenderer
-                item={item}
-                shouldHideLabel={shouldHideCommandMenuItemLabel(item.id)}
-                isPrimaryAction={
-                  item.engineComponentKey ===
-                    EngineComponentKey.CREATE_NEW_RECORD ||
-                  item.engineComponentKey ===
-                    EngineComponentKey.COMPOSE_CAMPAIGN ||
-                  item.engineComponentKey ===
-                    EngineComponentKey.SEND_MESSAGE_CAMPAIGN
-                }
-              />
-            </StyledCommandMenuItemContainer>
-            {item.engineComponentKey === EngineComponentKey.COMPOSE_EMAIL &&
-            isSinglePersonSelected ? (
-              <>
-                <StyledCommandMenuItemContainer
-                  key="send-linkedin-message"
-                  layout
-                  initial={{ width: 0, opacity: 0 }}
-                  animate={{ width: 'unset', opacity: 1 }}
-                  exit={{ width: 0, opacity: 0 }}
-                  transition={{
-                    duration: theme.animation.duration.instant,
-                    ease: 'easeInOut',
-                  }}
-                >
-                  <SendLinkedInMessageCommandButton
-                    shouldHideLabel={shouldHideCommandMenuItemLabel(item.id)}
-                  />
-                </StyledCommandMenuItemContainer>
-                <StyledCommandMenuItemContainer
-                  key="send-linkedin-connection"
-                  layout
-                  initial={{ width: 0, opacity: 0 }}
-                  animate={{ width: 'unset', opacity: 1 }}
-                  exit={{ width: 0, opacity: 0 }}
-                  transition={{
-                    duration: theme.animation.duration.instant,
-                    ease: 'easeInOut',
-                  }}
-                >
-                  <SendLinkedInConnectionCommandButton
-                    shouldHideLabel={shouldHideCommandMenuItemLabel(item.id)}
-                  />
-                </StyledCommandMenuItemContainer>
-              </>
-            ) : null}
-          </Fragment>
-        ))}
-      </AnimatePresence>
+      <AnimatePresence initial={false}>{directAnimatedChildren}</AnimatePresence>
     </StyledItemsContainer>
   );
 
@@ -204,7 +243,7 @@ export const PinnedCommandMenuItemButtons = ({
         inlineItemsRow
       ) : (
         <StyledWrapper>
-          <NodeDimension onDimensionChange={onContainerDimensionChange}>
+          <NodeDimension onDimensionChange={handleContainerDimensionChange}>
             <StyledContainer>{inlineItemsRow}</StyledContainer>
           </NodeDimension>
         </StyledWrapper>

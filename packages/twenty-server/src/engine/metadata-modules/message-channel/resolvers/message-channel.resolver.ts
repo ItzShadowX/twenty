@@ -1,4 +1,9 @@
-import { UseGuards, UseInterceptors, UseFilters } from '@nestjs/common';
+import {
+  UseFilters,
+  UseGuards,
+  UseInterceptors,
+  UsePipes,
+} from '@nestjs/common';
 import {
   Args,
   Context,
@@ -19,6 +24,7 @@ import { MetadataResolver } from 'src/engine/api/graphql/graphql-config/decorato
 import { UUIDScalarType } from 'src/engine/api/graphql/workspace-schema-builder/graphql-types/scalars';
 import { buildPublicConnectedAccount } from 'src/engine/metadata-modules/connected-account/utils/build-public-connected-account.util';
 import { type FlatApplication } from 'src/engine/core-modules/application/types/flat-application.type';
+import { ResolverValidationPipe } from 'src/engine/core-modules/graphql/pipes/resolver-validation.pipe';
 import { WorkspaceEntity } from 'src/engine/core-modules/workspace/workspace.entity';
 import { AuthApplication } from 'src/engine/decorators/auth/auth-application.decorator';
 import { AuthUserWorkspaceId } from 'src/engine/decorators/auth/auth-user-workspace-id.decorator';
@@ -86,6 +92,7 @@ const EMAIL_GROUP_CHANNEL_ACCESS_POLICY: AccessPolicy = {
 };
 
 @UseInterceptors(MessageChannelGraphqlApiExceptionInterceptor)
+@UsePipes(ResolverValidationPipe)
 @MetadataResolver(() => MessageChannelDTO)
 @UseFilters(AuthGraphqlApiExceptionFilter)
 export class MessageChannelResolver {
@@ -215,14 +222,20 @@ export class MessageChannelResolver {
       return null;
     }
 
-    const account =
-      await this.connectedAccountMetadataService.findByIdAndUserWorkspaceId({
-        id: messageChannel.connectedAccountId,
-        userWorkspaceId,
-        workspaceId: workspace.id,
-      });
+    const account = await this.connectedAccountMetadataService.findById({
+      id: messageChannel.connectedAccountId,
+      workspaceId: workspace.id,
+    });
 
-    return buildPublicConnectedAccount(account);
+    if (
+      isDefined(account) &&
+      (account.userWorkspaceId === userWorkspaceId ||
+        account.scope === 'WORKSPACE')
+    ) {
+      return buildPublicConnectedAccount(account);
+    }
+
+    return null;
   }
 
   @Query(() => [MessageChannelDTO])

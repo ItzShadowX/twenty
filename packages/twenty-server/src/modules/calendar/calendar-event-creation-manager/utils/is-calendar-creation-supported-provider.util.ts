@@ -5,4 +5,5 @@ export const isCalendarCreationSupportedProvider = (
 ): boolean =>
   provider === ConnectedAccountProvider.GOOGLE ||
   provider === ConnectedAccountProvider.MICROSOFT ||
-  provider === ConnectedAccountProvider.IMAP_SMTP_CALDAV;
+  provider === ConnectedAccountProvider.IMAP_SMTP_CALDAV ||
+  provider === ConnectedAccountProvider.EMAIL_GROUP;

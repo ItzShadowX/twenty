@@ -8,6 +8,7 @@ import { FileEntity } from 'src/engine/core-modules/file/entities/file.entity';
 import { FileEmailAttachmentModule } from 'src/engine/core-modules/file/file-email-attachment/file-email-attachment.module';
 import { FileUrlModule } from 'src/engine/core-modules/file/file-url/file-url.module';
 import { FilesFieldModule } from 'src/engine/core-modules/file/files-field/files-field.module';
+import { CalendarChannelEntity } from 'src/engine/metadata-modules/calendar-channel/entities/calendar-channel.entity';
 import { ConnectedAccountMetadataModule } from 'src/engine/metadata-modules/connected-account/connected-account-metadata.module';
 import { ConnectedAccountTokenEncryptionModule } from 'src/engine/metadata-modules/connected-account/services/connected-account-token-encryption.module';
 import { ConnectedAccountEntity } from 'src/engine/metadata-modules/connected-account/entities/connected-account.entity';
@@ -44,6 +45,7 @@ import { ChannelVisibilityModule } from 'src/engine/permissions/channel-visibili
     TypeOrmModule.forFeature([
       MessageChannelEntity,
       MessageFolderEntity,
+      CalendarChannelEntity,
       ConnectedAccountEntity,
       FileEntity,
     ]),

@@ -7,6 +7,7 @@ import { ConnectedAccountProvider } from 'twenty-shared/types';
 import { isDefined, isValidUuid } from 'twenty-shared/utils';
 import { Repository } from 'typeorm';
 
+import { type WorkspaceAuthContext } from 'src/engine/core-modules/auth/types/workspace-auth-context.type';
 import { InjectCacheStorage } from 'src/engine/core-modules/cache-storage/decorators/cache-storage.decorator';
 import { CacheStorageService } from 'src/engine/core-modules/cache-storage/services/cache-storage.service';
 import { CacheStorageNamespace } from 'src/engine/core-modules/cache-storage/types/cache-storage-namespace.enum';
@@ -15,6 +16,7 @@ import { MessageQueue } from 'src/engine/core-modules/message-queue/message-queu
 import { MessageQueueService } from 'src/engine/core-modules/message-queue/services/message-queue.service';
 import { ConnectedAccountEntity } from 'src/engine/metadata-modules/connected-account/entities/connected-account.entity';
 import { MessageChannelEntity } from 'src/engine/metadata-modules/message-channel/entities/message-channel.entity';
+import { PermissionsException } from 'src/engine/permissions/permissions.exception';
 import { WorkspaceOrmManager } from 'src/engine/twenty-orm/workspace-orm.manager';
 import { buildSystemAuthContext } from 'src/engine/twenty-orm/utils/build-system-auth-context.util';
 import { type PersonWorkspaceEntity } from 'src/modules/person/standard-objects/person.workspace-entity';
@@ -65,12 +67,14 @@ export class LinkedInConnectionService {
     personId,
     linkedInUrl,
     note,
+    callerAuthContext,
   }: {
     workspaceId: string;
     messageChannelId: string;
     personId?: string;
     linkedInUrl?: string;
     note?: string;
+    callerAuthContext?: WorkspaceAuthContext;
   }): Promise<SendLinkedInConnectionRequestOutput> {
     const trimmedNote = note?.trim() ?? '';
 
@@ -91,27 +95,37 @@ export class LinkedInConnectionService {
     const { connectedAccount } = messageChannel;
     const config = this.credentialsService.readConfig(connectedAccount);
 
-    await this.safetyGuard.assertWithinConnectionLimitsOrThrow({
-      connectedAccountId: connectedAccount.id,
-      isWarmupEnabled: config.isWarmupEnabled,
-      accountCreatedAt: connectedAccount.createdAt,
-    });
-
     let resolvedUrl = linkedInUrl?.trim() ?? '';
     let recipientName = '';
 
     if (isDefined(personId) && isValidUuid(personId)) {
-      const person = await this.workspaceOrmManager.executeInWorkspaceContext(
-        async () => {
-          const personRepository =
-            this.workspaceOrmManager.getRepositoryWithoutPermissionChecks<PersonWorkspaceEntity>(
-              'person',
-            );
+      let person: PersonWorkspaceEntity | null = null;
 
-          return personRepository.findOne({ where: { id: personId } });
-        },
-        buildSystemAuthContext(workspaceId),
-      );
+      if (isDefined(callerAuthContext)) {
+        try {
+          person = await this.workspaceOrmManager.executeInWorkspaceContext(
+            () =>
+              this.workspaceOrmManager
+                .getRepository<PersonWorkspaceEntity>('person')
+                .findOne({ where: { id: personId } }),
+            callerAuthContext,
+          );
+        } catch (error) {
+          if (!(error instanceof PermissionsException)) {
+            throw error;
+          }
+        }
+      } else {
+        person = await this.workspaceOrmManager.executeInWorkspaceContext(
+          () =>
+            this.workspaceOrmManager
+              .getRepositoryWithoutPermissionChecks<PersonWorkspaceEntity>(
+                'person',
+              )
+              .findOne({ where: { id: personId } }),
+          buildSystemAuthContext(workspaceId),
+        );
+      }
 
       if (isDefined(person)) {
         if (!isNonEmptyString(resolvedUrl)) {
@@ -133,6 +147,16 @@ export class LinkedInConnectionService {
         },
       );
     }
+
+    const admission = await this.safetyGuard.admitConnectionOrReserveSlot({
+      connectedAccountId: connectedAccount.id,
+      isWarmupEnabled: config.isWarmupEnabled,
+      accountCreatedAt: connectedAccount.createdAt,
+      activeHoursEnabled: config.activeHoursEnabled,
+      activeHoursStart: config.activeHoursStart,
+      activeHoursEnd: config.activeHoursEnd,
+      timezone: config.timezone,
+    });
 
     const normalizedUrl = normalizeLinkedInProfileUrl(vanitySlug);
     const credentials =
@@ -162,6 +186,19 @@ export class LinkedInConnectionService {
         vanityUrl: normalizedUrl,
       });
     } catch (error) {
+      if (admission.mode === 'queued') {
+        await this.safetyGuard
+          .releaseQueuedConnectionSlot(connectedAccount.id)
+          .catch(() => undefined);
+      } else {
+        await this.safetyGuard
+          .releaseImmediateConnectionReservation(
+            connectedAccount.id,
+            admission.reservationUntilMs,
+          )
+          .catch(() => undefined);
+      }
+
       if (
         error instanceof LinkedInChannelException &&
         error.shouldTripCircuitBreaker
@@ -177,33 +214,33 @@ export class LinkedInConnectionService {
       throw error;
     }
 
-    const queueDelayMs = await this.safetyGuard.getConnectionQueueDelayMs(
-      connectedAccount.id,
-    );
+    if (admission.mode === 'queued') {
+      try {
+        await this.messageQueueService.add<LinkedInConnectionRequestJobData>(
+          LINKEDIN_CONNECTION_JOB_NAME,
+          {
+            workspaceId,
+            messageChannelId,
+            connectedAccountId: connectedAccount.id,
+            recipientProfileUrn: resolvedProfileUrn,
+            recipientLinkedInUrl: normalizedUrl,
+            note: isNonEmptyString(trimmedNote) ? trimmedNote : undefined,
+          },
+          {
+            workspaceId,
+            isWorkspaceJob: true,
+            delay: admission.delayMs,
+            retryLimit: 0,
+          },
+        );
+      } catch (error) {
+        await this.safetyGuard
+          .releaseQueuedConnectionSlot(connectedAccount.id)
+          .catch(() => undefined);
+        throw error;
+      }
 
-    if (queueDelayMs > 0) {
-      const slot = await this.safetyGuard.reserveQueuedConnectionSlot(
-        connectedAccount.id,
-      );
-
-      await this.messageQueueService.add<LinkedInConnectionRequestJobData>(
-        LINKEDIN_CONNECTION_JOB_NAME,
-        {
-          workspaceId,
-          messageChannelId,
-          recipientProfileUrn: resolvedProfileUrn,
-          recipientLinkedInUrl: normalizedUrl,
-          note: isNonEmptyString(trimmedNote) ? trimmedNote : undefined,
-        },
-        {
-          workspaceId,
-          isWorkspaceJob: true,
-          delay: slot.delayMs,
-          retryLimit: 1,
-        },
-      );
-
-      const scheduledDelaySeconds = Math.round(slot.delayMs / 1000);
+      const scheduledDelaySeconds = Math.round(admission.delayMs / 1000);
 
       this.logger.log(
         `Queued LinkedIn connection request to ${normalizedUrl} for channel ${messageChannelId} (delay ${scheduledDelaySeconds}s)`,
@@ -225,6 +262,13 @@ export class LinkedInConnectionService {
         clientOptions,
       );
     } catch (error) {
+      await this.safetyGuard
+        .releaseImmediateConnectionReservation(
+          connectedAccount.id,
+          admission.reservationUntilMs,
+        )
+        .catch(() => undefined);
+
       if (
         error instanceof LinkedInChannelException &&
         error.shouldTripCircuitBreaker
@@ -240,7 +284,11 @@ export class LinkedInConnectionService {
       throw error;
     }
 
-    await this.safetyGuard.recordSuccessfulConnection(connectedAccount.id);
+    await this.safetyGuard.recordSuccessfulConnection(
+      connectedAccount.id,
+      Math.random,
+      config.timezone,
+    );
 
     return {
       status: 'SENT',
@@ -253,19 +301,31 @@ export class LinkedInConnectionService {
   async executeQueuedConnectionRequest(
     data: LinkedInConnectionRequestJobData,
   ): Promise<void> {
-    const messageChannel = await this.loadActiveLinkedInChannelOrThrow({
-      workspaceId: data.workspaceId,
-      messageChannelId: data.messageChannelId,
-    });
-    const { connectedAccount } = messageChannel;
+    let resolvedConnectedAccountId = data.connectedAccountId;
 
     try {
+      const messageChannel = await this.loadActiveLinkedInChannelOrThrow({
+        workspaceId: data.workspaceId,
+        messageChannelId: data.messageChannelId,
+      });
+      const { connectedAccount } = messageChannel;
+
+      resolvedConnectedAccountId = connectedAccount.id;
       const config = this.credentialsService.readConfig(connectedAccount);
+
+      this.safetyGuard.assertWithinActiveHoursOrThrow({
+        activeHoursEnabled: config.activeHoursEnabled,
+        activeHoursStart: config.activeHoursStart,
+        activeHoursEnd: config.activeHoursEnd,
+        timezone: config.timezone,
+      });
 
       await this.safetyGuard.assertWithinConnectionLimitsOrThrow({
         connectedAccountId: connectedAccount.id,
         isWarmupEnabled: config.isWarmupEnabled,
         accountCreatedAt: connectedAccount.createdAt,
+        timezone: config.timezone,
+        includeQueued: false,
       });
 
       const credentials =
@@ -296,9 +356,17 @@ export class LinkedInConnectionService {
         throw error;
       }
 
-      await this.safetyGuard.recordSuccessfulConnection(connectedAccount.id);
+      await this.safetyGuard.recordSuccessfulConnection(
+        connectedAccount.id,
+        Math.random,
+        config.timezone,
+      );
     } finally {
-      await this.safetyGuard.releaseQueuedConnectionSlot(connectedAccount.id);
+      if (isNonEmptyString(resolvedConnectedAccountId)) {
+        await this.safetyGuard
+          .releaseQueuedConnectionSlot(resolvedConnectedAccountId)
+          .catch(() => undefined);
+      }
     }
   }
 
@@ -358,25 +426,22 @@ export class LinkedInConnectionService {
       LINKEDIN_VANITY_MAP_TTL_MS,
     );
 
-    const existingConfig = this.credentialsService.readConfig(connectedAccount);
-    const nextMap: Record<string, string> = {
-      ...(existingConfig.vanityUrlByMailboxUrn ?? {}),
-      [mailboxUrn]: vanityUrl,
-    };
-    const entries = Object.entries(nextMap);
-    const trimmedMap =
-      entries.length > LINKEDIN_VANITY_MAP_MAX_ENTRIES
-        ? Object.fromEntries(entries.slice(-LINKEDIN_VANITY_MAP_MAX_ENTRIES))
-        : nextMap;
+    await this.credentialsService.mergeChannelConfigAtomically({
+      workspaceId,
+      connectedAccountId: connectedAccount.id,
+      buildPatch: (latestConfig) => {
+        const nextMap: Record<string, string> = {
+          ...(latestConfig.vanityUrlByMailboxUrn ?? {}),
+          [mailboxUrn]: vanityUrl,
+        };
+        const entries = Object.entries(nextMap);
+        const trimmedMap =
+          entries.length > LINKEDIN_VANITY_MAP_MAX_ENTRIES
+            ? Object.fromEntries(entries.slice(-LINKEDIN_VANITY_MAP_MAX_ENTRIES))
+            : nextMap;
 
-    await this.connectedAccountRepository.update(
-      { id: connectedAccount.id, workspaceId },
-      {
-        oidcTokenClaims: {
-          ...existingConfig,
-          vanityUrlByMailboxUrn: trimmedMap,
-        } as Record<string, unknown>,
-      } as Record<string, unknown>,
-    );
+        return { vanityUrlByMailboxUrn: trimmedMap };
+      },
+    });
   }
 }

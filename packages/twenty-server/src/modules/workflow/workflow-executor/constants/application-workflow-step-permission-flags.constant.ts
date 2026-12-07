@@ -7,6 +7,9 @@ export const APPLICATION_WORKFLOW_STEP_PERMISSION_FLAGS: Partial<
 > = {
   [WorkflowActionType.SEND_EMAIL]: PermissionFlagType.SEND_EMAIL_TOOL,
   [WorkflowActionType.DRAFT_EMAIL]: PermissionFlagType.SEND_EMAIL_TOOL,
+  [WorkflowActionType.SEND_LINKEDIN_DM]: PermissionFlagType.SEND_EMAIL_TOOL,
+  [WorkflowActionType.SEND_LINKEDIN_CONNECTION]:
+    PermissionFlagType.SEND_EMAIL_TOOL,
   [WorkflowActionType.CREATE_CALENDAR_EVENT]:
     PermissionFlagType.CREATE_CALENDAR_EVENT_TOOL,
 };

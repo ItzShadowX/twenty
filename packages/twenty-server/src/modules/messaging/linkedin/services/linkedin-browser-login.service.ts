@@ -45,6 +45,49 @@ import {
   LinkedInLoginInputType,
   LinkedInLoginSessionStatus,
 } from 'src/modules/messaging/linkedin/types/linkedin-login-session.type';
+import {
+  isValidLinkedInQueryId,
+  parseAndValidateProxyUrlSync,
+  safeDecodeURIComponent,
+  validateProxyUrlSsrfOrThrow,
+} from 'src/modules/messaging/linkedin/utils/linkedin-proxy-validation.util';
+
+const ALLOWED_BROWSER_LOGIN_HOST_SUFFIXES = [
+  'linkedin.com',
+  'licdn.com',
+  'arkoselabs.com',
+  'funcaptcha.com',
+  'recaptcha.net',
+  'gstatic.com',
+  'google.com',
+  'googleusercontent.com',
+  'apple.com',
+  'microsoftonline.com',
+  'msauth.net',
+  'msftauth.net',
+];
+
+export const isAllowedBrowserLoginRequestUrl = (rawUrl: string): boolean => {
+  if (rawUrl.startsWith('data:') || rawUrl.startsWith('blob:') || rawUrl === 'about:blank') {
+    return true;
+  }
+
+  try {
+    const parsed = new URL(rawUrl);
+
+    if (parsed.protocol !== 'https:') {
+      return false;
+    }
+
+    const hostname = parsed.hostname.toLowerCase();
+
+    return ALLOWED_BROWSER_LOGIN_HOST_SUFFIXES.some(
+      (suffix) => hostname === suffix || hostname.endsWith(`.${suffix}`),
+    );
+  } catch {
+    return false;
+  }
+};
 
 type PlaywrightProxyConfig = {
   server: string;
@@ -102,22 +145,25 @@ const LOGIN_FLOW_PATH_PREFIXES = [
 export const parsePlaywrightProxyConfig = (
   proxyUrl: string,
 ): PlaywrightProxyConfig => {
-  const parsed = new URL(proxyUrl);
-
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-    throw new Error('Only http:// and https:// proxy URLs are supported');
-  }
+  const parsed = parseAndValidateProxyUrlSync(proxyUrl);
 
   const portSuffix = isNonEmptyString(parsed.port) ? `:${parsed.port}` : '';
   const server = `${parsed.protocol}//${parsed.hostname}${portSuffix}`;
 
+  const decodedUsername = isNonEmptyString(parsed.username)
+    ? (safeDecodeURIComponent(parsed.username) ?? parsed.username)
+    : undefined;
+  const decodedPassword = isNonEmptyString(parsed.password)
+    ? (safeDecodeURIComponent(parsed.password) ?? parsed.password)
+    : undefined;
+
   return {
     server,
-    ...(isNonEmptyString(parsed.username)
-      ? { username: decodeURIComponent(parsed.username) }
+    ...(isNonEmptyString(decodedUsername)
+      ? { username: decodedUsername }
       : {}),
-    ...(isNonEmptyString(parsed.password)
-      ? { password: decodeURIComponent(parsed.password) }
+    ...(isNonEmptyString(decodedPassword)
+      ? { password: decodedPassword }
       : {}),
   };
 };
@@ -127,6 +173,11 @@ export const extractLinkedInQueryIdsFromUrl = (
 ): { conversationsQueryId?: string; messagesQueryId?: string } => {
   try {
     const parsed = new URL(rawUrl);
+    const hostname = parsed.hostname.toLowerCase();
+
+    if (hostname !== 'linkedin.com' && !hostname.endsWith('.linkedin.com')) {
+      return {};
+    }
 
     if (!parsed.pathname.includes('voyagerMessagingGraphQL/graphql')) {
       return {};
@@ -138,11 +189,11 @@ export const extractLinkedInQueryIdsFromUrl = (
       return {};
     }
 
-    if (queryId.startsWith('messengerConversations.')) {
+    if (isValidLinkedInQueryId(queryId, 'messengerConversations.')) {
       return { conversationsQueryId: queryId };
     }
 
-    if (queryId.startsWith('messengerMessages.')) {
+    if (isValidLinkedInQueryId(queryId, 'messengerMessages.')) {
       return { messagesQueryId: queryId };
     }
 
@@ -232,62 +283,15 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
   }): Promise<LinkedInLoginSessionDTO> {
     this.enforceSessionLimitsOrThrow(workspaceId);
 
+    const sessionId = randomUUID();
+    const expiresAtMs = Date.now() + LINKEDIN_LOGIN_SESSION_TTL_MS;
+
     let resolvedProxyUrl = isNonEmptyString(proxyUrl?.trim())
       ? proxyUrl.trim()
       : undefined;
     let resolvedUserAgent = isNonEmptyString(userAgent?.trim())
       ? userAgent.trim()
       : LINKEDIN_DEFAULT_USER_AGENT;
-
-    if (isDefined(existingChannelId)) {
-      const existingChannel = await this.messageChannelRepository.findOne({
-        where: { id: existingChannelId, workspaceId },
-        relations: { connectedAccount: true },
-      });
-
-      if (
-        !isDefined(existingChannel) ||
-        !isDefined(existingChannel.connectedAccount) ||
-        existingChannel.connectedAccount.provider !==
-          ConnectedAccountProvider.LINKEDIN
-      ) {
-        throw new LinkedInChannelException(
-          `LinkedIn channel ${existingChannelId} not found`,
-          LinkedInChannelExceptionCode.CHANNEL_NOT_FOUND,
-        );
-      }
-
-      const existingOptions = this.credentialsService.buildClientOptions(
-        existingChannel.connectedAccount,
-      );
-
-      if (!isDefined(resolvedProxyUrl) && isDefined(existingOptions.proxyUrl)) {
-        resolvedProxyUrl = existingOptions.proxyUrl;
-      }
-
-      if (
-        !isNonEmptyString(userAgent?.trim()) &&
-        isDefined(existingOptions.userAgent)
-      ) {
-        resolvedUserAgent = existingOptions.userAgent;
-      }
-    }
-
-    let playwrightProxy: PlaywrightProxyConfig | undefined;
-
-    if (isDefined(resolvedProxyUrl)) {
-      try {
-        playwrightProxy = parsePlaywrightProxyConfig(resolvedProxyUrl);
-      } catch (error) {
-        throw new LinkedInChannelException(
-          error instanceof Error ? error.message : 'Invalid proxy URL',
-          LinkedInChannelExceptionCode.PROXY_ERROR,
-        );
-      }
-    }
-
-    const sessionId = randomUUID();
-    const expiresAtMs = Date.now() + LINKEDIN_LOGIN_SESSION_TTL_MS;
 
     const session: ActiveLoginSession = {
       sessionId,
@@ -324,9 +328,56 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
       completingPromise: null,
     };
 
+    // Reserve concurrency slot synchronously before any await
     this.sessions.set(sessionId, session);
 
     try {
+      if (isDefined(existingChannelId)) {
+        const existingChannel = await this.messageChannelRepository.findOne({
+          where: { id: existingChannelId, workspaceId },
+          relations: { connectedAccount: true },
+        });
+
+        if (
+          !isDefined(existingChannel) ||
+          !isDefined(existingChannel.connectedAccount) ||
+          existingChannel.connectedAccount.provider !==
+            ConnectedAccountProvider.LINKEDIN
+        ) {
+          throw new LinkedInChannelException(
+            `LinkedIn channel ${existingChannelId} not found`,
+            LinkedInChannelExceptionCode.CHANNEL_NOT_FOUND,
+          );
+        }
+
+        const existingOptions = this.credentialsService.buildClientOptions(
+          existingChannel.connectedAccount,
+        );
+
+        if (
+          !isDefined(resolvedProxyUrl) &&
+          isDefined(existingOptions.proxyUrl)
+        ) {
+          resolvedProxyUrl = existingOptions.proxyUrl;
+          session.proxyUrl = resolvedProxyUrl;
+        }
+
+        if (
+          !isNonEmptyString(userAgent?.trim()) &&
+          isDefined(existingOptions.userAgent)
+        ) {
+          resolvedUserAgent = existingOptions.userAgent;
+          session.userAgent = resolvedUserAgent;
+        }
+      }
+
+      let playwrightProxy: PlaywrightProxyConfig | undefined;
+
+      if (isDefined(resolvedProxyUrl)) {
+        await validateProxyUrlSsrfOrThrow(resolvedProxyUrl);
+        playwrightProxy = parsePlaywrightProxyConfig(resolvedProxyUrl);
+      }
+
       const browser = await chromium.launch({
         headless: true,
         args: [
@@ -339,6 +390,24 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
 
       session.browser = browser;
 
+      if (typeof browser.on === 'function') {
+        browser.on('disconnected', () => {
+          if (
+            session.status === LinkedInLoginSessionStatus.ACTIVE ||
+            session.status === LinkedInLoginSessionStatus.LAUNCHING
+          ) {
+            session.status = LinkedInLoginSessionStatus.FAILED;
+            session.errorMessage =
+              'Remote browser session disconnected unexpectedly. Please try again.';
+            session.browser = null;
+            session.context = null;
+            session.page = null;
+            session.cdpSession = null;
+            this.scheduleEviction(session);
+          }
+        });
+      }
+
       const context = await browser.newContext({
         viewport: {
           width: LINKEDIN_LOGIN_VIEWPORT_WIDTH,
@@ -350,6 +419,16 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
       });
 
       session.context = context;
+
+      if (typeof context.route === 'function') {
+        await context.route('**/*', (route) => {
+          if (isAllowedBrowserLoginRequestUrl(route.request().url())) {
+            void route.continue();
+          } else {
+            void route.abort('blockedbyclient');
+          }
+        });
+      }
 
       const page = await context.newPage();
 
@@ -401,7 +480,10 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
             session.messagesQueryId = detected.messagesQueryId;
           }
 
-          if (!isDefined(session.secChUa) && typeof request.headers === 'function') {
+          if (
+            !isDefined(session.secChUa) &&
+            typeof request.headers === 'function'
+          ) {
             const headers = request.headers();
 
             if (isNonEmptyString(headers['sec-ch-ua'])) {
@@ -434,15 +516,19 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
       await this.cleanupBrowserResources(session);
       this.sessions.delete(sessionId);
 
-      const message =
+      if (error instanceof LinkedInChannelException) {
+        throw error;
+      }
+
+      const rawMessage =
         error instanceof Error
           ? error.message
           : 'Failed to launch remote browser session';
 
-      this.logger.warn(`LinkedIn browser login launch failed: ${message}`);
+      this.logger.warn(`LinkedIn browser login launch failed: ${rawMessage}`);
 
       throw new LinkedInChannelException(
-        message,
+        'Failed to launch remote browser session',
         LinkedInChannelExceptionCode.API_ERROR,
         {
           userFriendlyMessage: msg`Could not start the LinkedIn browser login session. Ensure Chromium is installed on the server and your proxy (if configured) is reachable.`,
@@ -738,6 +824,11 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
 
       session.status = LinkedInLoginSessionStatus.VERIFYING;
 
+      if (isDefined(session.expirationTimer)) {
+        clearTimeout(session.expirationTimer);
+        session.expirationTimer = null;
+      }
+
       try {
         const channel = isDefined(session.existingChannelId)
           ? await this.linkedInChannelMetadataService.updateChannel({
@@ -845,9 +936,30 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
           return;
         }
 
+        // Never resurrect an already-terminated session
+        const currentStatus = session.status as LinkedInLoginSessionStatus;
+
+        if (
+          currentStatus === LinkedInLoginSessionStatus.EXPIRED ||
+          currentStatus === LinkedInLoginSessionStatus.CANCELLED ||
+          currentStatus === LinkedInLoginSessionStatus.FAILED
+        ) {
+          if (throwIfMissingCookies) {
+            throw error;
+          }
+
+          return;
+        }
+
         // Cookies may not be fully settled yet during a redirect chain; keep session open so user can finish
         session.status = LinkedInLoginSessionStatus.ACTIVE;
         session.errorMessage = message;
+
+        const remainingMs = Math.max(10_000, session.expiresAtMs - Date.now());
+
+        session.expirationTimer = setTimeout(() => {
+          void this.expireSession(session);
+        }, remainingMs);
 
         if (throwIfMissingCookies) {
           throw error;
@@ -922,6 +1034,7 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
 
   private async expireSession(session: ActiveLoginSession): Promise<void> {
     if (
+      session.status === LinkedInLoginSessionStatus.VERIFYING ||
       session.status === LinkedInLoginSessionStatus.AUTHENTICATED ||
       session.status === LinkedInLoginSessionStatus.CANCELLED ||
       session.status === LinkedInLoginSessionStatus.FAILED

@@ -1,7 +1,10 @@
 import { isNonEmptyString } from '@sniptt/guards';
+import { FieldMetadataType } from 'twenty-shared/types';
 import { isDefined, isPlainObject } from 'twenty-shared/utils';
 
+import { canonicalizePersonHandle } from 'src/modules/match-participant/person-handle-field/utils/canonicalize-person-handle.util';
 import { LINKEDIN_PROFILE_URL_PREFIX } from 'src/modules/messaging/linkedin/constants/linkedin-channel.constants';
+import { safeDecodeURIComponent } from 'src/modules/messaging/linkedin/utils/linkedin-proxy-validation.util';
 import {
   type LinkedInConversationSummary,
   type LinkedInMessageAttachment,
@@ -37,6 +40,17 @@ export const toLinkedInMailboxUrn = (memberUrn: string): string => {
 export const encodeRestLiParam = (value: string): string =>
   encodeURIComponent(value).replace(/\(/g, '%28').replace(/\)/g, '%29');
 
+const NON_VANITY_PLACEHOLDERS = new Set([
+  'none',
+  'null',
+  'undefined',
+  'na',
+  'n.a.',
+]);
+
+const DOMAIN_LIKE_SUFFIX_PATTERN =
+  /\.(com|org|net|io|co|ai|edu|gov|dev|app|me|us|uk|de|fr|ca|au|in)$/i;
+
 export const extractLinkedInVanitySlug = (
   urlOrHandle: string,
 ): string | null => {
@@ -46,16 +60,55 @@ export const extractLinkedInVanitySlug = (
     return null;
   }
 
-  const match = trimmed.match(
-    /(?:https?:\/\/)?(?:[\w-]+\.)?linkedin\.com\/in\/([^/?#]+)/i,
-  );
+  const looksLikeUrl =
+    /^https?:\/\//i.test(trimmed) ||
+    trimmed.includes('/') ||
+    /linkedin\.com/i.test(trimmed);
 
-  if (isDefined(match) && isNonEmptyString(match[1])) {
-    return decodeURIComponent(match[1]).trim().toLowerCase();
+  if (looksLikeUrl) {
+    let parsed: URL;
+
+    try {
+      parsed = new URL(
+        /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`,
+      );
+    } catch {
+      return null;
+    }
+
+    const hostname = parsed.hostname.toLowerCase();
+
+    if (hostname !== 'linkedin.com' && !hostname.endsWith('.linkedin.com')) {
+      return null;
+    }
+
+    const pathMatch = parsed.pathname.match(/^\/in\/([^/?#]+)/i);
+
+    if (!isDefined(pathMatch) || !isNonEmptyString(pathMatch[1])) {
+      return null;
+    }
+
+    const decoded = safeDecodeURIComponent(pathMatch[1]);
+
+    if (!isDefined(decoded) || !isNonEmptyString(decoded.trim())) {
+      return null;
+    }
+
+    return decoded.trim().toLowerCase();
   }
 
-  if (/^[a-zA-Z0-9._%-]+$/.test(trimmed)) {
-    return decodeURIComponent(trimmed).trim().toLowerCase();
+  if (
+    /^[a-zA-Z0-9._%-]+$/.test(trimmed) &&
+    !DOMAIN_LIKE_SUFFIX_PATTERN.test(trimmed) &&
+    !NON_VANITY_PLACEHOLDERS.has(trimmed.toLowerCase())
+  ) {
+    const decoded = safeDecodeURIComponent(trimmed);
+
+    if (!isDefined(decoded) || !isNonEmptyString(decoded.trim())) {
+      return null;
+    }
+
+    return decoded.trim().toLowerCase();
   }
 
   return null;
@@ -71,6 +124,19 @@ export const normalizeLinkedInProfileUrl = (
   }
 
   return publicIdentifierOrUrl.trim().toLowerCase();
+};
+
+export const canonicalizeLinkedInParticipantHandle = (
+  publicIdentifierOrUrl: string,
+): string => {
+  const normalized = normalizeLinkedInProfileUrl(publicIdentifierOrUrl);
+
+  return (
+    canonicalizePersonHandle({
+      type: FieldMetadataType.LINKS,
+      value: normalized,
+    }) ?? normalized
+  );
 };
 
 export const formatProxyHostDisplay = (proxyUrl: string): string => {
@@ -499,6 +565,8 @@ export const parseVoyagerEventsResponse = (
         typeof element.deliveredAt === 'number' && element.deliveredAt > 0
           ? element.deliveredAt
           : Date.now();
+      const hasRealDeliveredAt =
+        typeof element.deliveredAt === 'number' && element.deliveredAt > 0;
 
       const recipients = conversationParticipants.filter(
         (participant) =>
@@ -514,6 +582,7 @@ export const parseVoyagerEventsResponse = (
         recipients,
         text,
         createdAtMs,
+        ...(!hasRealDeliveredAt ? { hasSyntheticTimestamp: true } : {}),
         ...(attachments.length > 0 ? { attachments } : {}),
       });
 

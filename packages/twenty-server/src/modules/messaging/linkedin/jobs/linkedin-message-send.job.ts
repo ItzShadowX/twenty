@@ -8,6 +8,8 @@ import { LinkedInMessageSendService } from 'src/modules/messaging/linkedin/servi
 export type LinkedInMessageSendJobData = {
   workspaceId: string;
   messageChannelId: string;
+  connectedAccountId?: string;
+  originToken?: string;
   kind: 'reply' | 'start';
   text: string;
   persistedMessageId: string;

@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 
+import { msg } from '@lingui/core/macro';
 import { isNonEmptyString } from '@sniptt/guards';
 import { STANDARD_OBJECTS } from 'twenty-shared/metadata';
 import {
@@ -15,6 +16,7 @@ import {
 import { isDefined } from 'twenty-shared/utils';
 import { Repository } from 'typeorm';
 
+import { CacheLockService } from 'src/engine/core-modules/cache-lock/cache-lock.service';
 import { InjectMessageQueue } from 'src/engine/core-modules/message-queue/decorators/message-queue.decorator';
 import { MessageQueue } from 'src/engine/core-modules/message-queue/message-queue.constants';
 import { MessageQueueService } from 'src/engine/core-modules/message-queue/services/message-queue.service';
@@ -39,9 +41,11 @@ import {
 } from 'src/modules/messaging/linkedin/services/linkedin-safety-guard.service';
 import { LinkedInVoyagerClientService } from 'src/modules/messaging/linkedin/services/linkedin-voyager-client.service';
 import { type LinkedInChannelConfig } from 'src/modules/messaging/linkedin/types/linkedin-channel-config.type';
+import { validateProxyUrlSsrfOrThrow } from 'src/modules/messaging/linkedin/utils/linkedin-proxy-validation.util';
 import {
   computeJitteredNextPollDate,
   formatProxyHostDisplay,
+  toLinkedInMailboxUrn,
 } from 'src/modules/messaging/linkedin/utils/linkedin-voyager.utils';
 
 @Injectable()
@@ -56,6 +60,7 @@ export class LinkedInChannelMetadataService {
     private readonly credentialsService: LinkedInChannelCredentialsService,
     private readonly voyagerClient: LinkedInVoyagerClientService,
     private readonly safetyGuard: LinkedInSafetyGuardService,
+    private readonly cacheLockService: CacheLockService,
     @InjectMessageQueue(MessageQueue.messagingQueue)
     private readonly messageQueueService: MessageQueueService,
   ) {}
@@ -134,7 +139,7 @@ export class LinkedInChannelMetadataService {
     }
 
     const proxyHostDisplay = isNonEmptyString(trimmedProxyUrl)
-      ? this.parseProxyDisplayOrThrow(trimmedProxyUrl)
+      ? await this.validateAndFormatProxyDisplayOrThrow(trimmedProxyUrl)
       : null;
 
     const profile = await this.voyagerClient.verifySession(
@@ -157,139 +162,162 @@ export class LinkedInChannelMetadataService {
       ? await this.voyagerClient.checkProxyExitIp(trimmedProxyUrl)
       : null;
 
-    const existingChannels = await this.messageChannelRepository.find({
-      where: {
-        workspaceId,
-        type: MessageChannelType.APP,
-        connectedAccount: { provider: ConnectedAccountProvider.LINKEDIN },
+    const createdChannelId = await this.cacheLockService.withLock(
+      async () => {
+        const existingChannels = await this.messageChannelRepository.find({
+          where: {
+            workspaceId,
+            type: MessageChannelType.APP,
+            connectedAccount: { provider: ConnectedAccountProvider.LINKEDIN },
+          },
+          relations: { connectedAccount: true },
+        });
+
+        if (
+          existingChannels.some(
+            (channel) => channel.connectedAccount?.handle === profile.profileUrl,
+          )
+        ) {
+          throw new LinkedInChannelException(
+            `LinkedIn account ${profile.profileUrl} is already connected`,
+            LinkedInChannelExceptionCode.DUPLICATE_CHANNEL,
+          );
+        }
+
+        const resolvedDisplayName = isNonEmptyString(displayName?.trim())
+          ? displayName.trim()
+          : profile.fullName;
+
+        const clampedDailyLimit =
+          this.credentialsService.clampDailySendLimit(dailySendLimit);
+        const clampedHourlyLimit =
+          this.credentialsService.clampHourlySendLimit(hourlySendLimit);
+        const clampedDailyNewConvLimit =
+          this.credentialsService.clampDailyNewConversationLimit(
+            dailyNewConversationLimit,
+          );
+        const clampedPollInterval =
+          this.credentialsService.clampPollIntervalMinutes(pollIntervalMinutes);
+        const clampedActiveStart = this.credentialsService.clampHour(
+          activeHoursStart ?? 8,
+        );
+        const clampedActiveEnd = this.credentialsService.clampHour(
+          activeHoursEnd ?? 20,
+        );
+        const normalizedTimezone =
+          this.credentialsService.normalizeTimezone(timezone);
+
+        const config: LinkedInChannelConfig = {
+          userAgent: isNonEmptyString(trimmedUserAgent)
+            ? trimmedUserAgent
+            : null,
+          secChUa: isNonEmptyString(secChUa) ? secChUa.trim() : null,
+          secChUaPlatform: isNonEmptyString(secChUaPlatform)
+            ? secChUaPlatform.trim()
+            : null,
+          encryptedExtraCookies: this.credentialsService.encryptExtraCookies(
+            extraCookies,
+            workspaceId,
+          ),
+          encryptedProxyUrl: isNonEmptyString(trimmedProxyUrl)
+            ? this.credentialsService.encryptSecret(
+                trimmedProxyUrl,
+                workspaceId,
+              )
+            : null,
+          proxyHostDisplay,
+          initialProxyIp: proxyIpInfo?.ip ?? null,
+          initialProxyCountry: proxyIpInfo?.country ?? null,
+          lastProxyIp: proxyIpInfo?.ip ?? null,
+          lastProxyCountry: proxyIpInfo?.country ?? null,
+          lastProxyCheckedAt: isDefined(proxyIpInfo)
+            ? new Date().toISOString()
+            : null,
+          proxyDriftWarning: null,
+          conversationsQueryId: isNonEmptyString(conversationsQueryId)
+            ? conversationsQueryId.trim()
+            : null,
+          messagesQueryId: isNonEmptyString(messagesQueryId)
+            ? messagesQueryId.trim()
+            : null,
+          vanityUrlByMailboxUrn: {},
+          dailySendLimit: clampedDailyLimit,
+          hourlySendLimit: clampedHourlyLimit,
+          dailyNewConversationLimit: clampedDailyNewConvLimit,
+          isWarmupEnabled: isWarmupEnabled ?? true,
+          pollIntervalMinutes: clampedPollInterval,
+          activeHoursEnabled: activeHoursEnabled ?? true,
+          activeHoursStart: clampedActiveStart,
+          activeHoursEnd: clampedActiveEnd,
+          timezone: normalizedTimezone,
+          nextPollAfter: computeJitteredNextPollDate(
+            clampedPollInterval,
+          ).toISOString(),
+          lastSyncCursorMs: null,
+        };
+
+        const connectedAccount =
+          await this.connectedAccountMetadataService.create({
+            workspaceId,
+            handle: profile.profileUrl,
+            provider: ConnectedAccountProvider.LINKEDIN,
+            userWorkspaceId,
+            accessToken: this.credentialsService.encryptSecret(
+              trimmedLiAt,
+              workspaceId,
+            ),
+            refreshToken: this.credentialsService.encryptSecret(
+              trimmedJsessionId,
+              workspaceId,
+            ),
+            externalAccountId: profile.memberUrn,
+            oidcTokenClaims: config,
+            scope: 'WORKSPACE',
+          });
+
+        try {
+          const messageChannel =
+            await this.messageChannelMetadataService.create({
+              workspaceId,
+              handle: profile.profileUrl,
+              displayName: resolvedDisplayName,
+              connectedAccountId: connectedAccount.id,
+              type: MessageChannelType.APP,
+              visibility: MessageChannelVisibility.SHARE_EVERYTHING,
+              syncStage: MessageChannelSyncStage.MESSAGE_LIST_FETCH_PENDING,
+              syncStatus: MessageChannelSyncStatus.ACTIVE,
+              isSyncEnabled: true,
+              participantHandleFieldUniversalIdentifier:
+                STANDARD_OBJECTS.person.fields.linkedinLink.universalIdentifier,
+              isContactAutoCreationEnabled: false,
+              contactAutoCreationPolicy:
+                MessageChannelContactAutoCreationPolicy.NONE,
+              excludeGroupEmails: false,
+              excludeNonProfessionalEmails: false,
+              pendingGroupEmailsAction:
+                MessageChannelPendingGroupEmailsAction.NONE,
+            });
+
+          return messageChannel.id;
+        } catch (error) {
+          await this.connectedAccountRepository
+            .delete({ id: connectedAccount.id, workspaceId })
+            .catch(() => undefined);
+          throw error;
+        }
       },
-      relations: { connectedAccount: true },
-    });
-
-    if (
-      existingChannels.some(
-        (channel) => channel.connectedAccount?.handle === profile.profileUrl,
-      )
-    ) {
-      throw new LinkedInChannelException(
-        `LinkedIn account ${profile.profileUrl} is already connected`,
-        LinkedInChannelExceptionCode.DUPLICATE_CHANNEL,
-      );
-    }
-
-    const resolvedDisplayName = isNonEmptyString(displayName?.trim())
-      ? displayName.trim()
-      : profile.fullName;
-
-    const clampedDailyLimit =
-      this.credentialsService.clampDailySendLimit(dailySendLimit);
-    const clampedHourlyLimit =
-      this.credentialsService.clampHourlySendLimit(hourlySendLimit);
-    const clampedDailyNewConvLimit =
-      this.credentialsService.clampDailyNewConversationLimit(
-        dailyNewConversationLimit,
-      );
-    const clampedPollInterval =
-      this.credentialsService.clampPollIntervalMinutes(pollIntervalMinutes);
-    const clampedActiveStart = this.credentialsService.clampHour(
-      activeHoursStart ?? 8,
+      `linkedin:create-channel:${workspaceId}:${profile.profileUrl}`,
+      { ttl: 15_000, maxRetries: 40, ms: 100 },
     );
-    const clampedActiveEnd = this.credentialsService.clampHour(
-      activeHoursEnd ?? 20,
-    );
-    const normalizedTimezone =
-      this.credentialsService.normalizeTimezone(timezone);
-
-    const config: LinkedInChannelConfig = {
-      userAgent: isNonEmptyString(trimmedUserAgent) ? trimmedUserAgent : null,
-      secChUa: isNonEmptyString(secChUa) ? secChUa.trim() : null,
-      secChUaPlatform: isNonEmptyString(secChUaPlatform)
-        ? secChUaPlatform.trim()
-        : null,
-      encryptedExtraCookies: this.credentialsService.encryptExtraCookies(
-        extraCookies,
-        workspaceId,
-      ),
-      encryptedProxyUrl: isNonEmptyString(trimmedProxyUrl)
-        ? this.credentialsService.encryptSecret(trimmedProxyUrl, workspaceId)
-        : null,
-      proxyHostDisplay,
-      initialProxyIp: proxyIpInfo?.ip ?? null,
-      initialProxyCountry: proxyIpInfo?.country ?? null,
-      lastProxyIp: proxyIpInfo?.ip ?? null,
-      lastProxyCountry: proxyIpInfo?.country ?? null,
-      lastProxyCheckedAt: isDefined(proxyIpInfo)
-        ? new Date().toISOString()
-        : null,
-      proxyDriftWarning: null,
-      conversationsQueryId: isNonEmptyString(conversationsQueryId)
-        ? conversationsQueryId.trim()
-        : null,
-      messagesQueryId: isNonEmptyString(messagesQueryId)
-        ? messagesQueryId.trim()
-        : null,
-      vanityUrlByMailboxUrn: {},
-      dailySendLimit: clampedDailyLimit,
-      hourlySendLimit: clampedHourlyLimit,
-      dailyNewConversationLimit: clampedDailyNewConvLimit,
-      isWarmupEnabled: isWarmupEnabled ?? true,
-      pollIntervalMinutes: clampedPollInterval,
-      activeHoursEnabled: activeHoursEnabled ?? true,
-      activeHoursStart: clampedActiveStart,
-      activeHoursEnd: clampedActiveEnd,
-      timezone: normalizedTimezone,
-      nextPollAfter: computeJitteredNextPollDate(
-        clampedPollInterval,
-      ).toISOString(),
-      lastSyncCursorMs: null,
-    };
-
-    const connectedAccount = await this.connectedAccountMetadataService.create({
-      workspaceId,
-      handle: profile.profileUrl,
-      provider: ConnectedAccountProvider.LINKEDIN,
-      userWorkspaceId,
-      accessToken: this.credentialsService.encryptSecret(
-        trimmedLiAt,
-        workspaceId,
-      ),
-      refreshToken: this.credentialsService.encryptSecret(
-        trimmedJsessionId,
-        workspaceId,
-      ),
-      externalAccountId: profile.memberUrn,
-      oidcTokenClaims: config,
-      scope: 'WORKSPACE',
-    });
-
-    const messageChannel = await this.messageChannelMetadataService.create({
-      workspaceId,
-      handle: profile.profileUrl,
-      displayName: resolvedDisplayName,
-      connectedAccountId: connectedAccount.id,
-      type: MessageChannelType.APP,
-      visibility: MessageChannelVisibility.SHARE_EVERYTHING,
-      syncStage: MessageChannelSyncStage.MESSAGE_LIST_FETCH_PENDING,
-      syncStatus: MessageChannelSyncStatus.ACTIVE,
-      isSyncEnabled: true,
-      participantHandleFieldUniversalIdentifier:
-        STANDARD_OBJECTS.person.fields.linkedinLink.universalIdentifier,
-      isContactAutoCreationEnabled: true,
-      contactAutoCreationPolicy:
-        MessageChannelContactAutoCreationPolicy.SENT_AND_RECEIVED,
-      excludeGroupEmails: false,
-      excludeNonProfessionalEmails: false,
-      pendingGroupEmailsAction: MessageChannelPendingGroupEmailsAction.NONE,
-    });
 
     await this.enqueueSync({
       workspaceId,
-      messageChannelId: messageChannel.id,
+      messageChannelId: createdChannelId,
       force: true,
     });
 
     const reloaded = await this.messageChannelRepository.findOneOrFail({
-      where: { id: messageChannel.id, workspaceId },
+      where: { id: createdChannelId, workspaceId },
       relations: { connectedAccount: true },
     });
 
@@ -376,7 +404,8 @@ export class LinkedInChannelMetadataService {
       nextProxyHostDisplay = null;
       proxyChanged = true;
     } else if (isNonEmptyString(trimmedProxy)) {
-      nextProxyHostDisplay = this.parseProxyDisplayOrThrow(trimmedProxy);
+      nextProxyHostDisplay =
+        await this.validateAndFormatProxyDisplayOrThrow(trimmedProxy);
       nextProxyUrl = trimmedProxy;
       nextEncryptedProxy = this.credentialsService.encryptSecret(
         trimmedProxy,
@@ -421,7 +450,7 @@ export class LinkedInChannelMetadataService {
           : null;
 
     if (credentialsChanged || proxyChanged) {
-      await this.voyagerClient.verifySession(
+      const verifiedProfile = await this.voyagerClient.verifySession(
         {
           liAt: nextLiAt,
           jsessionId: nextJsessionId,
@@ -438,6 +467,32 @@ export class LinkedInChannelMetadataService {
           secChUaPlatform: nextSecChUaPlatform,
         },
       );
+
+      if (credentialsChanged) {
+        const expectedMailboxUrn = isNonEmptyString(
+          connectedAccount.externalAccountId,
+        )
+          ? toLinkedInMailboxUrn(connectedAccount.externalAccountId)
+          : null;
+        const verifiedMailboxUrn = toLinkedInMailboxUrn(
+          verifiedProfile.memberUrn,
+        );
+        const profileHandleMatches =
+          verifiedProfile.profileUrl === connectedAccount.handle;
+        const memberUrnMatches =
+          !isDefined(expectedMailboxUrn) ||
+          verifiedMailboxUrn === expectedMailboxUrn;
+
+        if (!profileHandleMatches && !memberUrnMatches) {
+          throw new LinkedInChannelException(
+            `Reconnected LinkedIn session belongs to ${verifiedProfile.profileUrl}, which does not match ${connectedAccount.handle}`,
+            LinkedInChannelExceptionCode.INVALID_INPUT,
+            {
+              userFriendlyMessage: msg`The LinkedIn account you signed into does not match this channel. Sign in with the same LinkedIn account or connect a new channel.`,
+            },
+          );
+        }
+      }
     }
 
     let nextProxyIpMeta: Partial<LinkedInChannelConfig> = {};
@@ -507,48 +562,44 @@ export class LinkedInChannelMetadataService {
         ? this.credentialsService.normalizeTimezone(timezone)
         : existingConfig.timezone;
 
-    const nextConfig: LinkedInChannelConfig = {
-      ...existingConfig,
-      ...nextProxyIpMeta,
-      userAgent: nextUserAgent,
-      secChUa: nextSecChUa,
-      secChUaPlatform: nextSecChUaPlatform,
-      encryptedExtraCookies: nextEncryptedExtraCookies,
-      conversationsQueryId: nextConversationsQueryId,
-      messagesQueryId: nextMessagesQueryId,
-      encryptedProxyUrl: nextEncryptedProxy,
-      proxyHostDisplay: nextProxyHostDisplay,
-      dailySendLimit: nextDailySendLimit,
-      hourlySendLimit: nextHourlySendLimit,
-      dailyNewConversationLimit: nextDailyNewConversationLimit,
-      isWarmupEnabled: nextIsWarmupEnabled,
-      pollIntervalMinutes: nextPollInterval,
-      activeHoursEnabled: nextActiveHoursEnabled,
-      activeHoursStart: nextActiveHoursStart,
-      activeHoursEnd: nextActiveHoursEnd,
-      timezone: nextTimezone,
-    };
-
-    await this.connectedAccountRepository.update(
-      { id: connectedAccount.id, workspaceId },
-      {
-        ...(credentialsChanged
-          ? {
-              accessToken: this.credentialsService.encryptSecret(
-                nextLiAt,
-                workspaceId,
-              ),
-              refreshToken: this.credentialsService.encryptSecret(
-                nextJsessionId,
-                workspaceId,
-              ),
-              authFailedAt: null,
-              authFailedReason: null,
-            }
-          : {}),
-        oidcTokenClaims: nextConfig as Record<string, unknown>,
-      } as Record<string, unknown>,
-    );
+    await this.credentialsService.mergeChannelConfigAtomically({
+      workspaceId,
+      connectedAccountId: connectedAccount.id,
+      extraAccountUpdate: credentialsChanged
+        ? {
+            accessToken: this.credentialsService.encryptSecret(
+              nextLiAt,
+              workspaceId,
+            ),
+            refreshToken: this.credentialsService.encryptSecret(
+              nextJsessionId,
+              workspaceId,
+            ),
+            authFailedAt: null,
+            authFailedReason: null,
+          }
+        : undefined,
+      buildPatch: () => ({
+        ...nextProxyIpMeta,
+        userAgent: nextUserAgent,
+        secChUa: nextSecChUa,
+        secChUaPlatform: nextSecChUaPlatform,
+        encryptedExtraCookies: nextEncryptedExtraCookies,
+        conversationsQueryId: nextConversationsQueryId,
+        messagesQueryId: nextMessagesQueryId,
+        encryptedProxyUrl: nextEncryptedProxy,
+        proxyHostDisplay: nextProxyHostDisplay,
+        dailySendLimit: nextDailySendLimit,
+        hourlySendLimit: nextHourlySendLimit,
+        dailyNewConversationLimit: nextDailyNewConversationLimit,
+        isWarmupEnabled: nextIsWarmupEnabled,
+        pollIntervalMinutes: nextPollInterval,
+        activeHoursEnabled: nextActiveHoursEnabled,
+        activeHoursStart: nextActiveHoursStart,
+        activeHoursEnd: nextActiveHoursEnd,
+        timezone: nextTimezone,
+      }),
+    });
 
     const nextIsSyncEnabled =
       isSyncEnabled !== undefined
@@ -576,8 +627,13 @@ export class LinkedInChannelMetadataService {
               throttleRetryAfter: null,
             }
           : {}),
+        // Email-based contact auto-creation is incompatible with LinkedIn profile handles
         ...(isContactAutoCreationEnabled !== undefined
-          ? { isContactAutoCreationEnabled }
+          ? {
+              isContactAutoCreationEnabled: false,
+              contactAutoCreationPolicy:
+                MessageChannelContactAutoCreationPolicy.NONE,
+            }
           : {}),
       },
     );
@@ -670,21 +726,12 @@ export class LinkedInChannelMetadataService {
     return channel;
   }
 
-  private parseProxyDisplayOrThrow(proxyUrl: string): string {
-    try {
-      const parsed = new URL(proxyUrl);
+  private async validateAndFormatProxyDisplayOrThrow(
+    proxyUrl: string,
+  ): Promise<string> {
+    await validateProxyUrlSsrfOrThrow(proxyUrl);
 
-      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-        throw new Error('Only http:// and https:// proxy URLs are supported');
-      }
-
-      return formatProxyHostDisplay(proxyUrl);
-    } catch (error) {
-      throw new LinkedInChannelException(
-        error instanceof Error ? error.message : 'Invalid proxy URL',
-        LinkedInChannelExceptionCode.PROXY_ERROR,
-      );
-    }
+    return formatProxyHostDisplay(proxyUrl);
   }
 
   private async toDTO(
@@ -693,9 +740,12 @@ export class LinkedInChannelMetadataService {
     const { connectedAccount } = channel;
     const config = this.credentialsService.readConfig(connectedAccount);
     const [usage, queuedSendCount, connectionUsage] = await Promise.all([
-      this.safetyGuard.getQuotaUsage(connectedAccount.id),
+      this.safetyGuard.getQuotaUsage(connectedAccount.id, config.timezone),
       this.safetyGuard.getQueuedSendCount(connectedAccount.id),
-      this.safetyGuard.getConnectionQuotaUsage(connectedAccount.id),
+      this.safetyGuard.getConnectionQuotaUsage(
+        connectedAccount.id,
+        config.timezone,
+      ),
     ]);
     const {
       effectiveDailySendLimit,
