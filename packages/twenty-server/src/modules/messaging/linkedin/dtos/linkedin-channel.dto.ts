@@ -63,8 +63,26 @@ export class LinkedInChannelDTO {
   @Field(() => Boolean)
   isWarmupEnabled: boolean;
 
+  @Field(() => String)
+  warmupStage: string;
+
+  @Field(() => Int)
+  warmupDayNumber: number;
+
+  @Field(() => Int)
+  queuedSendCount: number;
+
   @Field(() => Int)
   pollIntervalMinutes: number;
+
+  @Field(() => String, { nullable: true })
+  nextPollAfter: string | null;
+
+  @Field(() => String, { nullable: true })
+  throttleRetryAfter: string | null;
+
+  @Field(() => Int)
+  throttleFailureCount: number;
 
   @Field(() => Boolean)
   activeHoursEnabled: boolean;
@@ -83,6 +101,18 @@ export class LinkedInChannelDTO {
 
   @Field(() => Boolean)
   hasProxy: boolean;
+
+  @Field(() => String, { nullable: true })
+  lastProxyIp: string | null;
+
+  @Field(() => String, { nullable: true })
+  lastProxyCountry: string | null;
+
+  @Field(() => String, { nullable: true })
+  proxyDriftWarning: string | null;
+
+  @Field(() => Boolean)
+  hasCompanionCookies: boolean;
 
   @Field(() => String, { nullable: true })
   userAgent: string | null;

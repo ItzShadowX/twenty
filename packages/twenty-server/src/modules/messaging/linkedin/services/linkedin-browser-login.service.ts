@@ -22,6 +22,7 @@ import { Repository } from 'typeorm';
 
 import { MessageChannelEntity } from 'src/engine/metadata-modules/message-channel/entities/message-channel.entity';
 import {
+  LINKEDIN_COMPANION_COOKIE_NAMES,
   LINKEDIN_DEFAULT_USER_AGENT,
   LINKEDIN_LOGIN_FINISHED_RETENTION_MS,
   LINKEDIN_LOGIN_MAX_GLOBAL_SESSIONS,
@@ -59,6 +60,10 @@ type ActiveLoginSession = {
   displayName?: string;
   proxyUrl?: string;
   userAgent: string;
+  secChUa?: string;
+  secChUaPlatform?: string;
+  conversationsQueryId?: string;
+  messagesQueryId?: string;
   dailySendLimit?: number;
   hourlySendLimit?: number;
   dailyNewConversationLimit?: number;
@@ -115,6 +120,36 @@ export const parsePlaywrightProxyConfig = (
       ? { password: decodeURIComponent(parsed.password) }
       : {}),
   };
+};
+
+export const extractLinkedInQueryIdsFromUrl = (
+  rawUrl: string,
+): { conversationsQueryId?: string; messagesQueryId?: string } => {
+  try {
+    const parsed = new URL(rawUrl);
+
+    if (!parsed.pathname.includes('voyagerMessagingGraphQL/graphql')) {
+      return {};
+    }
+
+    const queryId = parsed.searchParams.get('queryId')?.trim();
+
+    if (!isNonEmptyString(queryId)) {
+      return {};
+    }
+
+    if (queryId.startsWith('messengerConversations.')) {
+      return { conversationsQueryId: queryId };
+    }
+
+    if (queryId.startsWith('messengerMessages.')) {
+      return { messagesQueryId: queryId };
+    }
+
+    return {};
+  } catch {
+    return {};
+  }
 };
 
 export const isAuthenticatedLinkedInUrl = (rawUrl: string): boolean => {
@@ -353,6 +388,32 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
           void this.checkAndAutoComplete(session);
         }
       });
+
+      if (typeof page.on === 'function') {
+        page.on('request', (request) => {
+          const detected = extractLinkedInQueryIdsFromUrl(request.url());
+
+          if (isDefined(detected.conversationsQueryId)) {
+            session.conversationsQueryId = detected.conversationsQueryId;
+          }
+
+          if (isDefined(detected.messagesQueryId)) {
+            session.messagesQueryId = detected.messagesQueryId;
+          }
+
+          if (!isDefined(session.secChUa) && typeof request.headers === 'function') {
+            const headers = request.headers();
+
+            if (isNonEmptyString(headers['sec-ch-ua'])) {
+              session.secChUa = headers['sec-ch-ua'];
+            }
+
+            if (isNonEmptyString(headers['sec-ch-ua-platform'])) {
+              session.secChUaPlatform = headers['sec-ch-ua-platform'];
+            }
+          }
+        });
+      }
 
       await page.goto(LINKEDIN_LOGIN_URL, {
         waitUntil: 'domcontentloaded',
@@ -684,7 +745,20 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
               workspaceId: session.workspaceId,
               liAt: cookies.liAt,
               jsessionId: cookies.jsessionId,
+              extraCookies: cookies.extraCookies,
               userAgent: session.userAgent,
+              ...(isDefined(session.secChUa)
+                ? { secChUa: session.secChUa }
+                : {}),
+              ...(isDefined(session.secChUaPlatform)
+                ? { secChUaPlatform: session.secChUaPlatform }
+                : {}),
+              ...(isDefined(session.conversationsQueryId)
+                ? { conversationsQueryId: session.conversationsQueryId }
+                : {}),
+              ...(isDefined(session.messagesQueryId)
+                ? { messagesQueryId: session.messagesQueryId }
+                : {}),
               ...(isDefined(session.proxyUrl)
                 ? { proxyUrl: session.proxyUrl }
                 : {}),
@@ -724,9 +798,14 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
               userWorkspaceId: session.userWorkspaceId,
               liAt: cookies.liAt,
               jsessionId: cookies.jsessionId,
+              extraCookies: cookies.extraCookies,
               displayName: session.displayName,
               proxyUrl: session.proxyUrl,
               userAgent: session.userAgent,
+              secChUa: session.secChUa,
+              secChUaPlatform: session.secChUaPlatform,
+              conversationsQueryId: session.conversationsQueryId,
+              messagesQueryId: session.messagesQueryId,
               dailySendLimit: session.dailySendLimit,
               hourlySendLimit: session.hourlySendLimit,
               dailyNewConversationLimit: session.dailyNewConversationLimit,
@@ -783,9 +862,11 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
     await session.completingPromise;
   }
 
-  private async extractLinkedInCookies(
-    context: BrowserContext,
-  ): Promise<{ liAt: string; jsessionId: string } | null> {
+  private async extractLinkedInCookies(context: BrowserContext): Promise<{
+    liAt: string;
+    jsessionId: string;
+    extraCookies: Record<string, string>;
+  } | null> {
     const cookies = await context.cookies(['https://www.linkedin.com']);
     const liAt = cookies.find((cookie) => cookie.name === 'li_at')?.value;
     const jsessionId = cookies.find(
@@ -796,7 +877,16 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
       return null;
     }
 
-    return { liAt, jsessionId };
+    const companionSet = new Set<string>(LINKEDIN_COMPANION_COOKIE_NAMES);
+    const extraCookies: Record<string, string> = {};
+
+    for (const cookie of cookies) {
+      if (companionSet.has(cookie.name) && isNonEmptyString(cookie.value)) {
+        extraCookies[cookie.name] = cookie.value;
+      }
+    }
+
+    return { liAt, jsessionId, extraCookies };
   }
 
   private async captureFallbackFrameIfNeeded(

@@ -21,13 +21,23 @@ export const LINKEDIN_CHANNEL_FRAGMENT = gql`
     dailyNewConversationLimit
     effectiveDailyNewConversationLimit
     isWarmupEnabled
+    warmupStage
+    warmupDayNumber
+    queuedSendCount
     pollIntervalMinutes
+    nextPollAfter
+    throttleRetryAfter
+    throttleFailureCount
     activeHoursEnabled
     activeHoursStart
     activeHoursEnd
     timezone
     proxyHostDisplay
     hasProxy
+    lastProxyIp
+    lastProxyCountry
+    proxyDriftWarning
+    hasCompanionCookies
     userAgent
     createdAt
   }

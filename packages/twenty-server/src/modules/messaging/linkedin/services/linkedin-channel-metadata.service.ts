@@ -80,9 +80,14 @@ export class LinkedInChannelMetadataService {
     userWorkspaceId,
     liAt,
     jsessionId,
+    extraCookies,
     displayName,
     proxyUrl,
     userAgent,
+    secChUa,
+    secChUaPlatform,
+    conversationsQueryId,
+    messagesQueryId,
     dailySendLimit,
     hourlySendLimit,
     dailyNewConversationLimit,
@@ -97,9 +102,14 @@ export class LinkedInChannelMetadataService {
     userWorkspaceId: string;
     liAt: string;
     jsessionId: string;
+    extraCookies?: Record<string, string>;
     displayName?: string;
     proxyUrl?: string;
     userAgent?: string;
+    secChUa?: string;
+    secChUaPlatform?: string;
+    conversationsQueryId?: string;
+    messagesQueryId?: string;
     dailySendLimit?: number;
     hourlySendLimit?: number;
     dailyNewConversationLimit?: number;
@@ -127,12 +137,24 @@ export class LinkedInChannelMetadataService {
       : null;
 
     const profile = await this.voyagerClient.verifySession(
-      { liAt: trimmedLiAt, jsessionId: trimmedJsessionId },
+      {
+        liAt: trimmedLiAt,
+        jsessionId: trimmedJsessionId,
+        ...(isDefined(extraCookies) ? { extraCookies } : {}),
+      },
       {
         proxyUrl: isNonEmptyString(trimmedProxyUrl) ? trimmedProxyUrl : null,
         userAgent: isNonEmptyString(trimmedUserAgent) ? trimmedUserAgent : null,
+        secChUa: isNonEmptyString(secChUa) ? secChUa : null,
+        secChUaPlatform: isNonEmptyString(secChUaPlatform)
+          ? secChUaPlatform
+          : null,
       },
     );
+
+    const proxyIpInfo = isNonEmptyString(trimmedProxyUrl)
+      ? await this.voyagerClient.checkProxyExitIp(trimmedProxyUrl)
+      : null;
 
     const existingChannels = await this.messageChannelRepository.find({
       where: {
@@ -179,10 +201,33 @@ export class LinkedInChannelMetadataService {
 
     const config: LinkedInChannelConfig = {
       userAgent: isNonEmptyString(trimmedUserAgent) ? trimmedUserAgent : null,
+      secChUa: isNonEmptyString(secChUa) ? secChUa.trim() : null,
+      secChUaPlatform: isNonEmptyString(secChUaPlatform)
+        ? secChUaPlatform.trim()
+        : null,
+      encryptedExtraCookies: this.credentialsService.encryptExtraCookies(
+        extraCookies,
+        workspaceId,
+      ),
       encryptedProxyUrl: isNonEmptyString(trimmedProxyUrl)
         ? this.credentialsService.encryptSecret(trimmedProxyUrl, workspaceId)
         : null,
       proxyHostDisplay,
+      initialProxyIp: proxyIpInfo?.ip ?? null,
+      initialProxyCountry: proxyIpInfo?.country ?? null,
+      lastProxyIp: proxyIpInfo?.ip ?? null,
+      lastProxyCountry: proxyIpInfo?.country ?? null,
+      lastProxyCheckedAt: isDefined(proxyIpInfo)
+        ? new Date().toISOString()
+        : null,
+      proxyDriftWarning: null,
+      conversationsQueryId: isNonEmptyString(conversationsQueryId)
+        ? conversationsQueryId.trim()
+        : null,
+      messagesQueryId: isNonEmptyString(messagesQueryId)
+        ? messagesQueryId.trim()
+        : null,
+      vanityUrlByMailboxUrn: {},
       dailySendLimit: clampedDailyLimit,
       hourlySendLimit: clampedHourlyLimit,
       dailyNewConversationLimit: clampedDailyNewConvLimit,
@@ -255,10 +300,15 @@ export class LinkedInChannelMetadataService {
     workspaceId,
     liAt,
     jsessionId,
+    extraCookies,
     displayName,
     proxyUrl,
     clearProxy,
     userAgent,
+    secChUa,
+    secChUaPlatform,
+    conversationsQueryId,
+    messagesQueryId,
     dailySendLimit,
     hourlySendLimit,
     dailyNewConversationLimit,
@@ -275,10 +325,15 @@ export class LinkedInChannelMetadataService {
     workspaceId: string;
     liAt?: string;
     jsessionId?: string;
+    extraCookies?: Record<string, string>;
     displayName?: string | null;
     proxyUrl?: string;
     clearProxy?: boolean;
     userAgent?: string | null;
+    secChUa?: string | null;
+    secChUaPlatform?: string | null;
+    conversationsQueryId?: string | null;
+    messagesQueryId?: string | null;
     dailySendLimit?: number;
     hourlySendLimit?: number;
     dailyNewConversationLimit?: number;
@@ -335,15 +390,81 @@ export class LinkedInChannelMetadataService {
         : isNonEmptyString(userAgent?.trim())
           ? userAgent.trim()
           : null;
+    const nextSecChUa =
+      secChUa === undefined
+        ? (existingConfig.secChUa ?? null)
+        : isNonEmptyString(secChUa?.trim())
+          ? secChUa.trim()
+          : null;
+    const nextSecChUaPlatform =
+      secChUaPlatform === undefined
+        ? (existingConfig.secChUaPlatform ?? null)
+        : isNonEmptyString(secChUaPlatform?.trim())
+          ? secChUaPlatform.trim()
+          : null;
+    const nextEncryptedExtraCookies =
+      extraCookies !== undefined
+        ? this.credentialsService.encryptExtraCookies(extraCookies, workspaceId)
+        : (existingConfig.encryptedExtraCookies ?? null);
+    const nextConversationsQueryId =
+      conversationsQueryId === undefined
+        ? (existingConfig.conversationsQueryId ?? null)
+        : isNonEmptyString(conversationsQueryId?.trim())
+          ? conversationsQueryId.trim()
+          : null;
+    const nextMessagesQueryId =
+      messagesQueryId === undefined
+        ? (existingConfig.messagesQueryId ?? null)
+        : isNonEmptyString(messagesQueryId?.trim())
+          ? messagesQueryId.trim()
+          : null;
 
     if (credentialsChanged || proxyChanged) {
       await this.voyagerClient.verifySession(
-        { liAt: nextLiAt, jsessionId: nextJsessionId },
+        {
+          liAt: nextLiAt,
+          jsessionId: nextJsessionId,
+          ...(isDefined(extraCookies)
+            ? { extraCookies }
+            : isDefined(existingCreds.extraCookies)
+              ? { extraCookies: existingCreds.extraCookies }
+              : {}),
+        },
         {
           proxyUrl: nextProxyUrl,
           userAgent: nextUserAgent,
+          secChUa: nextSecChUa,
+          secChUaPlatform: nextSecChUaPlatform,
         },
       );
+    }
+
+    let nextProxyIpMeta: Partial<LinkedInChannelConfig> = {};
+
+    if (proxyChanged) {
+      if (isNonEmptyString(nextProxyUrl)) {
+        const ipInfo = await this.voyagerClient.checkProxyExitIp(nextProxyUrl);
+
+        nextProxyIpMeta = {
+          initialProxyIp: ipInfo?.ip ?? null,
+          initialProxyCountry: ipInfo?.country ?? null,
+          lastProxyIp: ipInfo?.ip ?? null,
+          lastProxyCountry: ipInfo?.country ?? null,
+          lastProxyCheckedAt: isDefined(ipInfo)
+            ? new Date().toISOString()
+            : null,
+          proxyDriftWarning: null,
+        };
+      } else {
+        nextProxyIpMeta = {
+          initialProxyIp: null,
+          initialProxyCountry: null,
+          lastProxyIp: null,
+          lastProxyCountry: null,
+          lastProxyCheckedAt: null,
+          proxyDriftWarning: null,
+        };
+      }
     }
 
     const nextDailySendLimit =
@@ -387,7 +508,13 @@ export class LinkedInChannelMetadataService {
 
     const nextConfig: LinkedInChannelConfig = {
       ...existingConfig,
+      ...nextProxyIpMeta,
       userAgent: nextUserAgent,
+      secChUa: nextSecChUa,
+      secChUaPlatform: nextSecChUaPlatform,
+      encryptedExtraCookies: nextEncryptedExtraCookies,
+      conversationsQueryId: nextConversationsQueryId,
+      messagesQueryId: nextMessagesQueryId,
       encryptedProxyUrl: nextEncryptedProxy,
       proxyHostDisplay: nextProxyHostDisplay,
       dailySendLimit: nextDailySendLimit,
@@ -564,14 +691,21 @@ export class LinkedInChannelMetadataService {
   ): Promise<LinkedInChannelDTO> {
     const { connectedAccount } = channel;
     const config = this.credentialsService.readConfig(connectedAccount);
-    const usage = await this.safetyGuard.getQuotaUsage(connectedAccount.id);
-    const { effectiveDailySendLimit, effectiveDailyNewConversationLimit } =
-      computeEffectiveLinkedInLimits({
-        dailySendLimit: config.dailySendLimit,
-        dailyNewConversationLimit: config.dailyNewConversationLimit,
-        isWarmupEnabled: config.isWarmupEnabled,
-        accountCreatedAt: connectedAccount.createdAt,
-      });
+    const [usage, queuedSendCount] = await Promise.all([
+      this.safetyGuard.getQuotaUsage(connectedAccount.id),
+      this.safetyGuard.getQueuedSendCount(connectedAccount.id),
+    ]);
+    const {
+      effectiveDailySendLimit,
+      effectiveDailyNewConversationLimit,
+      warmupStage,
+      warmupDayNumber,
+    } = computeEffectiveLinkedInLimits({
+      dailySendLimit: config.dailySendLimit,
+      dailyNewConversationLimit: config.dailyNewConversationLimit,
+      isWarmupEnabled: config.isWarmupEnabled,
+      accountCreatedAt: connectedAccount.createdAt,
+    });
 
     return {
       id: channel.id,
@@ -595,13 +729,25 @@ export class LinkedInChannelMetadataService {
       dailyNewConversationLimit: config.dailyNewConversationLimit,
       effectiveDailyNewConversationLimit,
       isWarmupEnabled: config.isWarmupEnabled,
+      warmupStage,
+      warmupDayNumber,
+      queuedSendCount,
       pollIntervalMinutes: config.pollIntervalMinutes,
+      nextPollAfter: config.nextPollAfter ?? null,
+      throttleRetryAfter: channel.throttleRetryAfter
+        ? channel.throttleRetryAfter.toISOString()
+        : null,
+      throttleFailureCount: channel.throttleFailureCount ?? 0,
       activeHoursEnabled: config.activeHoursEnabled,
       activeHoursStart: config.activeHoursStart,
       activeHoursEnd: config.activeHoursEnd,
       timezone: config.timezone,
       proxyHostDisplay: config.proxyHostDisplay ?? null,
       hasProxy: isDefined(config.encryptedProxyUrl),
+      lastProxyIp: config.lastProxyIp ?? null,
+      lastProxyCountry: config.lastProxyCountry ?? null,
+      proxyDriftWarning: config.proxyDriftWarning ?? null,
+      hasCompanionCookies: isDefined(config.encryptedExtraCookies),
       userAgent: config.userAgent ?? null,
       createdAt: channel.createdAt.toISOString(),
     };

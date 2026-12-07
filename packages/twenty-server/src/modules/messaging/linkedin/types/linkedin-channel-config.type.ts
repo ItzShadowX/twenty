@@ -2,8 +2,20 @@ import { type EncryptedString } from 'src/engine/core-modules/secret-encryption/
 
 export type LinkedInChannelConfig = {
   userAgent?: string | null;
+  secChUa?: string | null;
+  secChUaPlatform?: string | null;
+  encryptedExtraCookies?: EncryptedString | null;
   encryptedProxyUrl?: EncryptedString | null;
   proxyHostDisplay?: string | null;
+  initialProxyIp?: string | null;
+  initialProxyCountry?: string | null;
+  lastProxyIp?: string | null;
+  lastProxyCountry?: string | null;
+  lastProxyCheckedAt?: string | null;
+  proxyDriftWarning?: string | null;
+  conversationsQueryId?: string | null;
+  messagesQueryId?: string | null;
+  vanityUrlByMailboxUrn?: Record<string, string>;
   dailySendLimit: number;
   hourlySendLimit: number;
   dailyNewConversationLimit: number;
@@ -20,11 +32,21 @@ export type LinkedInChannelConfig = {
 export type LinkedInCredentials = {
   liAt: string;
   jsessionId: string;
+  extraCookies?: Record<string, string>;
 };
 
 export type LinkedInClientOptions = {
   userAgent?: string | null;
+  secChUa?: string | null;
+  secChUaPlatform?: string | null;
   proxyUrl?: string | null;
+  conversationsQueryId?: string | null;
+  messagesQueryId?: string | null;
+};
+
+export type LinkedInProxyIpInfo = {
+  ip: string;
+  country: string | null;
 };
 
 export type LinkedInProfile = {
@@ -47,6 +69,11 @@ export type LinkedInConversationSummary = {
   embeddedMessages?: LinkedInVoyagerMessage[];
 };
 
+export type LinkedInMessageAttachment = {
+  filename: string;
+  path: string;
+};
+
 export type LinkedInVoyagerMessage = {
   externalId: string;
   conversationUrn: string;
@@ -54,4 +81,5 @@ export type LinkedInVoyagerMessage = {
   recipients: LinkedInParticipantInfo[];
   text: string;
   createdAtMs: number;
+  attachments?: LinkedInMessageAttachment[];
 };

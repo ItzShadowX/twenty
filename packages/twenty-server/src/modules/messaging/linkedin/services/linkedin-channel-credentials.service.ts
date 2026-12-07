@@ -58,7 +58,7 @@ export class LinkedInChannelCredentialsService {
     connectedAccount: Pick<
       ConnectedAccountEntity,
       'accessToken' | 'refreshToken' | 'workspaceId'
-    >,
+    > & { oidcTokenClaims?: ConnectedAccountEntity['oidcTokenClaims'] },
   ): LinkedInCredentials {
     if (
       !isDefined(connectedAccount.accessToken) ||
@@ -72,6 +72,39 @@ export class LinkedInChannelCredentialsService {
       );
     }
 
+    let extraCookies: Record<string, string> | undefined;
+
+    if (isDefined(connectedAccount.oidcTokenClaims)) {
+      const config = this.readConfig({
+        oidcTokenClaims: connectedAccount.oidcTokenClaims,
+      });
+
+      if (
+        isDefined(config.encryptedExtraCookies) &&
+        isEncryptedString(config.encryptedExtraCookies)
+      ) {
+        try {
+          const parsed = JSON.parse(
+            this.decryptSecret(
+              config.encryptedExtraCookies,
+              connectedAccount.workspaceId,
+            ),
+          ) as unknown;
+
+          if (isPlainObject(parsed)) {
+            extraCookies = Object.fromEntries(
+              Object.entries(parsed).filter(
+                (entry): entry is [string, string] =>
+                  typeof entry[1] === 'string' && isNonEmptyString(entry[1]),
+              ),
+            );
+          }
+        } catch {
+          // Ignore malformed optional companion cookies
+        }
+      }
+    }
+
     return {
       liAt: this.decryptSecret(
         connectedAccount.accessToken,
@@ -81,7 +114,21 @@ export class LinkedInChannelCredentialsService {
         connectedAccount.refreshToken,
         connectedAccount.workspaceId,
       ),
+      ...(isDefined(extraCookies) && Object.keys(extraCookies).length > 0
+        ? { extraCookies }
+        : {}),
     };
+  }
+
+  encryptExtraCookies(
+    extraCookies: Record<string, string> | undefined,
+    workspaceId: string,
+  ): EncryptedString | null {
+    if (!isDefined(extraCookies) || Object.keys(extraCookies).length === 0) {
+      return null;
+    }
+
+    return this.encryptSecret(JSON.stringify(extraCookies), workspaceId);
   }
 
   readConfig(
@@ -91,8 +138,25 @@ export class LinkedInChannelCredentialsService {
       ? connectedAccount.oidcTokenClaims
       : {};
 
+    const rawVanityMap = isPlainObject(raw.vanityUrlByMailboxUrn)
+      ? Object.fromEntries(
+          Object.entries(raw.vanityUrlByMailboxUrn).filter(
+            (entry): entry is [string, string] =>
+              typeof entry[1] === 'string' && isNonEmptyString(entry[1]),
+          ),
+        )
+      : {};
+
     return {
       userAgent: typeof raw.userAgent === 'string' ? raw.userAgent : null,
+      secChUa: typeof raw.secChUa === 'string' ? raw.secChUa : null,
+      secChUaPlatform:
+        typeof raw.secChUaPlatform === 'string' ? raw.secChUaPlatform : null,
+      encryptedExtraCookies:
+        typeof raw.encryptedExtraCookies === 'string' &&
+        isEncryptedString(raw.encryptedExtraCookies)
+          ? raw.encryptedExtraCookies
+          : null,
       encryptedProxyUrl:
         typeof raw.encryptedProxyUrl === 'string' &&
         isEncryptedString(raw.encryptedProxyUrl)
@@ -100,6 +164,30 @@ export class LinkedInChannelCredentialsService {
           : null,
       proxyHostDisplay:
         typeof raw.proxyHostDisplay === 'string' ? raw.proxyHostDisplay : null,
+      initialProxyIp:
+        typeof raw.initialProxyIp === 'string' ? raw.initialProxyIp : null,
+      initialProxyCountry:
+        typeof raw.initialProxyCountry === 'string'
+          ? raw.initialProxyCountry
+          : null,
+      lastProxyIp: typeof raw.lastProxyIp === 'string' ? raw.lastProxyIp : null,
+      lastProxyCountry:
+        typeof raw.lastProxyCountry === 'string' ? raw.lastProxyCountry : null,
+      lastProxyCheckedAt:
+        typeof raw.lastProxyCheckedAt === 'string'
+          ? raw.lastProxyCheckedAt
+          : null,
+      proxyDriftWarning:
+        typeof raw.proxyDriftWarning === 'string'
+          ? raw.proxyDriftWarning
+          : null,
+      conversationsQueryId:
+        typeof raw.conversationsQueryId === 'string'
+          ? raw.conversationsQueryId
+          : null,
+      messagesQueryId:
+        typeof raw.messagesQueryId === 'string' ? raw.messagesQueryId : null,
+      vanityUrlByMailboxUrn: rawVanityMap,
       dailySendLimit: this.clampDailySendLimit(
         typeof raw.dailySendLimit === 'number' ? raw.dailySendLimit : undefined,
       ),
@@ -162,7 +250,17 @@ export class LinkedInChannelCredentialsService {
 
     return {
       userAgent: isNonEmptyString(config.userAgent) ? config.userAgent : null,
+      secChUa: isNonEmptyString(config.secChUa) ? config.secChUa : null,
+      secChUaPlatform: isNonEmptyString(config.secChUaPlatform)
+        ? config.secChUaPlatform
+        : null,
       proxyUrl,
+      conversationsQueryId: isNonEmptyString(config.conversationsQueryId)
+        ? config.conversationsQueryId
+        : null,
+      messagesQueryId: isNonEmptyString(config.messagesQueryId)
+        ? config.messagesQueryId
+        : null,
     };
   }
 

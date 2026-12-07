@@ -12,6 +12,7 @@ import { MatchParticipantModule } from 'src/modules/match-participant/match-part
 import { MessagingImportManagerModule } from 'src/modules/messaging/message-import-manager/messaging-import-manager.module';
 import { LinkedInMessagesFetchCronCommand } from 'src/modules/messaging/linkedin/crons/commands/linkedin-messages-fetch.cron.command';
 import { LinkedInMessagesFetchCronJob } from 'src/modules/messaging/linkedin/crons/jobs/linkedin-messages-fetch.cron.job';
+import { LinkedInMessageSendJob } from 'src/modules/messaging/linkedin/jobs/linkedin-message-send.job';
 import { LinkedInMessagesFetchJob } from 'src/modules/messaging/linkedin/jobs/linkedin-messages-fetch.job';
 import { LinkedInChannelResolver } from 'src/modules/messaging/linkedin/resolvers/linkedin-channel.resolver';
 import { LinkedInBrowserLoginService } from 'src/modules/messaging/linkedin/services/linkedin-browser-login.service';
@@ -43,6 +44,7 @@ import { LinkedInVoyagerClientService } from 'src/modules/messaging/linkedin/ser
     LinkedInBrowserLoginService,
     LinkedInChannelResolver,
     LinkedInMessagesFetchJob,
+    LinkedInMessageSendJob,
     LinkedInMessagesFetchCronJob,
     LinkedInMessagesFetchCronCommand,
   ],

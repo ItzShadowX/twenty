@@ -4,6 +4,7 @@ import {
   extractCsrfTokenFromJsessionId,
   extractLinkedInVanitySlug,
   formatProxyHostDisplay,
+  isOpaqueLinkedInMemberUrl,
   normalizeLinkedInProfileUrl,
   parseVoyagerConversationsResponse,
   parseVoyagerEventsResponse,
@@ -233,6 +234,104 @@ describe('linkedin-voyager.utils', () => {
       expect(messages[0].recipients).toHaveLength(1);
       expect(messages[0].recipients[0].profileUrl).toBe(
         'https://www.linkedin.com/in/me-user',
+      );
+    });
+
+    it('detects opaque LinkedIn member URLs vs vanity profile URLs', () => {
+      expect(
+        isOpaqueLinkedInMemberUrl(
+          'https://www.linkedin.com/in/acoaagkolfyb2w_6jlny8gkm58-fuy66orwimqc',
+        ),
+      ).toBe(true);
+      expect(
+        isOpaqueLinkedInMemberUrl(
+          'https://www.linkedin.com/in/clarovix-video-editor-50632a412',
+        ),
+      ).toBe(false);
+    });
+
+    it('preserves attachment-only and shared-post messages with fallback text', () => {
+      const participants = [
+        {
+          urn: 'urn:li:fsd_profile:ACoAA1',
+          name: 'Me',
+          profileUrl: 'https://www.linkedin.com/in/me-user',
+        },
+        {
+          urn: 'urn:li:fsd_profile:ACoAA2',
+          name: 'Other',
+          profileUrl: 'https://www.linkedin.com/in/other-user',
+        },
+      ];
+
+      const messages = parseVoyagerEventsResponse(
+        {
+          data: {
+            messengerMessagesBySyncToken: {
+              elements: [
+                {
+                  backendUrn: 'urn:li:messagingMessage:2-doc1',
+                  deliveredAt: 1_796_486_862_500,
+                  body: { text: '' },
+                  renderContentUnions: [
+                    {
+                      file: {
+                        name: 'proposal.pdf',
+                        url: 'https://media.licdn.com/dms/document/proposal.pdf',
+                      },
+                    },
+                  ],
+                  sender: {
+                    hostIdentityUrn: 'urn:li:fsd_profile:ACoAA2',
+                    participantType: {
+                      member: {
+                        profileUrl: 'https://www.linkedin.com/in/other-user',
+                        firstName: { text: 'Other' },
+                        lastName: { text: 'Person' },
+                      },
+                    },
+                  },
+                },
+                {
+                  backendUrn: 'urn:li:messagingMessage:2-share1',
+                  deliveredAt: 1_796_486_863_000,
+                  body: { text: '' },
+                  renderContentUnions: [
+                    {
+                      repostedFeedUpdate: {
+                        url: 'https://www.linkedin.com/feed/update/urn:li:activity:123',
+                      },
+                    },
+                  ],
+                  sender: {
+                    hostIdentityUrn: 'urn:li:fsd_profile:ACoAA2',
+                    participantType: {
+                      member: {
+                        profileUrl: 'https://www.linkedin.com/in/other-user',
+                        firstName: { text: 'Other' },
+                        lastName: { text: 'Person' },
+                      },
+                    },
+                  },
+                },
+              ],
+            },
+          },
+        },
+        'urn:li:msg_conversation:(urn:li:fsd_profile:ACoAA1,2-conv1)',
+        participants,
+      );
+
+      expect(messages).toHaveLength(2);
+      expect(messages[0].text).toBe('[Document: proposal.pdf]');
+      expect(messages[0].attachments).toEqual([
+        {
+          filename: 'proposal.pdf',
+          path: 'https://media.licdn.com/dms/document/proposal.pdf',
+        },
+      ]);
+      expect(messages[1].text).toBe(
+        '[Shared link: https://www.linkedin.com/feed/update/urn:li:activity:123]',
       );
     });
   });

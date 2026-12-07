@@ -186,4 +186,59 @@ describe('LinkedInVoyagerClientService', () => {
       sentAt: new Date(1796645050000).toISOString(),
     });
   });
+
+  it('sends companion cookies, sec-ch-ua headers, and dynamic queryId when configured', async () => {
+    requestSpy.mockResolvedValue({
+      status: 200,
+      headers: {},
+      data: { data: { messengerConversationsBySyncToken: { elements: [] } } },
+    });
+
+    await service.fetchConversations(
+      {
+        ...credentials,
+        extraCookies: { bcookie: '"v=2&abc"', lidc: '"b=OB01"' },
+      },
+      'urn:li:fsd_profile:ACoAAA',
+      {
+        secChUa: '"Chromium";v="134"',
+        secChUaPlatform: '"Windows"',
+        conversationsQueryId: 'messengerConversations.customhash999',
+      },
+    );
+
+    expect(requestSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: expect.stringContaining(
+          'queryId=messengerConversations.customhash999',
+        ),
+        headers: expect.objectContaining({
+          Cookie:
+            'li_at=test-li-at; JSESSIONID="ajax:123456"; bcookie="v=2&abc"; lidc="b=OB01"',
+          'sec-ch-ua': '"Chromium";v="134"',
+          'sec-ch-ua-mobile': '?0',
+          'sec-ch-ua-platform': '"Windows"',
+        }),
+      }),
+    );
+  });
+
+  it('resolves vanity profile URL from opaque member URN', async () => {
+    requestSpy.mockResolvedValue({
+      status: 200,
+      headers: {},
+      data: {
+        included: [{ publicIdentifier: 'clarovix-video-editor-50632a412' }],
+      },
+    });
+
+    const vanityUrl = await service.resolveProfileVanityByMemberUrn(
+      credentials,
+      'urn:li:fsd_profile:ACoAAGKoLFYb2w_6jLNy8Gkm58-FuY66OrwImqc',
+    );
+
+    expect(vanityUrl).toBe(
+      'https://www.linkedin.com/in/clarovix-video-editor-50632a412',
+    );
+  });
 });

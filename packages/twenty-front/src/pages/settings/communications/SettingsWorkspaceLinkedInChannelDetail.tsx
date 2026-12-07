@@ -92,6 +92,57 @@ const StyledSyncMetaRow = styled.div`
   padding: ${themeCssVariables.spacing[3]};
 `;
 
+const StyledSyncMetaGrid = styled.div`
+  display: grid;
+  gap: ${themeCssVariables.spacing[2]};
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: ${themeCssVariables.spacing[3]};
+`;
+
+const StyledSyncStatItem = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: ${themeCssVariables.spacing['0.5']};
+`;
+
+const StyledSyncStatLabel = styled.span`
+  color: ${themeCssVariables.font.color.tertiary};
+  font-size: ${themeCssVariables.font.size.xs};
+`;
+
+const StyledSyncStatValue = styled.span`
+  color: ${themeCssVariables.font.color.primary};
+  font-size: ${themeCssVariables.font.size.sm};
+  font-weight: ${themeCssVariables.font.weight.medium};
+`;
+
+const StyledSyncActionsRow = styled.div`
+  align-items: center;
+  border-top: 1px solid ${themeCssVariables.border.color.light};
+  display: flex;
+  gap: ${themeCssVariables.spacing[2]};
+  justify-content: space-between;
+  padding: ${themeCssVariables.spacing[3]};
+`;
+
+const StyledSyncButtonGroup = styled.div`
+  display: flex;
+  gap: ${themeCssVariables.spacing[2]};
+`;
+
+const StyledWarningBanner = styled.div`
+  align-items: center;
+  background: ${themeCssVariables.background.transparent.orange};
+  border: 1px solid ${themeCssVariables.border.color.medium};
+  border-radius: ${themeCssVariables.border.radius.md};
+  color: ${themeCssVariables.font.color.primary};
+  display: flex;
+  font-size: ${themeCssVariables.font.size.sm};
+  gap: ${themeCssVariables.spacing[2]};
+  line-height: 1.5;
+  padding: ${themeCssVariables.spacing[3]};
+`;
+
 export const SettingsWorkspaceLinkedInChannelDetail = () => {
   const { t } = useLingui();
   const theme = useTheme();
@@ -276,6 +327,33 @@ export const SettingsWorkspaceLinkedInChannelDetail = () => {
   const lastSyncedLabel = channel.syncedAt
     ? new Date(channel.syncedAt).toLocaleString()
     : t`Not synced yet`;
+  const nextPollLabel = channel.nextPollAfter
+    ? new Date(channel.nextPollAfter).toLocaleTimeString()
+    : t`Scheduled`;
+  const warmupLabel =
+    channel.warmupStage === 'stage1'
+      ? t`Stage 1 (Day ${channel.warmupDayNumber})`
+      : channel.warmupStage === 'stage2'
+        ? t`Stage 2 (Day ${channel.warmupDayNumber})`
+        : channel.warmupStage === 'complete'
+          ? t`Complete (Day ${channel.warmupDayNumber})`
+          : t`Disabled`;
+  const proxyHealthLabel = !channel.hasProxy
+    ? t`Direct connection (no proxy)`
+    : isNonEmptyString(channel.lastProxyIp)
+      ? isNonEmptyString(channel.lastProxyCountry)
+        ? `${channel.lastProxyCountry} (${channel.lastProxyIp})`
+        : channel.lastProxyIp
+      : (channel.proxyHostDisplay ?? t`Configured`);
+  const sessionFingerprintLabel = channel.hasCompanionCookies
+    ? t`Full browser cookie jar`
+    : t`Core session cookies (reconnect to upgrade)`;
+  const hasThrottleBackoff =
+    isDefined(channel.throttleRetryAfter) &&
+    Date.parse(channel.throttleRetryAfter) > Date.now();
+  const throttleRetryLabel = channel.throttleRetryAfter
+    ? new Date(channel.throttleRetryAfter).toLocaleTimeString()
+    : '';
 
   return (
     <SettingsPageLayout
@@ -345,36 +423,112 @@ export const SettingsWorkspaceLinkedInChannelDetail = () => {
           </StyledAlertBanner>
         ) : null}
 
+        {isNonEmptyString(channel.proxyDriftWarning) ? (
+          <StyledWarningBanner>
+            <IconAlertTriangle size={theme.icon.size.md} />
+            <div>{channel.proxyDriftWarning}</div>
+          </StyledWarningBanner>
+        ) : null}
+
+        {hasThrottleBackoff ? (
+          <StyledWarningBanner>
+            <IconAlertTriangle size={theme.icon.size.md} />
+            <div>
+              {t`Transient sync error backoff active (attempt ${channel.throttleFailureCount}). Automatic polling resumes after ${throttleRetryLabel}.`}
+            </div>
+          </StyledWarningBanner>
+        ) : null}
+
         {activeTabId === LINKEDIN_CHANNEL_TAB_IDS.SYNC ? (
           <>
             <Section.Root>
               <Section.Header
-                title={t`Sync Status`}
-                description={t`LinkedIn DMs are polled on a randomized schedule and synced into matching Person timelines and Inbox threads.`}
+                title={t`Sync & Safety Status`}
+                description={t`Live sending quotas, warm-up ramp, queued deliveries, and proxy session health.`}
               />
               <Card.Root>
-                <StyledSyncMetaRow>
-                  <div>
-                    {t`Last synced: ${lastSyncedLabel}`} ·{' '}
-                    {t`Today: ${channel.dailySendCount}/${channel.effectiveDailySendLimit}`} ·{' '}
-                    {t`This hour: ${channel.hourlySendCount}/${channel.hourlySendLimit}`} ·{' '}
-                    {t`New threads today: ${channel.dailyNewConversationCount}/${channel.effectiveDailyNewConversationLimit}`}
-                  </div>
-                  <Button
-                    startIcon={<IconRefresh />}
-                    variant="outline"
-                    size="sm"
-                    loading={triggeringSync}
-                    disabled={
-                      triggeringSync ||
-                      !channel.isSyncEnabled ||
-                      isDefined(channel.authFailedAt)
-                    }
-                    onClick={handleSyncNow}
-                  >
-                    {t`Sync now`}
-                  </Button>
-                </StyledSyncMetaRow>
+                <StyledSyncMetaGrid>
+                  <StyledSyncStatItem>
+                    <StyledSyncStatLabel>{t`Daily sends`}</StyledSyncStatLabel>
+                    <StyledSyncStatValue>
+                      {`${channel.dailySendCount} / ${channel.effectiveDailySendLimit}`}
+                    </StyledSyncStatValue>
+                  </StyledSyncStatItem>
+                  <StyledSyncStatItem>
+                    <StyledSyncStatLabel>{t`Hourly sends`}</StyledSyncStatLabel>
+                    <StyledSyncStatValue>
+                      {`${channel.hourlySendCount} / ${channel.hourlySendLimit}`}
+                    </StyledSyncStatValue>
+                  </StyledSyncStatItem>
+                  <StyledSyncStatItem>
+                    <StyledSyncStatLabel>{t`New conversations today`}</StyledSyncStatLabel>
+                    <StyledSyncStatValue>
+                      {`${channel.dailyNewConversationCount} / ${channel.effectiveDailyNewConversationLimit}`}
+                    </StyledSyncStatValue>
+                  </StyledSyncStatItem>
+                  <StyledSyncStatItem>
+                    <StyledSyncStatLabel>{t`Queued sends`}</StyledSyncStatLabel>
+                    <StyledSyncStatValue>
+                      {channel.queuedSendCount > 0
+                        ? t`${channel.queuedSendCount} queued (spaced 60-180s)`
+                        : t`None`}
+                    </StyledSyncStatValue>
+                  </StyledSyncStatItem>
+                  <StyledSyncStatItem>
+                    <StyledSyncStatLabel>{t`Warm-up status`}</StyledSyncStatLabel>
+                    <StyledSyncStatValue>{warmupLabel}</StyledSyncStatValue>
+                  </StyledSyncStatItem>
+                  <StyledSyncStatItem>
+                    <StyledSyncStatLabel>{t`Last synced / Next poll`}</StyledSyncStatLabel>
+                    <StyledSyncStatValue>
+                      {`${lastSyncedLabel} · ${nextPollLabel}`}
+                    </StyledSyncStatValue>
+                  </StyledSyncStatItem>
+                  <StyledSyncStatItem>
+                    <StyledSyncStatLabel>{t`Proxy health`}</StyledSyncStatLabel>
+                    <StyledSyncStatValue>
+                      {proxyHealthLabel}
+                    </StyledSyncStatValue>
+                  </StyledSyncStatItem>
+                  <StyledSyncStatItem>
+                    <StyledSyncStatLabel>{t`Session fingerprint`}</StyledSyncStatLabel>
+                    <StyledSyncStatValue>
+                      {sessionFingerprintLabel}
+                    </StyledSyncStatValue>
+                  </StyledSyncStatItem>
+                </StyledSyncMetaGrid>
+                <StyledSyncActionsRow>
+                  <StyledSyncMetaRow>
+                    {t`Polling every ~${channel.pollIntervalMinutes} min`}
+                  </StyledSyncMetaRow>
+                  <StyledSyncButtonGroup>
+                    <Button
+                      startIcon={<IconBrandLinkedin />}
+                      variant="outline"
+                      size="sm"
+                      disabled={updating}
+                      onClick={() =>
+                        openDialog(RECONNECT_LINKEDIN_BROWSER_LOGIN_MODAL_ID)
+                      }
+                    >
+                      {t`Reconnect session`}
+                    </Button>
+                    <Button
+                      startIcon={<IconRefresh />}
+                      variant="outline"
+                      size="sm"
+                      loading={triggeringSync}
+                      disabled={
+                        triggeringSync ||
+                        !channel.isSyncEnabled ||
+                        isDefined(channel.authFailedAt)
+                      }
+                      onClick={handleSyncNow}
+                    >
+                      {t`Sync now`}
+                    </Button>
+                  </StyledSyncButtonGroup>
+                </StyledSyncActionsRow>
               </Card.Root>
             </Section.Root>
 

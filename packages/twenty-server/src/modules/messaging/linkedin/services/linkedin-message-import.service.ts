@@ -24,9 +24,12 @@ import { MessagingSaveMessagesAndEnqueueContactCreationService } from 'src/modul
 import { type MessageWithParticipants } from 'src/modules/messaging/message-import-manager/types/message.type';
 import {
   LINKEDIN_INITIAL_SYNC_MAX_CONVERSATIONS,
+  LINKEDIN_MAX_VANITY_LOOKUPS_PER_SYNC,
   LINKEDIN_OFF_HOURS_POLL_INTERVAL_MINUTES,
+  LINKEDIN_PROXY_HEALTH_CHECK_INTERVAL_MS,
   LINKEDIN_SYNC_INTER_REQUEST_DELAY_MAX_MS,
   LINKEDIN_SYNC_INTER_REQUEST_DELAY_MIN_MS,
+  LINKEDIN_VANITY_MAP_MAX_ENTRIES,
 } from 'src/modules/messaging/linkedin/constants/linkedin-channel.constants';
 import { LinkedInChannelException } from 'src/modules/messaging/linkedin/linkedin.exception';
 import { LinkedInChannelCredentialsService } from 'src/modules/messaging/linkedin/services/linkedin-channel-credentials.service';
@@ -38,9 +41,12 @@ import { LinkedInVoyagerClientService } from 'src/modules/messaging/linkedin/ser
 import { type LinkedInVoyagerMessage } from 'src/modules/messaging/linkedin/types/linkedin-channel-config.type';
 import {
   computeJitteredNextPollDate,
+  isOpaqueLinkedInMemberUrl,
   normalizeLinkedInProfileUrl,
   toLinkedInMailboxUrn,
 } from 'src/modules/messaging/linkedin/utils/linkedin-voyager.utils';
+
+const LINKEDIN_VANITY_CACHE_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 
 @Injectable()
 export class LinkedInMessageImportService {
@@ -185,6 +191,10 @@ export class LinkedInMessageImportService {
         }
       }
 
+      let updatedVanityMap: Record<string, string> = {
+        ...(config.vanityUrlByMailboxUrn ?? {}),
+      };
+
       if (messagesToPersist.length > 0) {
         const personHandleField = isDefined(
           messageChannel.participantHandleFieldUniversalIdentifier,
@@ -199,10 +209,22 @@ export class LinkedInMessageImportService {
         const ownProfileUrl = normalizeLinkedInProfileUrl(
           connectedAccount.handle,
         );
-        const vanityUrlByMailboxUrn = await this.loadCachedVanityUrls(
+        const ownMailboxUrn = isDefined(connectedAccount.externalAccountId)
+          ? toLinkedInMailboxUrn(connectedAccount.externalAccountId)
+          : null;
+        const vanityUrlByMailboxUrn = await this.resolveVanityUrlsForMessages({
           workspaceId,
-          messagesToPersist,
+          messages: messagesToPersist,
+          persistedVanityMap: updatedVanityMap,
+          ownMailboxUrn,
+          credentials,
+          clientOptions,
+        });
+
+        updatedVanityMap = this.trimVanityMap(
+          Object.fromEntries(vanityUrlByMailboxUrn.entries()),
         );
+
         const formattedMessages = messagesToPersist.map((message) =>
           this.toMessageWithParticipants({
             message,
@@ -230,6 +252,14 @@ export class LinkedInMessageImportService {
         );
       }
 
+      const proxyCheckUpdate = await this.maybeCheckProxyDrift({
+        proxyUrl: clientOptions.proxyUrl,
+        initialProxyIp: config.initialProxyIp ?? null,
+        initialProxyCountry: config.initialProxyCountry ?? null,
+        lastProxyCheckedAt: config.lastProxyCheckedAt ?? null,
+        messageChannelId,
+      });
+
       const inActiveHours = isWithinLinkedInActiveHours({
         activeHoursEnabled: config.activeHoursEnabled,
         activeHoursStart: config.activeHoursStart,
@@ -251,6 +281,8 @@ export class LinkedInMessageImportService {
         {
           oidcTokenClaims: {
             ...config,
+            vanityUrlByMailboxUrn: updatedVanityMap,
+            ...proxyCheckUpdate,
             lastSyncCursorMs: newestCursorMs > 0 ? newestCursorMs : null,
             nextPollAfter,
           } as Record<string, unknown>,
@@ -307,39 +339,170 @@ export class LinkedInMessageImportService {
     await new Promise((resolve) => setTimeout(resolve, delayMs));
   }
 
-  private async loadCachedVanityUrls(
-    workspaceId: string,
-    messages: LinkedInVoyagerMessage[],
-  ): Promise<Map<string, string>> {
-    const mailboxUrns = new Set<string>();
+  private async resolveVanityUrlsForMessages({
+    workspaceId,
+    messages,
+    persistedVanityMap,
+    ownMailboxUrn,
+    credentials,
+    clientOptions,
+  }: {
+    workspaceId: string;
+    messages: LinkedInVoyagerMessage[];
+    persistedVanityMap: Record<string, string>;
+    ownMailboxUrn: string | null;
+    credentials: ReturnType<
+      LinkedInChannelCredentialsService['extractCredentialsOrThrow']
+    >;
+    clientOptions: ReturnType<
+      LinkedInChannelCredentialsService['buildClientOptions']
+    >;
+  }): Promise<Map<string, string>> {
+    const map = new Map<string, string>(Object.entries(persistedVanityMap));
+    const unknownOpaqueUrns = new Set<string>();
+
+    const inspectParticipant = (participant: {
+      urn: string;
+      profileUrl: string;
+    }) => {
+      const mailboxUrn = toLinkedInMailboxUrn(participant.urn);
+
+      if (isDefined(ownMailboxUrn) && mailboxUrn === ownMailboxUrn) {
+        return;
+      }
+
+      if (map.has(mailboxUrn)) {
+        return;
+      }
+
+      if (isOpaqueLinkedInMemberUrl(participant.profileUrl)) {
+        unknownOpaqueUrns.add(mailboxUrn);
+      }
+    };
 
     for (const message of messages) {
-      mailboxUrns.add(toLinkedInMailboxUrn(message.sender.urn));
+      inspectParticipant(message.sender);
 
       for (const recipient of message.recipients) {
-        mailboxUrns.add(toLinkedInMailboxUrn(recipient.urn));
+        inspectParticipant(recipient);
       }
     }
 
-    const entries = await Promise.all(
-      [...mailboxUrns].map(async (mailboxUrn) => {
-        const cached = await this.cacheStorage.get<string>(
-          `linkedin:vanity-url:${workspaceId}:${mailboxUrn}`,
-        );
+    // Check Redis cache first before making any LinkedIn profile lookup
+    const stillUnresolved: string[] = [];
 
-        return cached ? ([mailboxUrn, cached] as const) : null;
-      }),
+    for (const mailboxUrn of unknownOpaqueUrns) {
+      const cached = await this.cacheStorage.get<string>(
+        `linkedin:vanity-url:${workspaceId}:${mailboxUrn}`,
+      );
+
+      if (cached) {
+        map.set(mailboxUrn, cached);
+      } else {
+        stillUnresolved.push(mailboxUrn);
+      }
+    }
+
+    // Lazily resolve up to LINKEDIN_MAX_VANITY_LOOKUPS_PER_SYNC opaque member URNs per sync
+    const toResolve = stillUnresolved.slice(
+      0,
+      LINKEDIN_MAX_VANITY_LOOKUPS_PER_SYNC,
     );
 
-    const map = new Map<string, string>();
+    for (const mailboxUrn of toResolve) {
+      await this.sleepBetweenRequests();
 
-    for (const entry of entries) {
-      if (isDefined(entry)) {
-        map.set(entry[0], entry[1]);
+      const resolvedVanityUrl =
+        await this.voyagerClient.resolveProfileVanityByMemberUrn(
+          credentials,
+          mailboxUrn,
+          clientOptions,
+        );
+
+      if (isDefined(resolvedVanityUrl)) {
+        map.set(mailboxUrn, resolvedVanityUrl);
+        await this.cacheStorage.set(
+          `linkedin:vanity-url:${workspaceId}:${mailboxUrn}`,
+          resolvedVanityUrl,
+          LINKEDIN_VANITY_CACHE_TTL_MS,
+        );
       }
     }
 
     return map;
+  }
+
+  private trimVanityMap(
+    entries: Record<string, string>,
+  ): Record<string, string> {
+    const pairs = Object.entries(entries);
+
+    if (pairs.length <= LINKEDIN_VANITY_MAP_MAX_ENTRIES) {
+      return entries;
+    }
+
+    return Object.fromEntries(pairs.slice(-LINKEDIN_VANITY_MAP_MAX_ENTRIES));
+  }
+
+  private async maybeCheckProxyDrift({
+    proxyUrl,
+    initialProxyIp,
+    initialProxyCountry,
+    lastProxyCheckedAt,
+    messageChannelId,
+  }: {
+    proxyUrl?: string | null;
+    initialProxyIp: string | null;
+    initialProxyCountry: string | null;
+    lastProxyCheckedAt: string | null;
+    messageChannelId: string;
+  }): Promise<Record<string, unknown>> {
+    if (!isDefined(proxyUrl) || proxyUrl.trim().length === 0) {
+      return {};
+    }
+
+    const lastCheckedMs = isDefined(lastProxyCheckedAt)
+      ? Date.parse(lastProxyCheckedAt)
+      : 0;
+
+    if (
+      Number.isFinite(lastCheckedMs) &&
+      Date.now() - lastCheckedMs < LINKEDIN_PROXY_HEALTH_CHECK_INTERVAL_MS
+    ) {
+      return {};
+    }
+
+    const ipInfo = await this.voyagerClient.checkProxyExitIp(proxyUrl);
+
+    if (!isDefined(ipInfo)) {
+      return {
+        lastProxyCheckedAt: new Date().toISOString(),
+      };
+    }
+
+    const resolvedInitialIp = initialProxyIp ?? ipInfo.ip;
+    const resolvedInitialCountry = initialProxyCountry ?? ipInfo.country;
+    let proxyDriftWarning: string | null = null;
+
+    if (
+      isDefined(resolvedInitialCountry) &&
+      isDefined(ipInfo.country) &&
+      resolvedInitialCountry !== ipInfo.country
+    ) {
+      proxyDriftWarning = `Proxy exit country changed from ${resolvedInitialCountry} to ${ipInfo.country} (${ipInfo.ip})`;
+      this.logger.warn(
+        `LinkedIn proxy country drift for channel ${messageChannelId}: ${proxyDriftWarning}`,
+      );
+    }
+
+    return {
+      initialProxyIp: resolvedInitialIp,
+      initialProxyCountry: resolvedInitialCountry,
+      lastProxyIp: ipInfo.ip,
+      lastProxyCountry: ipInfo.country,
+      lastProxyCheckedAt: new Date().toISOString(),
+      proxyDriftWarning,
+    };
   }
 
   private toMessageWithParticipants({
@@ -392,7 +555,13 @@ export class LinkedInMessageImportService {
       direction: isOutgoing
         ? MessageDirection.OUTGOING
         : MessageDirection.INCOMING,
-      attachments: [],
+      attachments: (message.attachments ?? []).map((attachment) => ({
+        externalId: attachment.path,
+        filename: attachment.filename,
+        size: 0,
+        contentType: 'application/octet-stream',
+        isInline: false,
+      })),
       participants: [
         {
           role: MessageParticipantRole.FROM,

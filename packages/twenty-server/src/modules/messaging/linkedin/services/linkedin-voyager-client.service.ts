@@ -15,6 +15,7 @@ import {
   LINKEDIN_MAX_CONVERSATIONS_PER_SYNC,
   LINKEDIN_MESSENGER_CONVERSATIONS_QUERY_ID,
   LINKEDIN_MESSENGER_MESSAGES_QUERY_ID,
+  LINKEDIN_PROXY_HEALTH_CHECK_TIMEOUT_MS,
   LINKEDIN_REQUEST_TIMEOUT_MS,
   LINKEDIN_VOYAGER_BASE_URL,
 } from 'src/modules/messaging/linkedin/constants/linkedin-channel.constants';
@@ -28,11 +29,13 @@ import {
   type LinkedInCredentials,
   type LinkedInParticipantInfo,
   type LinkedInProfile,
+  type LinkedInProxyIpInfo,
   type LinkedInVoyagerMessage,
 } from 'src/modules/messaging/linkedin/types/linkedin-channel-config.type';
 import {
   encodeRestLiParam,
   extractCsrfTokenFromJsessionId,
+  normalizeLinkedInProfileUrl,
   parseVoyagerConversationsResponse,
   parseVoyagerCreateMessageResponse,
   parseVoyagerEventsResponse,
@@ -153,9 +156,10 @@ export class LinkedInVoyagerClientService {
     options?: LinkedInClientOptions,
   ): Promise<LinkedInConversationSummary[]> {
     const mailboxUrn = toLinkedInMailboxUrn(memberUrn);
+    const queryId = this.resolveConversationsQueryId(options);
     const data = await this.request<unknown>({
       method: 'GET',
-      path: `/voyagerMessagingGraphQL/graphql?queryId=${LINKEDIN_MESSENGER_CONVERSATIONS_QUERY_ID}&variables=(mailboxUrn:${encodeRestLiParam(mailboxUrn)})`,
+      path: `/voyagerMessagingGraphQL/graphql?queryId=${queryId}&variables=(mailboxUrn:${encodeRestLiParam(mailboxUrn)})`,
       credentials,
       options,
       acceptHeader: 'application/graphql',
@@ -173,15 +177,162 @@ export class LinkedInVoyagerClientService {
     participants: LinkedInParticipantInfo[],
     options?: LinkedInClientOptions,
   ): Promise<LinkedInVoyagerMessage[]> {
+    const queryId = this.resolveMessagesQueryId(options);
     const data = await this.request<unknown>({
       method: 'GET',
-      path: `/voyagerMessagingGraphQL/graphql?queryId=${LINKEDIN_MESSENGER_MESSAGES_QUERY_ID}&variables=(conversationUrn:${encodeRestLiParam(conversationUrn)})`,
+      path: `/voyagerMessagingGraphQL/graphql?queryId=${queryId}&variables=(conversationUrn:${encodeRestLiParam(conversationUrn)})`,
       credentials,
       options,
       acceptHeader: 'application/graphql',
     });
 
     return parseVoyagerEventsResponse(data, conversationUrn, participants);
+  }
+
+  async resolveProfileVanityByMemberUrn(
+    credentials: LinkedInCredentials,
+    memberUrn: string,
+    options?: LinkedInClientOptions,
+  ): Promise<string | null> {
+    const mailboxUrn = toLinkedInMailboxUrn(memberUrn);
+    const memberId = mailboxUrn.replace(/^urn:li:fsd_profile:/i, '');
+
+    if (!isNonEmptyString(memberId)) {
+      return null;
+    }
+
+    try {
+      const data = await this.request<unknown>({
+        method: 'GET',
+        path: `/identity/dash/profiles?q=memberIdentity&memberIdentity=${encodeURIComponent(memberId)}`,
+        credentials,
+        options,
+      });
+
+      if (!isPlainObject(data)) {
+        return null;
+      }
+
+      const candidates = [
+        ...(Array.isArray(data.elements) ? data.elements : []),
+        ...(Array.isArray(data.included) ? data.included : []),
+      ];
+
+      for (const candidate of candidates) {
+        if (
+          isPlainObject(candidate) &&
+          typeof candidate.publicIdentifier === 'string' &&
+          isNonEmptyString(candidate.publicIdentifier.trim())
+        ) {
+          return normalizeLinkedInProfileUrl(candidate.publicIdentifier.trim());
+        }
+      }
+
+      return null;
+    } catch (error) {
+      if (
+        error instanceof LinkedInChannelException &&
+        error.shouldTripCircuitBreaker
+      ) {
+        throw error;
+      }
+
+      return null;
+    }
+  }
+
+  async checkProxyExitIp(
+    proxyUrl: string,
+  ): Promise<LinkedInProxyIpInfo | null> {
+    if (!isNonEmptyString(proxyUrl.trim())) {
+      return null;
+    }
+
+    let httpsAgent: HttpConnectHttpsAgent;
+
+    try {
+      httpsAgent = new HttpConnectHttpsAgent(proxyUrl.trim());
+    } catch {
+      return null;
+    }
+
+    try {
+      const response = await axios.request<unknown>({
+        method: 'GET',
+        url: 'https://ipwho.is/',
+        timeout: LINKEDIN_PROXY_HEALTH_CHECK_TIMEOUT_MS,
+        httpsAgent,
+        proxy: false,
+        validateStatus: (status) => status >= 200 && status < 300,
+      });
+
+      if (
+        isPlainObject(response.data) &&
+        typeof response.data.ip === 'string' &&
+        isNonEmptyString(response.data.ip)
+      ) {
+        const country =
+          typeof response.data.country === 'string' &&
+          isNonEmptyString(response.data.country)
+            ? response.data.country
+            : null;
+
+        return { ip: response.data.ip, country };
+      }
+    } catch {
+      // Fall back to lightweight IP-only endpoint
+    }
+
+    try {
+      const fallback = await axios.request<unknown>({
+        method: 'GET',
+        url: 'https://api.ipify.org?format=json',
+        timeout: LINKEDIN_PROXY_HEALTH_CHECK_TIMEOUT_MS,
+        httpsAgent,
+        proxy: false,
+        validateStatus: (status) => status >= 200 && status < 300,
+      });
+
+      if (
+        isPlainObject(fallback.data) &&
+        typeof fallback.data.ip === 'string' &&
+        isNonEmptyString(fallback.data.ip)
+      ) {
+        return { ip: fallback.data.ip, country: null };
+      }
+    } catch {
+      // Geo check is best-effort and never blocks messaging
+    }
+
+    return null;
+  }
+
+  private resolveConversationsQueryId(options?: LinkedInClientOptions): string {
+    if (isNonEmptyString(options?.conversationsQueryId)) {
+      return options.conversationsQueryId.trim();
+    }
+
+    const fromEnv = process.env.LINKEDIN_MESSENGER_CONVERSATIONS_QUERY_ID;
+
+    if (isNonEmptyString(fromEnv)) {
+      return fromEnv.trim();
+    }
+
+    return LINKEDIN_MESSENGER_CONVERSATIONS_QUERY_ID;
+  }
+
+  private resolveMessagesQueryId(options?: LinkedInClientOptions): string {
+    if (isNonEmptyString(options?.messagesQueryId)) {
+      return options.messagesQueryId.trim();
+    }
+
+    const fromEnv = process.env.LINKEDIN_MESSENGER_MESSAGES_QUERY_ID;
+
+    if (isNonEmptyString(fromEnv)) {
+      return fromEnv.trim();
+    }
+
+    return LINKEDIN_MESSENGER_MESSAGES_QUERY_ID;
   }
 
   async resolveProfileUrnByVanity(
@@ -338,6 +489,22 @@ export class LinkedInVoyagerClientService {
     const userAgent = isNonEmptyString(options?.userAgent)
       ? options.userAgent.trim()
       : LINKEDIN_DEFAULT_USER_AGENT;
+    const extraCookiePairs = isDefined(credentials.extraCookies)
+      ? Object.entries(credentials.extraCookies)
+          .filter(
+            ([name, value]) =>
+              name !== 'li_at' &&
+              name !== 'JSESSIONID' &&
+              isNonEmptyString(name) &&
+              isNonEmptyString(value),
+          )
+          .map(([name, value]) => `${name}=${value}`)
+      : [];
+    const cookieHeader = [
+      `li_at=${credentials.liAt.trim()}`,
+      `JSESSIONID="${csrfToken}"`,
+      ...extraCookiePairs,
+    ].join('; ');
 
     const config: AxiosRequestConfig = {
       method,
@@ -349,10 +516,19 @@ export class LinkedInVoyagerClientService {
         Accept: acceptHeader,
         'Accept-Language': 'en-US,en;q=0.9',
         'Content-Type': 'application/json',
-        Cookie: `li_at=${credentials.liAt.trim()}; JSESSIONID="${csrfToken}"`,
+        Cookie: cookieHeader,
         'csrf-token': csrfToken,
         Referer: 'https://www.linkedin.com/messaging/',
         'User-Agent': userAgent,
+        ...(isNonEmptyString(options?.secChUa)
+          ? {
+              'sec-ch-ua': options.secChUa.trim(),
+              'sec-ch-ua-mobile': '?0',
+            }
+          : {}),
+        ...(isNonEmptyString(options?.secChUaPlatform)
+          ? { 'sec-ch-ua-platform': options.secChUaPlatform.trim() }
+          : {}),
         'x-li-lang': 'en_US',
         'x-restli-protocol-version': '2.0.0',
       },

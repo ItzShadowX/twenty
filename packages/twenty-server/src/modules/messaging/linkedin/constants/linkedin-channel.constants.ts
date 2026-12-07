@@ -49,6 +49,20 @@ export const LINKEDIN_MESSENGER_CONVERSATIONS_QUERY_ID =
   'messengerConversations.05bbed349f58585b3270fc478e2fc81c';
 export const LINKEDIN_MESSENGER_MESSAGES_QUERY_ID =
   'messengerMessages.b88ffdf26effae7a346a4df9ee0e764c';
+export const LINKEDIN_COMPANION_COOKIE_NAMES = [
+  'bcookie',
+  'bscookie',
+  'lidc',
+  'li_rm',
+  'li_mc',
+  'lang',
+] as const;
+export const LINKEDIN_MAX_VANITY_LOOKUPS_PER_SYNC = 3;
+export const LINKEDIN_VANITY_MAP_MAX_ENTRIES = 500;
+export const LINKEDIN_POST_SEND_SYNC_DELAY_MIN_MS = 65_000;
+export const LINKEDIN_POST_SEND_SYNC_DELAY_MAX_MS = 95_000;
+export const LINKEDIN_PROXY_HEALTH_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
+export const LINKEDIN_PROXY_HEALTH_CHECK_TIMEOUT_MS = 6_000;
 
 export const LINKEDIN_LOGIN_URL = 'https://www.linkedin.com/login';
 export const LINKEDIN_LOGIN_VIEWPORT_WIDTH = 1024;

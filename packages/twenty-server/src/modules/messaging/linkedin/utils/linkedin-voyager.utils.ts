@@ -4,10 +4,22 @@ import { isDefined, isPlainObject } from 'twenty-shared/utils';
 import { LINKEDIN_PROFILE_URL_PREFIX } from 'src/modules/messaging/linkedin/constants/linkedin-channel.constants';
 import {
   type LinkedInConversationSummary,
+  type LinkedInMessageAttachment,
   type LinkedInParticipantInfo,
   type LinkedInProfile,
   type LinkedInVoyagerMessage,
 } from 'src/modules/messaging/linkedin/types/linkedin-channel-config.type';
+
+export const isOpaqueLinkedInMemberUrl = (profileUrl: string): boolean => {
+  const slug = extractLinkedInVanitySlug(profileUrl);
+
+  if (!isDefined(slug)) {
+    return false;
+  }
+
+  // LinkedIn opaque member IDs start with ACoAA (case-insensitive after URL normalization) and are ~35+ chars
+  return /^acoaa[a-z0-9_-]{20,}$/i.test(slug);
+};
 
 export const extractCsrfTokenFromJsessionId = (jsessionId: string): string =>
   jsessionId.trim().replace(/^"+|"+$/g, '');
@@ -318,6 +330,111 @@ export const parseVoyagerConversationsResponse = (
   return conversations;
 };
 
+const extractAttachmentsAndFallbackText = (
+  record: Record<string, unknown>,
+): { attachments: LinkedInMessageAttachment[]; fallbackText: string | null } => {
+  const attachments: LinkedInMessageAttachment[] = [];
+  const fallbackLabels: string[] = [];
+
+  const rawAttachments = Array.isArray(record.attachments)
+    ? record.attachments
+    : [];
+
+  for (const item of rawAttachments) {
+    if (!isPlainObject(item)) {
+      continue;
+    }
+
+    const name = getStringField(item, 'name') ?? 'LinkedIn attachment';
+    const mediaType = getStringField(item, 'mediaType') ?? '';
+    const refUrl =
+      getStringField(item, 'url') ??
+      (isPlainObject(item.reference)
+        ? getStringField(item.reference, 'string')
+        : null);
+
+    if (isDefined(refUrl)) {
+      attachments.push({ filename: name, path: refUrl });
+    }
+
+    if (mediaType.startsWith('image/')) {
+      fallbackLabels.push(`[Image: ${name}]`);
+    } else if (mediaType.startsWith('audio/')) {
+      fallbackLabels.push(`[Voice message]`);
+    } else {
+      fallbackLabels.push(`[Attachment: ${name}]`);
+    }
+  }
+
+  const renderContentUnions = Array.isArray(record.renderContentUnions)
+    ? record.renderContentUnions
+    : [];
+
+  for (const union of renderContentUnions) {
+    if (!isPlainObject(union)) {
+      continue;
+    }
+
+    if (isPlainObject(union.file)) {
+      const fileName = getStringField(union.file, 'name') ?? 'Document';
+      const fileUrl = getStringField(union.file, 'url');
+
+      if (isDefined(fileUrl)) {
+        attachments.push({ filename: fileName, path: fileUrl });
+      }
+      fallbackLabels.push(`[Document: ${fileName}]`);
+    } else if (isPlainObject(union.media) || isPlainObject(union.image)) {
+      const mediaObj = (
+        isPlainObject(union.media) ? union.media : union.image
+      ) as Record<string, unknown>;
+      const mediaUrl =
+        getStringField(mediaObj, 'url') ??
+        getStringField(mediaObj, 'rootUrl');
+
+      if (isDefined(mediaUrl)) {
+        attachments.push({ filename: 'image', path: mediaUrl });
+      }
+      fallbackLabels.push('[Image attachment]');
+    } else if (isPlainObject(union.audio)) {
+      const audioUrl = getStringField(union.audio, 'url');
+
+      if (isDefined(audioUrl)) {
+        attachments.push({ filename: 'voice-message.mp4', path: audioUrl });
+      }
+      fallbackLabels.push('[Voice message]');
+    } else if (isPlainObject(union.video)) {
+      fallbackLabels.push('[Video attachment]');
+    } else if (
+      isPlainObject(union.repostedFeedUpdate) ||
+      isPlainObject(union.externalMedia) ||
+      isPlainObject(union.share)
+    ) {
+      const sharedObj = (
+        isPlainObject(union.repostedFeedUpdate)
+          ? union.repostedFeedUpdate
+          : isPlainObject(union.externalMedia)
+            ? union.externalMedia
+            : union.share
+      ) as Record<string, unknown>;
+      const shareUrl =
+        getStringField(sharedObj, 'url') ??
+        getStringField(sharedObj, 'navigationUrl');
+
+      fallbackLabels.push(
+        isDefined(shareUrl) ? `[Shared link: ${shareUrl}]` : '[Shared post]',
+      );
+    } else if (Object.keys(union).length > 0) {
+      fallbackLabels.push('[Attachment]');
+    }
+  }
+
+  return {
+    attachments,
+    fallbackText:
+      fallbackLabels.length > 0 ? fallbackLabels.join(' ') : null,
+  };
+};
+
 export const parseVoyagerEventsResponse = (
   data: unknown,
   conversationUrn: string,
@@ -355,10 +472,17 @@ export const parseVoyagerEventsResponse = (
 
     // Handle voyagerMessagingGraphQL Message shape
     if (isPlainObject(element.body) || isDefined(element.deliveredAt)) {
-      const text =
+      const { attachments, fallbackText } =
+        extractAttachmentsAndFallbackText(element);
+      const rawText =
         getAttributedText(element.body) ??
         getStringField(element, 'renderContentFallbackText') ??
         '';
+      const text = isNonEmptyString(rawText)
+        ? isDefined(fallbackText) && attachments.length > 0
+          ? `${rawText}\n${fallbackText}`
+          : rawText
+        : (fallbackText ?? '');
 
       if (!isNonEmptyString(text)) {
         continue;
@@ -390,6 +514,7 @@ export const parseVoyagerEventsResponse = (
         recipients,
         text,
         createdAtMs,
+        ...(attachments.length > 0 ? { attachments } : {}),
       });
 
       continue;
@@ -416,12 +541,15 @@ export const parseVoyagerEventsResponse = (
     const attributedBody = isPlainObject(messageEvent.attributedBody)
       ? messageEvent.attributedBody
       : null;
-    const text =
+    const { attachments, fallbackText } =
+      extractAttachmentsAndFallbackText(messageEvent);
+    const rawText =
       (isDefined(attributedBody)
         ? getStringField(attributedBody, 'text')
         : null) ??
       getStringField(messageEvent, 'body') ??
       '';
+    const text = isNonEmptyString(rawText) ? rawText : (fallbackText ?? '');
 
     if (!isNonEmptyString(text)) {
       continue;
@@ -446,6 +574,7 @@ export const parseVoyagerEventsResponse = (
       recipients,
       text,
       createdAtMs: createdAtMs > 0 ? createdAtMs : Date.now(),
+      ...(attachments.length > 0 ? { attachments } : {}),
     });
   }
 

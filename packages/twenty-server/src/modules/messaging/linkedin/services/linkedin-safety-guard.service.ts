@@ -35,6 +35,8 @@ import {
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 const TWO_HOURS_MS = 2 * 60 * 60 * 1000;
 
+export type LinkedInWarmupStage = 'disabled' | 'stage1' | 'stage2' | 'complete';
+
 export const computeEffectiveLinkedInLimits = ({
   dailySendLimit,
   dailyNewConversationLimit,
@@ -50,11 +52,15 @@ export const computeEffectiveLinkedInLimits = ({
 }): {
   effectiveDailySendLimit: number;
   effectiveDailyNewConversationLimit: number;
+  warmupStage: LinkedInWarmupStage;
+  warmupDayNumber: number;
 } => {
   if (!isWarmupEnabled || !accountCreatedAt) {
     return {
       effectiveDailySendLimit: dailySendLimit,
       effectiveDailyNewConversationLimit: dailyNewConversationLimit,
+      warmupStage: 'disabled',
+      warmupDayNumber: 0,
     };
   }
 
@@ -62,6 +68,7 @@ export const computeEffectiveLinkedInLimits = ({
     0,
     (nowMs - accountCreatedAt.getTime()) / ONE_DAY_MS,
   );
+  const warmupDayNumber = Math.floor(ageDays) + 1;
 
   if (ageDays < LINKEDIN_WARMUP_STAGE_1_DAYS) {
     return {
@@ -73,6 +80,8 @@ export const computeEffectiveLinkedInLimits = ({
         dailyNewConversationLimit,
         LINKEDIN_WARMUP_STAGE_1_NEW_CONV_CAP,
       ),
+      warmupStage: 'stage1',
+      warmupDayNumber,
     };
   }
 
@@ -86,12 +95,16 @@ export const computeEffectiveLinkedInLimits = ({
         dailyNewConversationLimit,
         LINKEDIN_WARMUP_STAGE_2_NEW_CONV_CAP,
       ),
+      warmupStage: 'stage2',
+      warmupDayNumber,
     };
   }
 
   return {
     effectiveDailySendLimit: dailySendLimit,
     effectiveDailyNewConversationLimit: dailyNewConversationLimit,
+    warmupStage: 'complete',
+    warmupDayNumber,
   };
 };
 
@@ -185,6 +198,95 @@ export class LinkedInSafetyGuardService {
     return `linkedin:send-cooldown:${connectedAccountId}`;
   }
 
+  private getQueuedTailKey(connectedAccountId: string): string {
+    return `linkedin:queued-send-tail:${connectedAccountId}`;
+  }
+
+  private getQueuedCountKey(connectedAccountId: string): string {
+    return `linkedin:queued-send-count:${connectedAccountId}`;
+  }
+
+  async getQueuedSendCount(connectedAccountId: string): Promise<number> {
+    return this.readCounter(this.getQueuedCountKey(connectedAccountId));
+  }
+
+  async getSendQueueDelayMs(
+    connectedAccountId: string,
+    nowMs: number = Date.now(),
+  ): Promise<number> {
+    const [cooldownUntilMs, queuedTailUntilMs] = await Promise.all([
+      this.cacheStorage.get<number>(this.getCooldownKey(connectedAccountId)),
+      this.cacheStorage.get<number>(this.getQueuedTailKey(connectedAccountId)),
+    ]);
+
+    const blockingUntilMs = Math.max(
+      typeof cooldownUntilMs === 'number' ? cooldownUntilMs : 0,
+      typeof queuedTailUntilMs === 'number' ? queuedTailUntilMs : 0,
+    );
+
+    return blockingUntilMs > nowMs ? blockingUntilMs - nowMs : 0;
+  }
+
+  async reserveQueuedSendSlot(
+    connectedAccountId: string,
+    random: () => number = Math.random,
+    nowMs: number = Date.now(),
+  ): Promise<{ delayMs: number; scheduledAtMs: number }> {
+    const [cooldownUntilMs, queuedTailUntilMs, currentQueuedCount] =
+      await Promise.all([
+        this.cacheStorage.get<number>(this.getCooldownKey(connectedAccountId)),
+        this.cacheStorage.get<number>(
+          this.getQueuedTailKey(connectedAccountId),
+        ),
+        this.getQueuedSendCount(connectedAccountId),
+      ]);
+
+    const baseStartMs = Math.max(
+      nowMs,
+      typeof cooldownUntilMs === 'number' ? cooldownUntilMs : 0,
+      typeof queuedTailUntilMs === 'number' ? queuedTailUntilMs : 0,
+    );
+    const spacingMs = Math.round(
+      LINKEDIN_SEND_COOLDOWN_MIN_MS +
+        random() *
+          (LINKEDIN_SEND_COOLDOWN_MAX_MS - LINKEDIN_SEND_COOLDOWN_MIN_MS),
+    );
+    const scheduledAtMs =
+      baseStartMs === nowMs ? nowMs + spacingMs : baseStartMs;
+    const nextTailMs = scheduledAtMs + spacingMs;
+    const tailTtlMs = Math.max(TWO_HOURS_MS, nextTailMs - nowMs + 60_000);
+
+    await Promise.all([
+      this.cacheStorage.set(
+        this.getQueuedTailKey(connectedAccountId),
+        nextTailMs,
+        tailTtlMs,
+      ),
+      this.cacheStorage.set(
+        this.getQueuedCountKey(connectedAccountId),
+        currentQueuedCount + 1,
+        tailTtlMs,
+      ),
+    ]);
+
+    return {
+      delayMs: Math.max(1_000, scheduledAtMs - nowMs),
+      scheduledAtMs,
+    };
+  }
+
+  async releaseQueuedSendSlot(connectedAccountId: string): Promise<void> {
+    const currentQueuedCount =
+      await this.getQueuedSendCount(connectedAccountId);
+    const nextCount = Math.max(0, currentQueuedCount - 1);
+
+    await this.cacheStorage.set(
+      this.getQueuedCountKey(connectedAccountId),
+      nextCount,
+      TWO_HOURS_MS,
+    );
+  }
+
   async getDailySendCount(connectedAccountId: string): Promise<number> {
     return this.readCounter(this.getDailyCountKey(connectedAccountId));
   }
@@ -220,7 +322,7 @@ export class LinkedInSafetyGuardService {
     };
   }
 
-  async assertCanSendOrThrow({
+  async assertWithinHardLimitsOrThrow({
     connectedAccountId,
     dailySendLimit,
     hourlySendLimit = LINKEDIN_DEFAULT_HOURLY_SEND_LIMIT,
@@ -280,6 +382,34 @@ export class LinkedInSafetyGuardService {
         },
       );
     }
+  }
+
+  async assertCanSendOrThrow({
+    connectedAccountId,
+    dailySendLimit,
+    hourlySendLimit = LINKEDIN_DEFAULT_HOURLY_SEND_LIMIT,
+    dailyNewConversationLimit = LINKEDIN_DEFAULT_DAILY_NEW_CONVERSATION_LIMIT,
+    isWarmupEnabled = false,
+    accountCreatedAt,
+    isNewConversation = false,
+  }: {
+    connectedAccountId: string;
+    dailySendLimit: number;
+    hourlySendLimit?: number;
+    dailyNewConversationLimit?: number;
+    isWarmupEnabled?: boolean;
+    accountCreatedAt?: Date | null;
+    isNewConversation?: boolean;
+  }): Promise<void> {
+    await this.assertWithinHardLimitsOrThrow({
+      connectedAccountId,
+      dailySendLimit,
+      hourlySendLimit,
+      dailyNewConversationLimit,
+      isWarmupEnabled,
+      accountCreatedAt,
+      isNewConversation,
+    });
 
     const cooldownUntilMs = await this.cacheStorage.get<number>(
       this.getCooldownKey(connectedAccountId),

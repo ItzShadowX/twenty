@@ -5,6 +5,7 @@ import { type MessageChannelEntity } from 'src/engine/metadata-modules/message-c
 import { type LinkedInChannelDTO } from 'src/modules/messaging/linkedin/dtos/linkedin-channel.dto';
 import { LinkedInChannelExceptionCode } from 'src/modules/messaging/linkedin/linkedin.exception';
 import {
+  extractLinkedInQueryIdsFromUrl,
   isAuthenticatedLinkedInUrl,
   LinkedInBrowserLoginService,
   parsePlaywrightProxyConfig,
@@ -23,6 +24,26 @@ jest.mock('playwright-core', () => ({
 }));
 
 describe('LinkedInBrowserLoginService', () => {
+  describe('extractLinkedInQueryIdsFromUrl', () => {
+    it('extracts conversations and messages GraphQL queryIds from Voyager URLs', () => {
+      expect(
+        extractLinkedInQueryIdsFromUrl(
+          'https://www.linkedin.com/voyager/api/voyagerMessagingGraphQL/graphql?queryId=messengerConversations.abc123&variables=()',
+        ),
+      ).toEqual({ conversationsQueryId: 'messengerConversations.abc123' });
+
+      expect(
+        extractLinkedInQueryIdsFromUrl(
+          'https://www.linkedin.com/voyager/api/voyagerMessagingGraphQL/graphql?queryId=messengerMessages.def456&variables=()',
+        ),
+      ).toEqual({ messagesQueryId: 'messengerMessages.def456' });
+
+      expect(
+        extractLinkedInQueryIdsFromUrl('https://www.linkedin.com/feed/'),
+      ).toEqual({});
+    });
+  });
+
   describe('parsePlaywrightProxyConfig', () => {
     it('separates credentials from proxy server URL', () => {
       expect(

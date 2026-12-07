@@ -174,6 +174,8 @@ describe('LinkedInSafetyGuardService', () => {
     ).toEqual({
       effectiveDailySendLimit: 8,
       effectiveDailyNewConversationLimit: 4,
+      warmupStage: 'stage1',
+      warmupDayNumber: 2,
     });
 
     expect(
@@ -187,6 +189,8 @@ describe('LinkedInSafetyGuardService', () => {
     ).toEqual({
       effectiveDailySendLimit: 15,
       effectiveDailyNewConversationLimit: 7,
+      warmupStage: 'stage2',
+      warmupDayNumber: 6,
     });
 
     expect(
@@ -200,6 +204,8 @@ describe('LinkedInSafetyGuardService', () => {
     ).toEqual({
       effectiveDailySendLimit: 25,
       effectiveDailyNewConversationLimit: 10,
+      warmupStage: 'complete',
+      warmupDayNumber: 11,
     });
   });
 
@@ -264,5 +270,32 @@ describe('LinkedInSafetyGuardService', () => {
         throttleRetryAfter: expect.any(Date),
       }),
     );
+  });
+
+  it('reserves spaced send queue slots and tracks queued count', async () => {
+    const nowMs = 1_700_000_000_000;
+
+    expect(await service.getSendQueueDelayMs('acc-queue', nowMs)).toBe(0);
+
+    const firstSlot = await service.reserveQueuedSendSlot(
+      'acc-queue',
+      () => 0,
+      nowMs,
+    );
+
+    expect(firstSlot.delayMs).toBe(60_000);
+    expect(await service.getQueuedSendCount('acc-queue')).toBe(1);
+
+    const secondSlot = await service.reserveQueuedSendSlot(
+      'acc-queue',
+      () => 0,
+      nowMs,
+    );
+
+    expect(secondSlot.delayMs).toBe(120_000);
+    expect(await service.getQueuedSendCount('acc-queue')).toBe(2);
+
+    await service.releaseQueuedSendSlot('acc-queue');
+    expect(await service.getQueuedSendCount('acc-queue')).toBe(1);
   });
 });
