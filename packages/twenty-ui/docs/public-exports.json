@@ -909,6 +909,7 @@
       "Button": "primitives/input/Button/Button",
       "ButtonGroup": "primitives/input/ButtonGroup/ButtonGroup",
       "Checkbox": "primitives/input/Checkbox/Checkbox",
+      "ChipsCombobox": "primitives/input/ChipsCombobox/ChipsCombobox",
       "Field": "primitives/input/Field/Field",
       "Input": "primitives/input/Input/Input",
       "InputGroup": "primitives/input/InputGroup/InputGroup",
@@ -983,6 +984,10 @@
       "CheckboxShape": "primitives/input/Checkbox/types/CheckboxShape",
       "CheckboxSize": "primitives/input/Checkbox/types/CheckboxSize",
       "CheckboxVariant": "primitives/input/Checkbox/types/CheckboxVariant",
+      "ChipsComboboxChipProps": "primitives/input/ChipsCombobox/types/ChipsComboboxChipProps",
+      "ChipsComboboxInputProps": "primitives/input/ChipsCombobox/types/ChipsComboboxInputProps",
+      "ChipsComboboxRootProps": "primitives/input/ChipsCombobox/types/ChipsComboboxRootProps",
+      "ChipsComboboxSelection": "primitives/input/ChipsCombobox/types/ChipsComboboxSelection",
       "FieldControlProps": "primitives/input/Field/types/FieldControlProps",
       "FieldDescriptionProps": "primitives/input/Field/types/FieldDescriptionProps",
       "FieldErrorProps": "primitives/input/Field/types/FieldErrorProps",
@@ -1349,11 +1354,13 @@
       "stringToThemeColorP3String": "utilities/color/utils/stringToThemeColorP3String",
       "themeColorSchema": "utilities/color/utils/themeColorSchema",
       "TOUCH_DEVICE_MEDIA_QUERY": "utilities/responsive/constants/TouchDeviceMediaQuery",
+      "useChartColors": "utilities/color/hooks/useChartColors",
       "useIsMobile": "utilities/responsive/hooks/useIsMobile",
       "useIsTouchDevice": "utilities/responsive/hooks/useIsTouchDevice",
       "useMediaQuery": "utilities/responsive/hooks/useMediaQuery"
     },
     "types": {
+      "ChartColor": "utilities/color/types/ChartColor",
       "Nullable": "utilities/types/Nullable"
     }
   }
