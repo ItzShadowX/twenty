@@ -134,7 +134,7 @@ export const SettingsWorkspaceCommunicationGroupChannelDetail = () => {
       );
       enqueueToast({
         status: 'success',
-        children: t`SMTP and IMAP settings updated`,
+        children: t`Connection settings updated`,
       });
     }
   };
@@ -214,7 +214,7 @@ export const SettingsWorkspaceCommunicationGroupChannelDetail = () => {
               disabled={!canSaveConnection}
               onClick={handleSaveConnection}
             >
-              {t`Save SMTP & IMAP settings`}
+              {t`Save connection settings`}
             </Button>
           </StyledSaveRow>
         </Section.Root>

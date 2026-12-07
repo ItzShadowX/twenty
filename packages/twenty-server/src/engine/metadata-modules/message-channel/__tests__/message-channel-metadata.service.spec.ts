@@ -249,23 +249,41 @@ describe('MessageChannelMetadataService (Workspace SMTP/IMAP)', () => {
     });
   });
 
-  it('rejects CALDAV parameters on workspace communication email channels', async () => {
-    await expect(
-      service.createEmailGroupChannel({
-        handle: 'support@acme.com',
-        connectionParameters: {
-          CALDAV: {
-            host: 'caldav.acme.com',
-            port: 443,
-            password: 'secret',
-          },
-        },
-        userWorkspaceId: 'uw-1',
-        workspaceId: 'ws-1',
-      }),
-    ).rejects.toMatchObject({
-      code: MessageChannelExceptionCode.INVALID_MESSAGE_CHANNEL_INPUT,
+  it('creates an email channel with CALDAV parameters', async () => {
+    const caldavConfig = {
+      host: 'caldav.acme.com',
+      port: 443,
+      username: 'support@acme.com',
+      password: 'secret',
+      connectionSecurity: EmailConnectionSecurity.SSL_TLS,
+    };
+
+    imapSmtpCaldavService.validateAndTestConnectionParameters.mockResolvedValueOnce(
+      {
+        name: null,
+        CALDAV: caldavConfig,
+      },
+    );
+
+    const result = await service.createEmailGroupChannel({
+      handle: 'support@acme.com',
+      connectionParameters: {
+        CALDAV: caldavConfig,
+      },
+      userWorkspaceId: 'uw-1',
+      workspaceId: 'ws-1',
     });
+
+    expect(
+      imapSmtpCaldavService.validateAndTestConnectionParameters,
+    ).toHaveBeenCalledWith(
+      expect.objectContaining({
+        connectionParameters: expect.objectContaining({
+          CALDAV: caldavConfig,
+        }),
+      }),
+    );
+    expect(result.messageChannel).toBeDefined();
   });
 
   it('rejects duplicate workspace email channel handles', async () => {

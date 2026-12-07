@@ -98,7 +98,7 @@ export const SettingsAccountsNewEmailGroupChannel = () => {
         <Section.Root>
           <Section.Header
             title={t`Email Address`}
-            description={t`The shared workspace email address connected through your own SMTP and IMAP servers.`}
+            description={t`The shared workspace email address connected through your own SMTP, IMAP, and CalDAV servers.`}
           />
           <SettingsTextInput
             instanceId="email-group-source"

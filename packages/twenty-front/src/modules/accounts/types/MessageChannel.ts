@@ -22,6 +22,7 @@ export type PublicEmailConnectionParameters = {
   name?: string | null;
   IMAP?: PublicProtocolConnectionParameters;
   SMTP?: PublicProtocolConnectionParameters;
+  CALDAV?: PublicProtocolConnectionParameters;
 };
 
 export type MessageChannel = {

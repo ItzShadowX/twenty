@@ -27,6 +27,7 @@ export type WorkspaceProtocolFormState = {
 export type WorkspaceSmtpImapFormState = {
   SMTP: WorkspaceProtocolFormState;
   IMAP: WorkspaceProtocolFormState;
+  CALDAV: WorkspaceProtocolFormState;
 };
 
 export const createInitialWorkspaceSmtpImapFormState = (
@@ -47,6 +48,14 @@ export const createInitialWorkspaceSmtpImapFormState = (
     password: '',
     connectionSecurity:
       existing?.IMAP?.connectionSecurity ?? EmailConnectionSecurity.SSL_TLS,
+  },
+  CALDAV: {
+    host: existing?.CALDAV?.host ?? '',
+    port: existing?.CALDAV?.port ?? 443,
+    username: existing?.CALDAV?.username ?? '',
+    password: '',
+    connectionSecurity:
+      existing?.CALDAV?.connectionSecurity ?? EmailConnectionSecurity.SSL_TLS,
   },
 });
 
@@ -80,17 +89,20 @@ export const isWorkspaceSmtpImapFormValid = (
 ): boolean => {
   const hasExistingSmtp = isDefined(existing?.SMTP);
   const hasExistingImap = isDefined(existing?.IMAP);
+  const hasExistingCaldav = isDefined(existing?.CALDAV);
 
   const smtpReady = isProtocolReady(state.SMTP, hasExistingSmtp);
   const imapReady = isProtocolReady(state.IMAP, hasExistingImap);
+  const caldavReady = isProtocolReady(state.CALDAV, hasExistingCaldav);
 
-  if (!smtpReady && !imapReady) {
+  if (!smtpReady && !imapReady && !caldavReady) {
     return false;
   }
 
   if (
     isProtocolPartiallyFilled(state.SMTP, hasExistingSmtp) ||
-    isProtocolPartiallyFilled(state.IMAP, hasExistingImap)
+    isProtocolPartiallyFilled(state.IMAP, hasExistingImap) ||
+    isProtocolPartiallyFilled(state.CALDAV, hasExistingCaldav)
   ) {
     return false;
   }
@@ -125,10 +137,12 @@ export const buildWorkspaceConnectionParametersPayload = (
 ): EmailAccountConnectionParameters => {
   const smtp = buildProtocolInput(state.SMTP, isDefined(existing?.SMTP));
   const imap = buildProtocolInput(state.IMAP, isDefined(existing?.IMAP));
+  const caldav = buildProtocolInput(state.CALDAV, isDefined(existing?.CALDAV));
 
   return {
     ...(isDefined(smtp) ? { SMTP: smtp } : {}),
     ...(isDefined(imap) ? { IMAP: imap } : {}),
+    ...(isDefined(caldav) ? { CALDAV: caldav } : {}),
   };
 };
 
@@ -187,16 +201,18 @@ export const SettingsWorkspaceEmailChannelSmtpImapForm = ({
   const [unlockedPasswords, setUnlockedPasswords] = useState<{
     SMTP: boolean;
     IMAP: boolean;
+    CALDAV: boolean;
   }>({
     SMTP: false,
     IMAP: false,
+    CALDAV: false,
   });
 
-  const isPasswordLocked = (protocol: 'SMTP' | 'IMAP') =>
+  const isPasswordLocked = (protocol: 'SMTP' | 'IMAP' | 'CALDAV') =>
     isDefined(existing?.[protocol]) && !unlockedPasswords[protocol];
 
   const updateProtocol = (
-    protocol: 'SMTP' | 'IMAP',
+    protocol: 'SMTP' | 'IMAP' | 'CALDAV',
     patch: Partial<WorkspaceProtocolFormState>,
   ) => {
     onChange({
@@ -381,6 +397,62 @@ export const SettingsWorkspaceEmailChannelSmtpImapForm = ({
               />
             </StyledFieldGroup>
           </StyledFieldRow>
+        </StyledProtocolFields>
+      </Section.Root>
+
+      <Section.Root>
+        <Section.Header
+          title={t`CalDAV Configuration`}
+          description={t`Configure CalDAV settings to sync calendar events for this channel. Leave blank if you don't need calendar sync.`}
+        />
+        <StyledProtocolFields>
+          <SettingsTextInput
+            instanceId="workspace-email-channel-caldav-host"
+            label={t`CalDAV Server`}
+            placeholder="caldav.example.com"
+            value={value.CALDAV.host}
+            onChange={(host) => updateProtocol('CALDAV', { host })}
+            disabled={disabled}
+            fullWidth
+          />
+          <SettingsTextInput
+            instanceId="workspace-email-channel-caldav-username"
+            ignorePasswordManagers
+            label={t`CalDAV Username (Optional)`}
+            placeholder="support@mycompany.com"
+            value={value.CALDAV.username}
+            onChange={(username) => updateProtocol('CALDAV', { username })}
+            disabled={disabled}
+            fullWidth
+          />
+          <StyledPasswordFieldContainer>
+            <SettingsTextInput
+              instanceId="workspace-email-channel-caldav-password"
+              label={t`CalDAV Password`}
+              placeholder={
+                isPasswordLocked('CALDAV') ? MASKED_PASSWORD_PLACEHOLDER : ''
+              }
+              type={isPasswordLocked('CALDAV') ? 'text' : 'password'}
+              autoComplete="new-password"
+              ignorePasswordManagers
+              value={value.CALDAV.password}
+              onChange={(password) => updateProtocol('CALDAV', { password })}
+              disabled={disabled || isPasswordLocked('CALDAV')}
+              fullWidth
+            />
+            {isPasswordLocked('CALDAV') && !disabled && (
+              <StyledChangePasswordRow>
+                <Button
+                  variant="link"
+                  onClick={() =>
+                    setUnlockedPasswords((prev) => ({ ...prev, CALDAV: true }))
+                  }
+                >
+                  {t`Change password`}
+                </Button>
+              </StyledChangePasswordRow>
+            )}
+          </StyledPasswordFieldContainer>
         </StyledProtocolFields>
       </Section.Root>
     </StyledSectionsContainer>

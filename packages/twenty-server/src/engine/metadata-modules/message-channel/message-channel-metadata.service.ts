@@ -333,6 +333,7 @@ export class MessageChannelMetadataService {
           name: resolvedDisplayName,
           IMAP: connectionParameters.IMAP,
           SMTP: connectionParameters.SMTP,
+          CALDAV: connectionParameters.CALDAV,
         },
         handle: normalizedHandle,
         existingConnectionParameters: null,
@@ -481,6 +482,7 @@ export class MessageChannelMetadataService {
             name: resolvedDisplayName,
             IMAP: connectionParameters.IMAP,
             SMTP: connectionParameters.SMTP,
+            CALDAV: connectionParameters.CALDAV,
           },
           handle: connectedAccount.handle,
           existingConnectionParameters: existingPlaintextConnectionParameters,
@@ -594,25 +596,16 @@ export class MessageChannelMetadataService {
   private assertEmailGroupConnectionProtocolsOrThrow(
     connectionParameters: EmailAccountConnectionParametersInput,
   ): void {
-    if (isDefined(connectionParameters.CALDAV)) {
-      throw new MessageChannelException(
-        'CalDAV is not supported on workspace communication email channels',
-        MessageChannelExceptionCode.INVALID_MESSAGE_CHANNEL_INPUT,
-        {
-          userFriendlyMessage: msg`Only SMTP and IMAP settings are supported for workspace email channels.`,
-        },
-      );
-    }
-
     if (
       !isDefined(connectionParameters.SMTP) &&
-      !isDefined(connectionParameters.IMAP)
+      !isDefined(connectionParameters.IMAP) &&
+      !isDefined(connectionParameters.CALDAV)
     ) {
       throw new MessageChannelException(
-        'At least SMTP or IMAP connection parameters must be provided',
+        'At least SMTP, IMAP, or CalDAV connection parameters must be provided',
         MessageChannelExceptionCode.INVALID_MESSAGE_CHANNEL_INPUT,
         {
-          userFriendlyMessage: msg`Please configure at least SMTP or IMAP settings for this email channel.`,
+          userFriendlyMessage: msg`Please configure at least SMTP, IMAP, or CalDAV settings for this email channel.`,
         },
       );
     }
