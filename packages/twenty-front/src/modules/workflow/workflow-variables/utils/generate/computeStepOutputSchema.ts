@@ -343,6 +343,29 @@ export const computeStepOutputSchema = ({
       };
     }
 
+    case 'SEND_LINKEDIN_CONNECTION': {
+      return {
+        success: {
+          isLeaf: true,
+          type: FieldMetadataType.BOOLEAN,
+          label: t`Success`,
+          value: true,
+        },
+        status: {
+          isLeaf: true,
+          type: FieldMetadataType.TEXT,
+          label: t`Status`,
+          value: 'SENT',
+        },
+        recipientLinkedInUrl: {
+          isLeaf: true,
+          type: FieldMetadataType.TEXT,
+          label: t`Recipient LinkedIn URL`,
+          value: '',
+        },
+      };
+    }
+
     case 'DRAFT_EMAIL': {
       return {
         success: {

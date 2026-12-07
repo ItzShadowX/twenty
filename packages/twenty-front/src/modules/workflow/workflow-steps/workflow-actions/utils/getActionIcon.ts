@@ -21,6 +21,7 @@ export const getActionIcon = (actionType: WorkflowActionType) => {
     case 'HTTP_REQUEST':
     case 'SEND_EMAIL':
     case 'SEND_LINKEDIN_DM':
+    case 'SEND_LINKEDIN_CONNECTION':
     case 'DRAFT_EMAIL':
     case 'CREATE_CALENDAR_EVENT':
       return CORE_ACTIONS.find((item) => item.type === actionType)?.icon;

@@ -241,4 +241,88 @@ describe('LinkedInVoyagerClientService', () => {
       'https://www.linkedin.com/in/clarovix-video-editor-50632a412',
     );
   });
+
+  it('sends a LinkedIn connection invitation and enforces the 300-character note limit', async () => {
+    requestSpy.mockResolvedValue({
+      status: 200,
+      headers: {},
+      data: {
+        data: {
+          value: {
+            invitationUrn: 'urn:li:fsd_invitation:123',
+          },
+        },
+      },
+    });
+
+    const result = await service.sendConnectionRequest(
+      credentials,
+      'urn:li:fsd_profile:ACoBBB',
+      'Great to meet you!',
+    );
+
+    expect(result).toEqual({ invitationUrn: 'urn:li:fsd_invitation:123' });
+    expect(requestSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        method: 'POST',
+        url: expect.stringContaining(
+          'voyagerRelationshipsDashMemberRelationships?action=verifyQuotaAndCreateV2',
+        ),
+        data: {
+          invitee: {
+            inviteeUnion: {
+              memberProfile: 'urn:li:fsd_profile:ACoBBB',
+            },
+          },
+          customMessage: 'Great to meet you!',
+        },
+      }),
+    );
+
+    await expect(
+      service.sendConnectionRequest(
+        credentials,
+        'urn:li:fsd_profile:ACoBBB',
+        'x'.repeat(301),
+      ),
+    ).rejects.toMatchObject({
+      code: LinkedInChannelExceptionCode.INVALID_INPUT,
+    });
+  });
+
+  it('maps ALREADY_CONNECTED and CANT_RESEND_YET HTTP 400 responses cleanly', async () => {
+    requestSpy.mockRejectedValueOnce(
+      new AxiosError('Bad Request', 'ERR_BAD_REQUEST', undefined, undefined, {
+        status: 400,
+        statusText: 'Bad Request',
+        headers: {},
+        config: {} as never,
+        data: { data: { status: 400, code: 'CANT_RESEND_YET' } },
+      }),
+    );
+
+    await expect(
+      service.sendConnectionRequest(credentials, 'urn:li:fsd_profile:ACoBBB'),
+    ).rejects.toMatchObject({
+      code: LinkedInChannelExceptionCode.INVALID_INPUT,
+      message: expect.stringContaining('already pending'),
+    });
+
+    requestSpy.mockRejectedValueOnce(
+      new AxiosError('Bad Request', 'ERR_BAD_REQUEST', undefined, undefined, {
+        status: 400,
+        statusText: 'Bad Request',
+        headers: {},
+        config: {} as never,
+        data: { data: { status: 400, code: 'ALREADY_CONNECTED' } },
+      }),
+    );
+
+    await expect(
+      service.sendConnectionRequest(credentials, 'urn:li:fsd_profile:ACoBBB'),
+    ).rejects.toMatchObject({
+      code: LinkedInChannelExceptionCode.INVALID_INPUT,
+      message: expect.stringContaining('Already connected'),
+    });
+  });
 });

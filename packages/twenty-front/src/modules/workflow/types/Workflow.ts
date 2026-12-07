@@ -31,6 +31,7 @@ import {
   type workflowRunStepStatusSchema,
   type workflowSendChatMessageActionSchema,
   type workflowSendEmailActionSchema,
+  type workflowSendLinkedInConnectionActionSchema,
   type workflowSendLinkedInDmActionSchema,
   type workflowTriggerSchema,
   type workflowUpdateRecordActionSchema,
@@ -56,6 +57,9 @@ export type WorkflowSendChatMessageAction = z.infer<
 >;
 export type WorkflowSendLinkedInDmAction = z.infer<
   typeof workflowSendLinkedInDmActionSchema
+>;
+export type WorkflowSendLinkedInConnectionAction = z.infer<
+  typeof workflowSendLinkedInConnectionActionSchema
 >;
 export type WorkflowCreateCalendarEventAction = z.infer<
   typeof workflowCreateCalendarEventActionSchema
@@ -106,6 +110,7 @@ export type WorkflowAction =
   | WorkflowDraftEmailAction
   | WorkflowSendChatMessageAction
   | WorkflowSendLinkedInDmAction
+  | WorkflowSendLinkedInConnectionAction
   | WorkflowCreateCalendarEventAction
   | WorkflowCreateRecordAction
   | WorkflowUpdateRecordAction

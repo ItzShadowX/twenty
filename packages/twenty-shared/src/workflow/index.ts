@@ -109,6 +109,8 @@ export {
   workflowEmailFilesSchema,
   workflowSendEmailActionSettingsSchema,
 } from './schemas/send-email-action-settings-schema';
+export { workflowSendLinkedInConnectionActionSchema } from './schemas/send-linkedin-connection-action-schema';
+export { workflowSendLinkedInConnectionActionSettingsSchema } from './schemas/send-linkedin-connection-action-settings-schema';
 export { workflowSendLinkedInDmActionSchema } from './schemas/send-linkedin-dm-action-schema';
 export { workflowSendLinkedInDmActionSettingsSchema } from './schemas/send-linkedin-dm-action-settings-schema';
 export { stepFilterGroupSchema } from './schemas/step-filter-group-schema';

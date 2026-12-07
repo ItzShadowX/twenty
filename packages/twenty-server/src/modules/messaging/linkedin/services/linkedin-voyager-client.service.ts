@@ -6,11 +6,13 @@ import * as tls from 'node:tls';
 
 import { Injectable, Logger } from '@nestjs/common';
 
+import { msg } from '@lingui/core/macro';
 import { isNonEmptyString } from '@sniptt/guards';
 import axios, { AxiosError, type AxiosRequestConfig } from 'axios';
 import { isDefined, isPlainObject } from 'twenty-shared/utils';
 
 import {
+  LINKEDIN_CONNECTION_NOTE_MAX_LENGTH,
   LINKEDIN_DEFAULT_USER_AGENT,
   LINKEDIN_MAX_CONVERSATIONS_PER_SYNC,
   LINKEDIN_MESSENGER_CONVERSATIONS_QUERY_ID,
@@ -470,6 +472,60 @@ export class LinkedInVoyagerClientService {
     };
   }
 
+  async sendConnectionRequest(
+    credentials: LinkedInCredentials,
+    recipientProfileUrn: string,
+    note?: string | null,
+    options?: LinkedInClientOptions,
+  ): Promise<{ invitationUrn: string | null }> {
+    const trimmedNote = note?.trim() ?? '';
+
+    if (trimmedNote.length > LINKEDIN_CONNECTION_NOTE_MAX_LENGTH) {
+      throw new LinkedInChannelException(
+        `Connection note exceeds LinkedIn's ${LINKEDIN_CONNECTION_NOTE_MAX_LENGTH}-character limit`,
+        LinkedInChannelExceptionCode.INVALID_INPUT,
+        {
+          userFriendlyMessage: msg`LinkedIn connection notes must be ${LINKEDIN_CONNECTION_NOTE_MAX_LENGTH} characters or fewer.`,
+        },
+      );
+    }
+
+    const memberProfileUrn = toLinkedInMailboxUrn(recipientProfileUrn);
+
+    const data = await this.request<unknown>({
+      method: 'POST',
+      path: '/voyagerRelationshipsDashMemberRelationships?action=verifyQuotaAndCreateV2&decorationId=com.linkedin.voyager.dash.deco.relationships.InvitationCreationResultWithInvitee-2',
+      credentials,
+      options,
+      body: {
+        invitee: {
+          inviteeUnion: {
+            memberProfile: memberProfileUrn,
+          },
+        },
+        ...(isNonEmptyString(trimmedNote)
+          ? { customMessage: trimmedNote }
+          : {}),
+      },
+    });
+
+    const root = isPlainObject(data) ? data : null;
+    const nestedData =
+      isDefined(root) && isPlainObject(root.data) ? root.data : null;
+    const value =
+      isDefined(nestedData) && isPlainObject(nestedData.value)
+        ? nestedData.value
+        : isDefined(root) && isPlainObject(root.value)
+          ? root.value
+          : null;
+    const invitationUrn =
+      isDefined(value) && typeof value.invitationUrn === 'string'
+        ? value.invitationUrn
+        : null;
+
+    return { invitationUrn };
+  }
+
   private async request<TResponse>({
     method,
     path,
@@ -605,6 +661,33 @@ export class LinkedInVoyagerClientService {
           LinkedInChannelExceptionCode.RATE_LIMITED,
           { shouldTripCircuitBreaker: true },
         );
+      }
+
+      if (status === 400) {
+        const bodyText = JSON.stringify(error.response?.data ?? '');
+
+        if (
+          bodyText.includes('CANT_RESEND_YET') ||
+          bodyText.includes('INVITATION_ALREADY_EXISTS')
+        ) {
+          return new LinkedInChannelException(
+            'A LinkedIn connection request is already pending for this profile',
+            LinkedInChannelExceptionCode.INVALID_INPUT,
+            {
+              userFriendlyMessage: msg`A LinkedIn connection request is already pending for this contact.`,
+            },
+          );
+        }
+
+        if (bodyText.includes('ALREADY_CONNECTED')) {
+          return new LinkedInChannelException(
+            'Already connected with this LinkedIn profile',
+            LinkedInChannelExceptionCode.INVALID_INPUT,
+            {
+              userFriendlyMessage: msg`You are already connected with this contact on LinkedIn.`,
+            },
+          );
+        }
       }
 
       if (hasProxy && !isDefined(status)) {

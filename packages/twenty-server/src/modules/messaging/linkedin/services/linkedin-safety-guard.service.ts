@@ -14,16 +14,20 @@ import { CacheStorageNamespace } from 'src/engine/core-modules/cache-storage/typ
 import { ConnectedAccountEntity } from 'src/engine/metadata-modules/connected-account/entities/connected-account.entity';
 import { MessageChannelEntity } from 'src/engine/metadata-modules/message-channel/entities/message-channel.entity';
 import {
+  LINKEDIN_DEFAULT_DAILY_CONNECTION_LIMIT,
   LINKEDIN_DEFAULT_DAILY_NEW_CONVERSATION_LIMIT,
   LINKEDIN_DEFAULT_HOURLY_SEND_LIMIT,
+  LINKEDIN_DEFAULT_WEEKLY_CONNECTION_LIMIT,
   LINKEDIN_SEND_COOLDOWN_MAX_MS,
   LINKEDIN_SEND_COOLDOWN_MIN_MS,
   LINKEDIN_TRANSIENT_BACKOFF_BASE_MINUTES,
   LINKEDIN_TRANSIENT_BACKOFF_MAX_MINUTES,
   LINKEDIN_WARMUP_STAGE_1_DAILY_CAP,
+  LINKEDIN_WARMUP_STAGE_1_DAILY_CONN_CAP,
   LINKEDIN_WARMUP_STAGE_1_DAYS,
   LINKEDIN_WARMUP_STAGE_1_NEW_CONV_CAP,
   LINKEDIN_WARMUP_STAGE_2_DAILY_CAP,
+  LINKEDIN_WARMUP_STAGE_2_DAILY_CONN_CAP,
   LINKEDIN_WARMUP_STAGE_2_DAYS,
   LINKEDIN_WARMUP_STAGE_2_NEW_CONV_CAP,
 } from 'src/modules/messaging/linkedin/constants/linkedin-channel.constants';
@@ -33,7 +37,62 @@ import {
 } from 'src/modules/messaging/linkedin/linkedin.exception';
 
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+const SEVEN_DAYS_MS = 7 * ONE_DAY_MS;
 const TWO_HOURS_MS = 2 * 60 * 60 * 1000;
+
+export const computeEffectiveLinkedInConnectionLimits = ({
+  dailyConnectionLimit = LINKEDIN_DEFAULT_DAILY_CONNECTION_LIMIT,
+  weeklyConnectionLimit = LINKEDIN_DEFAULT_WEEKLY_CONNECTION_LIMIT,
+  isWarmupEnabled,
+  accountCreatedAt,
+  nowMs = Date.now(),
+}: {
+  dailyConnectionLimit?: number;
+  weeklyConnectionLimit?: number;
+  isWarmupEnabled: boolean;
+  accountCreatedAt?: Date | null;
+  nowMs?: number;
+}): {
+  effectiveDailyConnectionLimit: number;
+  weeklyConnectionLimit: number;
+} => {
+  if (!isWarmupEnabled || !accountCreatedAt) {
+    return {
+      effectiveDailyConnectionLimit: dailyConnectionLimit,
+      weeklyConnectionLimit,
+    };
+  }
+
+  const ageDays = Math.max(
+    0,
+    (nowMs - accountCreatedAt.getTime()) / ONE_DAY_MS,
+  );
+
+  if (ageDays < LINKEDIN_WARMUP_STAGE_1_DAYS) {
+    return {
+      effectiveDailyConnectionLimit: Math.min(
+        dailyConnectionLimit,
+        LINKEDIN_WARMUP_STAGE_1_DAILY_CONN_CAP,
+      ),
+      weeklyConnectionLimit,
+    };
+  }
+
+  if (ageDays < LINKEDIN_WARMUP_STAGE_2_DAYS) {
+    return {
+      effectiveDailyConnectionLimit: Math.min(
+        dailyConnectionLimit,
+        LINKEDIN_WARMUP_STAGE_2_DAILY_CONN_CAP,
+      ),
+      weeklyConnectionLimit,
+    };
+  }
+
+  return {
+    effectiveDailyConnectionLimit: dailyConnectionLimit,
+    weeklyConnectionLimit,
+  };
+};
 
 export type LinkedInWarmupStage = 'disabled' | 'stage1' | 'stage2' | 'complete';
 
@@ -204,6 +263,210 @@ export class LinkedInSafetyGuardService {
 
   private getQueuedCountKey(connectedAccountId: string): string {
     return `linkedin:queued-send-count:${connectedAccountId}`;
+  }
+
+  private getDailyConnectionCountKey(connectedAccountId: string): string {
+    const utcDay = new Date().toISOString().slice(0, 10);
+
+    return `linkedin:daily-conn-count:${connectedAccountId}:${utcDay}`;
+  }
+
+  private getWeeklyConnectionCountKey(connectedAccountId: string): string {
+    const now = new Date();
+    const startOfYear = new Date(Date.UTC(now.getUTCFullYear(), 0, 1));
+    const dayOfYear = Math.floor(
+      (now.getTime() - startOfYear.getTime()) / ONE_DAY_MS,
+    );
+    const weekNumber = Math.floor((dayOfYear + startOfYear.getUTCDay()) / 7);
+
+    return `linkedin:weekly-conn-count:${connectedAccountId}:${now.getUTCFullYear()}-W${weekNumber}`;
+  }
+
+  private getConnectionCooldownKey(connectedAccountId: string): string {
+    return `linkedin:conn-cooldown:${connectedAccountId}`;
+  }
+
+  private getQueuedConnectionTailKey(connectedAccountId: string): string {
+    return `linkedin:queued-conn-tail:${connectedAccountId}`;
+  }
+
+  private getQueuedConnectionCountKey(connectedAccountId: string): string {
+    return `linkedin:queued-conn-count:${connectedAccountId}`;
+  }
+
+  async getConnectionQuotaUsage(connectedAccountId: string): Promise<{
+    dailyConnectionCount: number;
+    weeklyConnectionCount: number;
+    queuedConnectionCount: number;
+  }> {
+    const [dailyConnectionCount, weeklyConnectionCount, queuedConnectionCount] =
+      await Promise.all([
+        this.readCounter(this.getDailyConnectionCountKey(connectedAccountId)),
+        this.readCounter(this.getWeeklyConnectionCountKey(connectedAccountId)),
+        this.readCounter(this.getQueuedConnectionCountKey(connectedAccountId)),
+      ]);
+
+    return {
+      dailyConnectionCount,
+      weeklyConnectionCount,
+      queuedConnectionCount,
+    };
+  }
+
+  async assertWithinConnectionLimitsOrThrow({
+    connectedAccountId,
+    isWarmupEnabled = true,
+    accountCreatedAt,
+  }: {
+    connectedAccountId: string;
+    isWarmupEnabled?: boolean;
+    accountCreatedAt?: Date | null;
+  }): Promise<void> {
+    const { effectiveDailyConnectionLimit, weeklyConnectionLimit } =
+      computeEffectiveLinkedInConnectionLimits({
+        isWarmupEnabled,
+        accountCreatedAt,
+      });
+
+    const { dailyConnectionCount, weeklyConnectionCount } =
+      await this.getConnectionQuotaUsage(connectedAccountId);
+
+    if (dailyConnectionCount >= effectiveDailyConnectionLimit) {
+      throw new LinkedInChannelException(
+        `Daily LinkedIn connection limit (${effectiveDailyConnectionLimit}) reached for connected account ${connectedAccountId}`,
+        LinkedInChannelExceptionCode.RATE_LIMITED,
+        {
+          userFriendlyMessage: msg`Daily LinkedIn connection request limit (${effectiveDailyConnectionLimit}/day) reached for this account. Try again tomorrow.`,
+        },
+      );
+    }
+
+    if (weeklyConnectionCount >= weeklyConnectionLimit) {
+      throw new LinkedInChannelException(
+        `Weekly LinkedIn connection limit (${weeklyConnectionLimit}) reached for connected account ${connectedAccountId}`,
+        LinkedInChannelExceptionCode.RATE_LIMITED,
+        {
+          userFriendlyMessage: msg`Weekly LinkedIn connection request limit (${weeklyConnectionLimit}/week) reached to keep your account safe.`,
+        },
+      );
+    }
+  }
+
+  async getConnectionQueueDelayMs(
+    connectedAccountId: string,
+    nowMs: number = Date.now(),
+  ): Promise<number> {
+    const [cooldownUntilMs, queuedTailUntilMs] = await Promise.all([
+      this.cacheStorage.get<number>(
+        this.getConnectionCooldownKey(connectedAccountId),
+      ),
+      this.cacheStorage.get<number>(
+        this.getQueuedConnectionTailKey(connectedAccountId),
+      ),
+    ]);
+
+    const blockingUntilMs = Math.max(
+      typeof cooldownUntilMs === 'number' ? cooldownUntilMs : 0,
+      typeof queuedTailUntilMs === 'number' ? queuedTailUntilMs : 0,
+    );
+
+    return blockingUntilMs > nowMs ? blockingUntilMs - nowMs : 0;
+  }
+
+  async reserveQueuedConnectionSlot(
+    connectedAccountId: string,
+    random: () => number = Math.random,
+    nowMs: number = Date.now(),
+  ): Promise<{ delayMs: number; scheduledAtMs: number }> {
+    const [cooldownUntilMs, queuedTailUntilMs, currentQueuedCount] =
+      await Promise.all([
+        this.cacheStorage.get<number>(
+          this.getConnectionCooldownKey(connectedAccountId),
+        ),
+        this.cacheStorage.get<number>(
+          this.getQueuedConnectionTailKey(connectedAccountId),
+        ),
+        this.readCounter(this.getQueuedConnectionCountKey(connectedAccountId)),
+      ]);
+
+    const baseStartMs = Math.max(
+      nowMs,
+      typeof cooldownUntilMs === 'number' ? cooldownUntilMs : 0,
+      typeof queuedTailUntilMs === 'number' ? queuedTailUntilMs : 0,
+    );
+    const spacingMs = Math.round(
+      LINKEDIN_SEND_COOLDOWN_MIN_MS +
+        random() *
+          (LINKEDIN_SEND_COOLDOWN_MAX_MS - LINKEDIN_SEND_COOLDOWN_MIN_MS),
+    );
+    const scheduledAtMs =
+      baseStartMs === nowMs ? nowMs + spacingMs : baseStartMs;
+    const nextTailMs = scheduledAtMs + spacingMs;
+    const tailTtlMs = Math.max(TWO_HOURS_MS, nextTailMs - nowMs + 60_000);
+
+    await Promise.all([
+      this.cacheStorage.set(
+        this.getQueuedConnectionTailKey(connectedAccountId),
+        nextTailMs,
+        tailTtlMs,
+      ),
+      this.cacheStorage.set(
+        this.getQueuedConnectionCountKey(connectedAccountId),
+        currentQueuedCount + 1,
+        tailTtlMs,
+      ),
+    ]);
+
+    return {
+      delayMs: Math.max(1_000, scheduledAtMs - nowMs),
+      scheduledAtMs,
+    };
+  }
+
+  async releaseQueuedConnectionSlot(connectedAccountId: string): Promise<void> {
+    const currentQueuedCount = await this.readCounter(
+      this.getQueuedConnectionCountKey(connectedAccountId),
+    );
+
+    await this.cacheStorage.set(
+      this.getQueuedConnectionCountKey(connectedAccountId),
+      Math.max(0, currentQueuedCount - 1),
+      TWO_HOURS_MS,
+    );
+  }
+
+  async recordSuccessfulConnection(
+    connectedAccountId: string,
+    random: () => number = Math.random,
+  ): Promise<number> {
+    const usage = await this.getConnectionQuotaUsage(connectedAccountId);
+    const nextDailyCount = usage.dailyConnectionCount + 1;
+    const nextWeeklyCount = usage.weeklyConnectionCount + 1;
+    const cooldownDurationMs = Math.round(
+      LINKEDIN_SEND_COOLDOWN_MIN_MS +
+        random() *
+          (LINKEDIN_SEND_COOLDOWN_MAX_MS - LINKEDIN_SEND_COOLDOWN_MIN_MS),
+    );
+
+    await Promise.all([
+      this.cacheStorage.set(
+        this.getDailyConnectionCountKey(connectedAccountId),
+        nextDailyCount,
+        ONE_DAY_MS,
+      ),
+      this.cacheStorage.set(
+        this.getWeeklyConnectionCountKey(connectedAccountId),
+        nextWeeklyCount,
+        SEVEN_DAYS_MS,
+      ),
+      this.cacheStorage.set(
+        this.getConnectionCooldownKey(connectedAccountId),
+        Date.now() + cooldownDurationMs,
+        cooldownDurationMs,
+      ),
+    ]);
+
+    return nextDailyCount;
   }
 
   async getQueuedSendCount(connectedAccountId: string): Promise<number> {

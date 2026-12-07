@@ -172,6 +172,11 @@ const inputs = {
     recipientPersonId: '{{trigger.personId}}',
     message: 'Hello on LinkedIn',
   },
+  SEND_LINKEDIN_CONNECTION: {
+    messageChannelId: REFERENCE_ID,
+    recipientPersonId: '{{trigger.personId}}',
+    note: 'Let us connect!',
+  },
   EMPTY: {},
 } satisfies Record<WorkflowStepManifest['type'], unknown>;
 

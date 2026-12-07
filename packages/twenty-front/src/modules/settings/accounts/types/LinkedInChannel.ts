@@ -21,6 +21,11 @@ export type LinkedInChannel = {
   warmupStage: string;
   warmupDayNumber: number;
   queuedSendCount: number;
+  dailyConnectionCount: number;
+  effectiveDailyConnectionLimit: number;
+  weeklyConnectionCount: number;
+  weeklyConnectionLimit: number;
+  queuedConnectionCount: number;
   pollIntervalMinutes: number;
   nextPollAfter: string | null;
   throttleRetryAfter: string | null;

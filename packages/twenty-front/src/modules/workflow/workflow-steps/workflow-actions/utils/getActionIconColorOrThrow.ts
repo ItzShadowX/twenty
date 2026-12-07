@@ -15,6 +15,7 @@ export const getActionIconColorOrThrow = (
     case 'CREATE_CALENDAR_EVENT':
       return themeCssVariables.color.red9;
     case 'SEND_LINKEDIN_DM':
+    case 'SEND_LINKEDIN_CONNECTION':
       return themeCssVariables.color.blue9;
     case 'CREATE_RECORD':
     case 'UPDATE_RECORD':

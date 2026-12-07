@@ -11,6 +11,7 @@ export const getActionIconStrokeOrThrow = (
     case 'HTTP_REQUEST':
     case 'SEND_EMAIL':
     case 'SEND_LINKEDIN_DM':
+    case 'SEND_LINKEDIN_CONNECTION':
     case 'DRAFT_EMAIL':
     case 'CREATE_CALENDAR_EVENT':
     case 'CREATE_RECORD':

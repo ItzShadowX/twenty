@@ -475,6 +475,18 @@ export const SettingsWorkspaceLinkedInChannelDetail = () => {
                     </StyledSyncStatValue>
                   </StyledSyncStatItem>
                   <StyledSyncStatItem>
+                    <StyledSyncStatLabel>{t`Daily connections`}</StyledSyncStatLabel>
+                    <StyledSyncStatValue>
+                      {`${channel.dailyConnectionCount} / ${channel.effectiveDailyConnectionLimit}`}
+                    </StyledSyncStatValue>
+                  </StyledSyncStatItem>
+                  <StyledSyncStatItem>
+                    <StyledSyncStatLabel>{t`Weekly connections`}</StyledSyncStatLabel>
+                    <StyledSyncStatValue>
+                      {`${channel.weeklyConnectionCount} / ${channel.weeklyConnectionLimit}`}
+                    </StyledSyncStatValue>
+                  </StyledSyncStatItem>
+                  <StyledSyncStatItem>
                     <StyledSyncStatLabel>{t`Warm-up status`}</StyledSyncStatLabel>
                     <StyledSyncStatValue>{warmupLabel}</StyledSyncStatValue>
                   </StyledSyncStatItem>

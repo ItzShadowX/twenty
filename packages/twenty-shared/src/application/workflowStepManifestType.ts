@@ -22,6 +22,7 @@ import { workflowSendEmailActionSettingsSchema } from '@/workflow/schemas/send-e
 import { workflowCreateCalendarEventActionSettingsSchema } from '@/workflow/schemas/create-calendar-event-action-settings-schema';
 import { workflowAiAgentActionSettingsSchema } from '@/workflow/schemas/ai-agent-action-settings-schema';
 import { workflowSendChatMessageActionSettingsSchema } from '@/workflow/schemas/send-chat-message-action-settings-schema';
+import { workflowSendLinkedInConnectionActionSettingsSchema } from '@/workflow/schemas/send-linkedin-connection-action-settings-schema';
 import { workflowSendLinkedInDmActionSettingsSchema } from '@/workflow/schemas/send-linkedin-dm-action-settings-schema';
 import { recordFilterGroupSchema } from '@/workflow/schemas/record-filter-group-schema';
 import { recordFilterSchema } from '@/workflow/schemas/record-filter-schema';
@@ -268,6 +269,10 @@ const workflowStepManifestOptions = [
   stepSchema(
     'SEND_LINKEDIN_DM',
     workflowSendLinkedInDmActionSettingsSchema.shape.input,
+  ),
+  stepSchema(
+    'SEND_LINKEDIN_CONNECTION',
+    workflowSendLinkedInConnectionActionSettingsSchema.shape.input,
   ),
   stepSchema(
     'AI_AGENT',

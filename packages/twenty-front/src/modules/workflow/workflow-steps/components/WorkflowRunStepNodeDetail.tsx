@@ -9,6 +9,7 @@ import { WorkflowEditActionClassify } from '@/workflow/workflow-steps/workflow-a
 import { WorkflowActionCode } from '@/workflow/workflow-steps/workflow-actions/code-action/components/WorkflowActionCode';
 import { WorkflowEditActionCreateCalendarEvent } from '@/workflow/workflow-steps/workflow-actions/components/WorkflowEditActionCreateCalendarEvent';
 import { WorkflowEditActionSendChatMessage } from '@/workflow/workflow-steps/workflow-actions/send-chat-message-action/components/WorkflowEditActionSendChatMessage';
+import { WorkflowEditActionSendLinkedInConnection } from '@/workflow/workflow-steps/workflow-actions/send-linkedin-connection-action/components/WorkflowEditActionSendLinkedInConnection';
 import { WorkflowEditActionSendLinkedInDm } from '@/workflow/workflow-steps/workflow-actions/send-linkedin-dm-action/components/WorkflowEditActionSendLinkedInDm';
 import { WorkflowEditActionCreateRecord } from '@/workflow/workflow-steps/workflow-actions/components/WorkflowEditActionCreateRecord';
 import { WorkflowEditActionDeleteRecord } from '@/workflow/workflow-steps/workflow-actions/components/WorkflowEditActionDeleteRecord';
@@ -183,6 +184,17 @@ export const WorkflowRunStepNodeDetail = ({
         case 'SEND_LINKEDIN_DM': {
           return (
             <WorkflowEditActionSendLinkedInDm
+              key={stepId}
+              action={stepDefinition.definition}
+              actionOptions={{
+                readonly: true,
+              }}
+            />
+          );
+        }
+        case 'SEND_LINKEDIN_CONNECTION': {
+          return (
+            <WorkflowEditActionSendLinkedInConnection
               key={stepId}
               action={stepDefinition.definition}
               actionOptions={{

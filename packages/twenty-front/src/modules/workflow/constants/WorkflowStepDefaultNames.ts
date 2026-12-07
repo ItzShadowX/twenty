@@ -18,6 +18,7 @@ import { ITERATOR_ACTION } from '@/workflow/workflow-steps/workflow-actions/cons
 import { PICK_RECORD_ACTION } from '@/workflow/workflow-steps/workflow-actions/constants/actions/PickRecordAction';
 import { SEND_CHAT_MESSAGE_ACTION } from '@/workflow/workflow-steps/workflow-actions/constants/actions/SendChatMessageAction';
 import { SEND_EMAIL_ACTION } from '@/workflow/workflow-steps/workflow-actions/constants/actions/SendEmailAction';
+import { SEND_LINKEDIN_CONNECTION_ACTION } from '@/workflow/workflow-steps/workflow-actions/constants/actions/SendLinkedInConnectionAction';
 import { SEND_LINKEDIN_DM_ACTION } from '@/workflow/workflow-steps/workflow-actions/constants/actions/SendLinkedInDmAction';
 import { UPDATE_RECORD_ACTION } from '@/workflow/workflow-steps/workflow-actions/constants/actions/UpdateRecordAction';
 import { UPSERT_RECORD_ACTION } from '@/workflow/workflow-steps/workflow-actions/constants/actions/UpsertRecordAction';
@@ -51,6 +52,11 @@ export const WORKFLOW_STEP_DEFAULT_NAMES: Array<{
     type: 'SEND_LINKEDIN_DM',
     name: 'Send LinkedIn DM',
     label: SEND_LINKEDIN_DM_ACTION.defaultLabel,
+  },
+  {
+    type: 'SEND_LINKEDIN_CONNECTION',
+    name: 'Send LinkedIn Connection',
+    label: SEND_LINKEDIN_CONNECTION_ACTION.defaultLabel,
   },
   {
     type: 'SEND_CHAT_MESSAGE',

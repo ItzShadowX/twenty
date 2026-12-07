@@ -33,6 +33,7 @@ import {
 } from 'src/modules/messaging/linkedin/linkedin.exception';
 import { LinkedInChannelCredentialsService } from 'src/modules/messaging/linkedin/services/linkedin-channel-credentials.service';
 import {
+  computeEffectiveLinkedInConnectionLimits,
   computeEffectiveLinkedInLimits,
   LinkedInSafetyGuardService,
 } from 'src/modules/messaging/linkedin/services/linkedin-safety-guard.service';
@@ -691,9 +692,10 @@ export class LinkedInChannelMetadataService {
   ): Promise<LinkedInChannelDTO> {
     const { connectedAccount } = channel;
     const config = this.credentialsService.readConfig(connectedAccount);
-    const [usage, queuedSendCount] = await Promise.all([
+    const [usage, queuedSendCount, connectionUsage] = await Promise.all([
       this.safetyGuard.getQuotaUsage(connectedAccount.id),
       this.safetyGuard.getQueuedSendCount(connectedAccount.id),
+      this.safetyGuard.getConnectionQuotaUsage(connectedAccount.id),
     ]);
     const {
       effectiveDailySendLimit,
@@ -706,6 +708,11 @@ export class LinkedInChannelMetadataService {
       isWarmupEnabled: config.isWarmupEnabled,
       accountCreatedAt: connectedAccount.createdAt,
     });
+    const { effectiveDailyConnectionLimit, weeklyConnectionLimit } =
+      computeEffectiveLinkedInConnectionLimits({
+        isWarmupEnabled: config.isWarmupEnabled,
+        accountCreatedAt: connectedAccount.createdAt,
+      });
 
     return {
       id: channel.id,
@@ -732,6 +739,11 @@ export class LinkedInChannelMetadataService {
       warmupStage,
       warmupDayNumber,
       queuedSendCount,
+      dailyConnectionCount: connectionUsage.dailyConnectionCount,
+      effectiveDailyConnectionLimit,
+      weeklyConnectionCount: connectionUsage.weeklyConnectionCount,
+      weeklyConnectionLimit,
+      queuedConnectionCount: connectionUsage.queuedConnectionCount,
       pollIntervalMinutes: config.pollIntervalMinutes,
       nextPollAfter: config.nextPollAfter ?? null,
       throttleRetryAfter: channel.throttleRetryAfter

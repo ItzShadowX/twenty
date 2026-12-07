@@ -12,6 +12,7 @@ import {
   LinkedInChannelExceptionCode,
 } from 'src/modules/messaging/linkedin/linkedin.exception';
 import {
+  computeEffectiveLinkedInConnectionLimits,
   computeEffectiveLinkedInLimits,
   computeTransientBackoffDate,
   isWithinLinkedInActiveHours,
@@ -297,5 +298,83 @@ describe('LinkedInSafetyGuardService', () => {
 
     await service.releaseQueuedSendSlot('acc-queue');
     expect(await service.getQueuedSendCount('acc-queue')).toBe(1);
+  });
+
+  it('enforces daily/weekly connection quotas, warm-up caps, and connection queue slots', async () => {
+    const nowMs = Date.UTC(2026, 5, 10, 12, 0, 0);
+    const oneDayAgo = new Date(nowMs - 1 * 24 * 60 * 60 * 1000);
+    const fiveDaysAgo = new Date(nowMs - 5 * 24 * 60 * 60 * 1000);
+    const tenDaysAgo = new Date(nowMs - 10 * 24 * 60 * 60 * 1000);
+
+    expect(
+      computeEffectiveLinkedInConnectionLimits({
+        dailyConnectionLimit: 15,
+        weeklyConnectionLimit: 80,
+        isWarmupEnabled: true,
+        accountCreatedAt: oneDayAgo,
+        nowMs,
+      }),
+    ).toEqual({
+      effectiveDailyConnectionLimit: 5,
+      weeklyConnectionLimit: 80,
+    });
+
+    expect(
+      computeEffectiveLinkedInConnectionLimits({
+        dailyConnectionLimit: 15,
+        weeklyConnectionLimit: 80,
+        isWarmupEnabled: true,
+        accountCreatedAt: fiveDaysAgo,
+        nowMs,
+      }),
+    ).toEqual({
+      effectiveDailyConnectionLimit: 10,
+      weeklyConnectionLimit: 80,
+    });
+
+    expect(
+      computeEffectiveLinkedInConnectionLimits({
+        dailyConnectionLimit: 15,
+        weeklyConnectionLimit: 80,
+        isWarmupEnabled: true,
+        accountCreatedAt: tenDaysAgo,
+        nowMs,
+      }),
+    ).toEqual({
+      effectiveDailyConnectionLimit: 15,
+      weeklyConnectionLimit: 80,
+    });
+
+    for (let i = 0; i < 5; i++) {
+      await service.recordSuccessfulConnection('acc-conn');
+    }
+
+    await expect(
+      service.assertWithinConnectionLimitsOrThrow({
+        connectedAccountId: 'acc-conn',
+        isWarmupEnabled: true,
+        accountCreatedAt: new Date(),
+      }),
+    ).rejects.toMatchObject({
+      code: LinkedInChannelExceptionCode.RATE_LIMITED,
+    });
+
+    const slot = await service.reserveQueuedConnectionSlot(
+      'acc-conn-q',
+      () => 0,
+      nowMs,
+    );
+
+    expect(slot.delayMs).toBe(60_000);
+    expect(
+      (await service.getConnectionQuotaUsage('acc-conn-q'))
+        .queuedConnectionCount,
+    ).toBe(1);
+
+    await service.releaseQueuedConnectionSlot('acc-conn-q');
+    expect(
+      (await service.getConnectionQuotaUsage('acc-conn-q'))
+        .queuedConnectionCount,
+    ).toBe(0);
   });
 });

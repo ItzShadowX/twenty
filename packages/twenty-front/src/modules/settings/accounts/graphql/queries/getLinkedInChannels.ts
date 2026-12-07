@@ -24,6 +24,11 @@ export const LINKEDIN_CHANNEL_FRAGMENT = gql`
     warmupStage
     warmupDayNumber
     queuedSendCount
+    dailyConnectionCount
+    effectiveDailyConnectionLimit
+    weeklyConnectionCount
+    weeklyConnectionLimit
+    queuedConnectionCount
     pollIntervalMinutes
     nextPollAfter
     throttleRetryAfter

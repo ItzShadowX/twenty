@@ -18,6 +18,7 @@ import { workflowMcpToolActionSchema } from './mcp-tool-action-schema';
 import { workflowPickRecordActionSchema } from './pick-record-action-schema';
 import { workflowSendChatMessageActionSchema } from './send-chat-message-action-schema';
 import { workflowSendEmailActionSchema } from './send-email-action-schema';
+import { workflowSendLinkedInConnectionActionSchema } from './send-linkedin-connection-action-schema';
 import { workflowSendLinkedInDmActionSchema } from './send-linkedin-dm-action-schema';
 import { workflowUpdateRecordActionSchema } from './update-record-action-schema';
 import { workflowUpsertRecordActionSchema } from './upsert-record-action-schema';
@@ -32,6 +33,7 @@ export const workflowActionSchema = z.discriminatedUnion('type', [
   workflowDraftEmailActionSchema,
   workflowSendChatMessageActionSchema,
   workflowSendLinkedInDmActionSchema,
+  workflowSendLinkedInConnectionActionSchema,
   workflowCreateCalendarEventActionSchema,
   workflowCreateRecordActionSchema,
   workflowUpdateRecordActionSchema,

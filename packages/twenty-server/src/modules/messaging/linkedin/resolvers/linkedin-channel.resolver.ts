@@ -16,11 +16,14 @@ import { CreateLinkedInChannelInput } from 'src/modules/messaging/linkedin/dtos/
 import { LinkedInChannelDTO } from 'src/modules/messaging/linkedin/dtos/linkedin-channel.dto';
 import { LinkedInLoginInput } from 'src/modules/messaging/linkedin/dtos/linkedin-login-input.input';
 import { LinkedInLoginSessionDTO } from 'src/modules/messaging/linkedin/dtos/linkedin-login-session.dto';
+import { SendLinkedInConnectionRequestInput } from 'src/modules/messaging/linkedin/dtos/send-linkedin-connection-request.input';
+import { SendLinkedInConnectionRequestOutput } from 'src/modules/messaging/linkedin/dtos/send-linkedin-connection-request.output';
 import { StartLinkedInLoginSessionInput } from 'src/modules/messaging/linkedin/dtos/start-linkedin-login-session.input';
 import { UpdateLinkedInChannelInput } from 'src/modules/messaging/linkedin/dtos/update-linkedin-channel.input';
 import { LinkedInChannelGraphqlApiExceptionFilter } from 'src/modules/messaging/linkedin/filters/linkedin-channel-graphql-api-exception.filter';
 import { LinkedInBrowserLoginService } from 'src/modules/messaging/linkedin/services/linkedin-browser-login.service';
 import { LinkedInChannelMetadataService } from 'src/modules/messaging/linkedin/services/linkedin-channel-metadata.service';
+import { LinkedInConnectionService } from 'src/modules/messaging/linkedin/services/linkedin-connection.service';
 
 const LINKEDIN_CHANNEL_ACCESS_POLICY: AccessPolicy = {
   authPrincipals: {
@@ -48,6 +51,7 @@ export class LinkedInChannelResolver {
   constructor(
     private readonly linkedInChannelMetadataService: LinkedInChannelMetadataService,
     private readonly linkedInBrowserLoginService: LinkedInBrowserLoginService,
+    private readonly linkedInConnectionService: LinkedInConnectionService,
   ) {}
 
   @Query(() => [LinkedInChannelDTO])
@@ -130,6 +134,20 @@ export class LinkedInChannelResolver {
     return this.linkedInChannelMetadataService.triggerSync({
       id,
       workspaceId: workspace.id,
+    });
+  }
+
+  @Mutation(() => SendLinkedInConnectionRequestOutput)
+  async sendLinkedInConnectionRequest(
+    @Args('input') input: SendLinkedInConnectionRequestInput,
+    @AuthWorkspace() workspace: WorkspaceEntity,
+  ): Promise<SendLinkedInConnectionRequestOutput> {
+    return this.linkedInConnectionService.sendConnectionRequest({
+      workspaceId: workspace.id,
+      messageChannelId: input.messageChannelId,
+      personId: input.personId,
+      linkedInUrl: input.linkedInUrl,
+      note: input.note,
     });
   }
 

@@ -114,6 +114,9 @@ export class WorkflowSchemaWorkspaceService {
       case WorkflowActionType.SEND_LINKEDIN_DM: {
         return this.computeSendLinkedInDmActionOutputSchema();
       }
+      case WorkflowActionType.SEND_LINKEDIN_CONNECTION: {
+        return this.computeSendLinkedInConnectionActionOutputSchema();
+      }
       case WorkflowActionType.CREATE_RECORD:
       case WorkflowActionType.UPDATE_RECORD:
       case WorkflowActionType.DELETE_RECORD:
@@ -571,6 +574,24 @@ export class WorkflowSchemaWorkspaceService {
         isLeaf: true,
         type: 'string',
         label: 'Message thread ID',
+        value: '',
+      },
+    };
+  }
+
+  private computeSendLinkedInConnectionActionOutputSchema(): OutputSchema {
+    return {
+      success: { isLeaf: true, type: 'boolean', value: true },
+      status: {
+        isLeaf: true,
+        type: 'string',
+        label: 'Status',
+        value: 'SENT',
+      },
+      recipientLinkedInUrl: {
+        isLeaf: true,
+        type: 'string',
+        label: 'Recipient LinkedIn URL',
         value: '',
       },
     };

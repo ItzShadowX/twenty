@@ -1,5 +1,6 @@
 import { CommandMenuItemContainerType } from '@/command-menu-item/types/CommandMenuItemContainerType';
 import { CommandMenuItemRenderer } from '@/command-menu-item/display/components/CommandMenuItemRenderer';
+import { SendLinkedInConnectionCommandButton } from '@/command-menu-item/display/components/SendLinkedInConnectionCommandButton';
 import { SendLinkedInMessageCommandButton } from '@/command-menu-item/display/components/SendLinkedInMessageCommandButton';
 import { CommandMenuContext } from '@/command-menu-item/contexts/CommandMenuContext';
 import { PinnedCommandMenuItemsInlineMeasurements } from '@/command-menu-item/display/components/PinnedCommandMenuItemsInlineMeasurements';
@@ -148,21 +149,38 @@ export const PinnedCommandMenuItemButtons = ({
             </StyledCommandMenuItemContainer>
             {item.engineComponentKey === EngineComponentKey.COMPOSE_EMAIL &&
             isSinglePersonSelected ? (
-              <StyledCommandMenuItemContainer
-                key="send-linkedin-message"
-                layout
-                initial={{ width: 0, opacity: 0 }}
-                animate={{ width: 'unset', opacity: 1 }}
-                exit={{ width: 0, opacity: 0 }}
-                transition={{
-                  duration: theme.animation.duration.instant,
-                  ease: 'easeInOut',
-                }}
-              >
-                <SendLinkedInMessageCommandButton
-                  shouldHideLabel={shouldHideCommandMenuItemLabel(item.id)}
-                />
-              </StyledCommandMenuItemContainer>
+              <>
+                <StyledCommandMenuItemContainer
+                  key="send-linkedin-message"
+                  layout
+                  initial={{ width: 0, opacity: 0 }}
+                  animate={{ width: 'unset', opacity: 1 }}
+                  exit={{ width: 0, opacity: 0 }}
+                  transition={{
+                    duration: theme.animation.duration.instant,
+                    ease: 'easeInOut',
+                  }}
+                >
+                  <SendLinkedInMessageCommandButton
+                    shouldHideLabel={shouldHideCommandMenuItemLabel(item.id)}
+                  />
+                </StyledCommandMenuItemContainer>
+                <StyledCommandMenuItemContainer
+                  key="send-linkedin-connection"
+                  layout
+                  initial={{ width: 0, opacity: 0 }}
+                  animate={{ width: 'unset', opacity: 1 }}
+                  exit={{ width: 0, opacity: 0 }}
+                  transition={{
+                    duration: theme.animation.duration.instant,
+                    ease: 'easeInOut',
+                  }}
+                >
+                  <SendLinkedInConnectionCommandButton
+                    shouldHideLabel={shouldHideCommandMenuItemLabel(item.id)}
+                  />
+                </StyledCommandMenuItemContainer>
+              </>
             ) : null}
           </Fragment>
         ))}

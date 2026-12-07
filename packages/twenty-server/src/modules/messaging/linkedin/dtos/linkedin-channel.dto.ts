@@ -73,6 +73,21 @@ export class LinkedInChannelDTO {
   queuedSendCount: number;
 
   @Field(() => Int)
+  dailyConnectionCount: number;
+
+  @Field(() => Int)
+  effectiveDailyConnectionLimit: number;
+
+  @Field(() => Int)
+  weeklyConnectionCount: number;
+
+  @Field(() => Int)
+  weeklyConnectionLimit: number;
+
+  @Field(() => Int)
+  queuedConnectionCount: number;
+
+  @Field(() => Int)
   pollIntervalMinutes: number;
 
   @Field(() => String, { nullable: true })
