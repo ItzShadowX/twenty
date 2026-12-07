@@ -57,6 +57,7 @@ describe('MessageChannelMetadataService (Workspace SMTP/IMAP)', () => {
   const messageChannelSyncStatusService = {
     getImportProgress: jest.fn(),
     resetAndMarkAsMessagesListFetchPending: jest.fn(),
+    markAsMessagesListFetchScheduled: jest.fn(),
   };
 
   const imapSmtpCaldavService = {

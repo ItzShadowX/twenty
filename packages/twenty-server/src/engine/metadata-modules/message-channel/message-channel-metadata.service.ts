@@ -641,6 +641,11 @@ export class MessageChannelMetadataService {
       workspaceId,
     );
 
+    await this.messageChannelSyncStatusService.markAsMessagesListFetchScheduled(
+      [messageChannelId],
+      workspaceId,
+    );
+
     await this.messageQueueService.add<MessagingMessageListFetchJobData>(
       MessagingMessageListFetchJob.name,
       { workspaceId, messageChannelId },
