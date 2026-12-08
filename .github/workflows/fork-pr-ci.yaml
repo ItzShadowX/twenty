@@ -1,0 +1,236 @@
+name: Fork PR CI
+
+permissions:
+  contents: read
+
+on:
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash --noprofile --norc -euo pipefail {0}
+
+jobs:
+  changes:
+    if: github.repository == 'ItzShadowX/twenty' && github.event_name == 'pull_request'
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    outputs:
+      shared: ${{ steps.changed-files.outputs.shared_any_changed }}
+      ui: ${{ steps.changed-files.outputs.ui_any_changed }}
+      server: ${{ steps.changed-files.outputs.server_any_changed }}
+      front: ${{ steps.changed-files.outputs.front_any_changed }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          fetch-depth: 10
+
+      - name: Detect changed packages
+        id: changed-files
+        uses: tj-actions/changed-files@48d8f15b2aaa3d255ca5af3eba4870f807ce6b3c # v45.0.9
+        with:
+          files_yaml: |
+            shared:
+              - package.json
+              - yarn.lock
+              - packages/twenty-shared/**
+              - packages/twenty-oxlint-rules/**
+            ui:
+              - package.json
+              - yarn.lock
+              - packages/twenty-ui/**
+              - packages/twenty-shared/**
+              - packages/twenty-oxlint-rules/**
+            server:
+              - package.json
+              - yarn.lock
+              - packages/twenty-server/**
+              - packages/twenty-shared/**
+              - packages/twenty-emails/**
+              - packages/twenty-client-sdk/**
+            front:
+              - package.json
+              - yarn.lock
+              - packages/twenty-front/**
+              - packages/twenty-front-component-renderer/**
+              - packages/twenty-ui/**
+              - packages/twenty-shared/**
+              - packages/twenty-sdk/**
+              - packages/twenty-oxlint-rules/**
+
+  shared:
+    needs: changes
+    if: >-
+      always() &&
+      !cancelled() &&
+      github.repository == 'ItzShadowX/twenty' &&
+      (github.event_name == 'workflow_dispatch' || needs.changes.outputs.shared == 'true')
+    timeout-minutes: 25
+    runs-on: ubuntu-latest
+    env:
+      NODE_OPTIONS: '--max-old-space-size=4096'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          fetch-depth: 10
+      - name: Install dependencies
+        uses: ./.github/actions/yarn-install
+      - name: Shared / Lint
+        run: npx nx run twenty-shared:lint
+      - name: Shared / Typecheck
+        run: npx nx run twenty-shared:typecheck
+      - name: Shared / Test
+        run: npx nx run twenty-shared:test
+
+  ui:
+    needs: changes
+    if: >-
+      always() &&
+      !cancelled() &&
+      github.repository == 'ItzShadowX/twenty' &&
+      (github.event_name == 'workflow_dispatch' || needs.changes.outputs.ui == 'true')
+    timeout-minutes: 25
+    runs-on: ubuntu-latest
+    env:
+      NODE_OPTIONS: '--max-old-space-size=4096'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          fetch-depth: 10
+      - name: Install dependencies
+        uses: ./.github/actions/yarn-install
+      - name: UI / Lint
+        run: npx nx run twenty-ui:lint
+      - name: UI / Typecheck
+        run: npx nx run twenty-ui:typecheck
+      - name: UI / Test
+        run: npx nx run twenty-ui:test
+
+  server-lint-typecheck:
+    needs: changes
+    if: >-
+      always() &&
+      !cancelled() &&
+      github.repository == 'ItzShadowX/twenty' &&
+      (github.event_name == 'workflow_dispatch' || needs.changes.outputs.server == 'true')
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          fetch-depth: 10
+      - name: Install dependencies
+        uses: ./.github/actions/yarn-install
+      - name: Build twenty-shared
+        run: npx nx build twenty-shared
+      - name: Server / Lint
+        run: npx nx run twenty-server:lint:ci
+      - name: Server / Typecheck
+        run: npx nx run twenty-server:typecheck
+
+  server-test:
+    needs: changes
+    if: >-
+      always() &&
+      !cancelled() &&
+      github.repository == 'ItzShadowX/twenty' &&
+      (github.event_name == 'workflow_dispatch' || needs.changes.outputs.server == 'true')
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          fetch-depth: 10
+      - name: Install dependencies
+        uses: ./.github/actions/yarn-install
+      - name: Build twenty-shared
+        run: npx nx build twenty-shared
+      - name: Server / Write .env
+        run: npx nx reset:env twenty-server
+      - name: Server / Unit Tests (shard ${{ matrix.shard }}/2)
+        run: npx nx run twenty-server:test:ci --shard=${{ matrix.shard }}/2
+
+  front-lint-typecheck:
+    needs: changes
+    if: >-
+      always() &&
+      !cancelled() &&
+      github.repository == 'ItzShadowX/twenty' &&
+      (github.event_name == 'workflow_dispatch' || needs.changes.outputs.front == 'true')
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    env:
+      NODE_OPTIONS: '--max-old-space-size=6144'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          fetch-depth: 10
+      - name: Install dependencies
+        uses: ./.github/actions/yarn-install
+      - name: Front / Write .env
+        run: npx nx reset:env twenty-front
+      - name: Front / Lint
+        run: npx nx run twenty-front:lint
+      - name: Front / Typecheck
+        run: npx nx run twenty-front:typecheck
+
+  front-test:
+    needs: changes
+    if: >-
+      always() &&
+      !cancelled() &&
+      github.repository == 'ItzShadowX/twenty' &&
+      (github.event_name == 'workflow_dispatch' || needs.changes.outputs.front == 'true')
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    env:
+      NODE_OPTIONS: '--max-old-space-size=6144'
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          fetch-depth: 10
+      - name: Install dependencies
+        uses: ./.github/actions/yarn-install
+      - name: Front / Write .env
+        run: npx nx reset:env twenty-front
+      - name: Front / Unit Tests (shard ${{ matrix.shard }}/3)
+        run: npx nx run twenty-front:test:ci --shard=${{ matrix.shard }}/3
+
+  fork-pr-ci-status:
+    if: always() && !cancelled() && github.repository == 'ItzShadowX/twenty'
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    needs:
+      - changes
+      - shared
+      - ui
+      - server-lint-typecheck
+      - server-test
+      - front-lint-typecheck
+      - front-test
+    steps:
+      - name: Verify all jobs succeeded
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
