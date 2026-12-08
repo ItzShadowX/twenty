@@ -12,6 +12,15 @@ import {
   campaignSequenceDefinitionSchema,
 } from '@/utils/campaign/campaign-sequence-schema';
 
+// A loop runs inside one workflow run, where pacing and campaign signals do not apply.
+const PACED_STEP_TYPES = [
+  'SEND_EMAIL',
+  'SEND_LINKEDIN_CONNECTION',
+  'SEND_LINKEDIN_DM',
+  'IF_ELSE',
+  'DELAY',
+];
+
 export type CampaignSequenceValidationIssueCode =
   | 'INVALID_SEQUENCE_SCHEMA'
   | 'INVALID_SCHEDULE_SCHEMA'
@@ -22,6 +31,7 @@ export type CampaignSequenceValidationIssueCode =
   | 'CYCLE_DETECTED'
   | 'PARALLEL_STEPS_NOT_SUPPORTED'
   | 'INVALID_CONDITION_BRANCHES'
+  | 'UNSUPPORTED_LOOP_STEP'
   | 'MISSING_CONDITION_TARGET_STEP'
   | 'INVALID_CONDITION_TARGET_STEP'
   | 'INVALID_REPLY_THREAD_TARGET'
@@ -290,6 +300,19 @@ export const validateCampaignSequence = ({
         code: 'PARALLEL_STEPS_NOT_SUPPORTED',
         stepId: step.id,
         message: `Step "${step.name}" can only be followed by one step`,
+      });
+    }
+
+    if (
+      step.type === 'WORKFLOW_ACTION' &&
+      step.settings.actionSteps
+        .slice(1)
+        .some((loopStep) => PACED_STEP_TYPES.includes(loopStep.type))
+    ) {
+      issues.push({
+        code: 'UNSUPPORTED_LOOP_STEP',
+        stepId: step.id,
+        message: `Iterator "${step.name}" cannot contain outreach steps or conditions`,
       });
     }
 

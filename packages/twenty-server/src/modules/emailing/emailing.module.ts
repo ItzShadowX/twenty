@@ -85,6 +85,9 @@ import { CampaignSendPacerService } from 'src/modules/emailing/sequence/services
 import { CampaignSequenceExecutionService } from 'src/modules/emailing/sequence/services/campaign-sequence-execution.service';
 import { CampaignSequenceLifecycleService } from 'src/modules/emailing/sequence/services/campaign-sequence-lifecycle.service';
 import { CampaignStepDispatchService } from 'src/modules/emailing/sequence/services/campaign-step-dispatch.service';
+import { CampaignWorkflowActionService } from 'src/modules/emailing/sequence/services/campaign-workflow-action.service';
+import { WorkflowVersionValidationModule } from 'src/modules/workflow/workflow-builder/workflow-validation/workflow-version-validation.module';
+import { WorkflowRunModule } from 'src/modules/workflow/workflow-runner/workflow-run/workflow-run.module';
 
 @Module({
   imports: [
@@ -110,6 +113,8 @@ import { CampaignStepDispatchService } from 'src/modules/emailing/sequence/servi
     RedisClientModule,
     ToolModule,
     MessagingSendManagerModule,
+    WorkflowRunModule,
+    WorkflowVersionValidationModule,
     TypeOrmModule.forFeature([
       MessageChannelEntity,
       UnsubscribeTopicEntity,
@@ -164,6 +169,7 @@ import { CampaignStepDispatchService } from 'src/modules/emailing/sequence/servi
     CampaignSendPacerService,
     CampaignConditionEvaluatorService,
     CampaignStepDispatchService,
+    CampaignWorkflowActionService,
     CampaignSequenceExecutionService,
     CampaignSequenceLifecycleService,
     CampaignEnrollmentWakeUpHandler,

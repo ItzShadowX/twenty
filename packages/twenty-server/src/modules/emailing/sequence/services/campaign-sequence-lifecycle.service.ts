@@ -2,6 +2,7 @@ import { forwardRef, Inject, Injectable, Logger } from '@nestjs/common';
 
 import { msg } from '@lingui/core/macro';
 import {
+  type CampaignEnrollmentStarter,
   type CampaignEnrollmentStatus,
   type CampaignSendingSchedule,
   type CampaignSequenceDefinition,
@@ -9,6 +10,7 @@ import {
   MessageCampaignStatus,
 } from 'twenty-shared/types';
 import {
+  buildCampaignTriggerSettings,
   buildDefaultCampaignSendingSchedule,
   convertCampaignSequenceToWorkflowVersionContent,
   convertLegacyDraftToOneStepSequence,
@@ -20,12 +22,15 @@ import {
   validateCampaignSendingSchedule,
   validateCampaignSequence,
 } from 'twenty-shared/utils';
+import { WorkflowActionType } from 'twenty-shared/workflow';
 import { In } from 'typeorm';
 import { v5 as uuidv5 } from 'uuid';
 
 import { type WorkspaceAuthContext } from 'src/engine/core-modules/auth/types/workspace-auth-context.type';
+import { UserWorkspaceService } from 'src/engine/core-modules/user-workspace/user-workspace.service';
 import { CoreWorkflowListService } from 'src/engine/core-modules/workflow/services/core-workflow-list.service';
 import { CoreWorkflowMutationWorkspaceService } from 'src/engine/core-modules/workflow/services/core-workflow-mutation.workspace-service';
+import { CoreWorkflowVersionMutationWorkspaceService } from 'src/engine/core-modules/workflow/services/core-workflow-version-mutation.workspace-service';
 import { type WorkflowAction } from 'src/modules/workflow/workflow-executor/workflow-actions/types/workflow-action.type';
 import { type WorkflowTrigger } from 'src/modules/workflow/workflow-trigger/types/workflow-trigger.type';
 
@@ -49,6 +54,7 @@ import {
 } from 'src/modules/emailing/sequence/constants/campaign-sequence.constants';
 import { CampaignSequenceExecutionService } from 'src/modules/emailing/sequence/services/campaign-sequence-execution.service';
 import { CampaignStepDispatchService } from 'src/modules/emailing/sequence/services/campaign-step-dispatch.service';
+import { CampaignWorkflowActionService } from 'src/modules/emailing/sequence/services/campaign-workflow-action.service';
 import {
   type AdvanceCampaignEnrollmentJobData,
   type MaterializeCampaignEnrollmentsJobData,
@@ -57,6 +63,10 @@ import { CampaignDeliveryWorkspaceEntity } from 'src/modules/emailing/standard-o
 import { CampaignEnrollmentWorkspaceEntity } from 'src/modules/emailing/standard-objects/campaign-enrollment.workspace-entity';
 import { MessageCampaignWorkspaceEntity } from 'src/modules/emailing/standard-objects/message-campaign.workspace-entity';
 import { MessageListMemberWorkspaceEntity } from 'src/modules/emailing/standard-objects/message-list-member.workspace-entity';
+import { WorkflowVersionValidationWorkspaceService } from 'src/modules/workflow/workflow-builder/workflow-validation/workflow-version-validation.workspace-service';
+import { assertFormStepIsValid } from 'src/modules/workflow/workflow-trigger/utils/assert-form-step-is-valid.util';
+import { assertWaitForEventStepIsValid } from 'src/modules/workflow/workflow-trigger/utils/assert-wait-for-event-step-is-valid.util';
+import { WorkspaceMemberWorkspaceEntity } from 'src/modules/workspace-member/standard-objects/workspace-member.workspace-entity';
 
 const PAUSABLE_ENROLLMENT_STATUSES: CampaignEnrollmentStatus[] = [
   'ENROLLED',
@@ -82,6 +92,11 @@ export class CampaignSequenceLifecycleService {
     private readonly executionService: CampaignSequenceExecutionService,
     private readonly cacheLockService: CacheLockService,
     private readonly stepDispatchService: CampaignStepDispatchService,
+    private readonly workflowActionService: CampaignWorkflowActionService,
+    private readonly workflowVersionValidationWorkspaceService: WorkflowVersionValidationWorkspaceService,
+    private readonly userWorkspaceService: UserWorkspaceService,
+    @Inject(forwardRef(() => CoreWorkflowVersionMutationWorkspaceService))
+    private readonly coreWorkflowVersionMutationWorkspaceService: CoreWorkflowVersionMutationWorkspaceService,
     @Inject(forwardRef(() => CoreWorkflowMutationWorkspaceService))
     private readonly coreWorkflowMutationWorkspaceService: CoreWorkflowMutationWorkspaceService,
     @Inject(forwardRef(() => CoreWorkflowListService))
@@ -145,6 +160,24 @@ export class CampaignSequenceLifecycleService {
           });
 
         if (isDefined(existing?.currentVersion?.id)) {
+          const trigger = existing.currentVersion.trigger as {
+            settings?: { availability?: { type?: string } };
+          } | null;
+
+          // Early campaign workflows had no record trigger, so no contact variables.
+          if (trigger?.settings?.availability?.type === 'GLOBAL') {
+            await this.coreWorkflowVersionMutationWorkspaceService.updateTrigger(
+              {
+                workspaceId,
+                coreWorkflowVersionId: existing.currentVersion.id,
+                trigger: {
+                  ...trigger,
+                  settings: buildCampaignTriggerSettings(),
+                } as unknown as WorkflowTrigger,
+              },
+            );
+          }
+
           return {
             coreWorkflowId: campaign.coreWorkflowId,
             coreWorkflowVersionId: existing.currentVersion.id,
@@ -332,6 +365,8 @@ export class CampaignSequenceLifecycleService {
       );
     }
 
+    await this.assertActionStepsAreConfigured({ workspaceId, sequence });
+
     const senderIssue =
       await this.stepDispatchService.findEmailGroupSenderIssue({
         workspaceId,
@@ -343,6 +378,87 @@ export class CampaignSequenceLifecycleService {
     }
 
     return sequence;
+  }
+
+  private async assertActionStepsAreConfigured({
+    workspaceId,
+    sequence,
+  }: {
+    workspaceId: string;
+    sequence: CampaignSequenceDefinition;
+  }): Promise<void> {
+    const actionGroups = sequence.steps.flatMap((step) =>
+      step.type === 'WORKFLOW_ACTION'
+        ? [step.settings.actionSteps as unknown as WorkflowAction[]]
+        : [],
+    );
+
+    if (actionGroups.length === 0) {
+      return;
+    }
+
+    // The campaign graph is not a valid workflow, so the actions are checked as a chain.
+    const steps = actionGroups.flatMap(([action, ...loopBody], index) => {
+      const nextAction = actionGroups[index + 1]?.[0];
+
+      return [
+        { ...action, nextStepIds: nextAction ? [nextAction.id] : [] },
+        ...loopBody,
+      ];
+    });
+
+    for (const step of steps) {
+      if (step.type === WorkflowActionType.FORM) {
+        assertFormStepIsValid(step.settings);
+      }
+
+      if (step.type === WorkflowActionType.WAIT_FOR_EVENT) {
+        assertWaitForEventStepIsValid(step.settings);
+      }
+    }
+
+    await this.workflowVersionValidationWorkspaceService.assertWorkflowVersionIsActivableOrThrow(
+      {
+        workspaceId,
+        trigger: {
+          name: 'Campaign Audience',
+          type: 'MANUAL',
+          settings: buildCampaignTriggerSettings(),
+          nextStepIds: [steps[0].id],
+        } as unknown as WorkflowTrigger,
+        steps,
+      },
+    );
+  }
+
+  private async findStarter({
+    workspaceId,
+    userWorkspaceId,
+  }: {
+    workspaceId: string;
+    userWorkspaceId: string;
+  }): Promise<CampaignEnrollmentStarter | null> {
+    const userWorkspace =
+      await this.userWorkspaceService.findById(userWorkspaceId);
+
+    if (
+      !isDefined(userWorkspace) ||
+      userWorkspace.workspaceId !== workspaceId
+    ) {
+      return null;
+    }
+
+    const workspaceMember = await this.workspaceOrmManager
+      .getRepositoryWithoutPermissionChecks(WorkspaceMemberWorkspaceEntity)
+      .findOneBy({ userId: userWorkspace.userId });
+
+    return isDefined(workspaceMember)
+      ? {
+          workspaceMemberId: workspaceMember.id,
+          firstName: workspaceMember.name?.firstName ?? '',
+          lastName: workspaceMember.name?.lastName ?? '',
+        }
+      : null;
   }
 
   async launchSequence({
@@ -528,6 +644,10 @@ export class CampaignSequenceLifecycleService {
 
       const now = new Date();
       const createdEnrollmentIds: string[] = [];
+      const startedBy = await this.findStarter({
+        workspaceId: data.workspaceId,
+        userWorkspaceId: data.userWorkspaceId,
+      });
 
       for (const personId of uniquePersonIds) {
         const enrollmentId = uuidv5(
@@ -551,7 +671,7 @@ export class CampaignSequenceLifecycleService {
           currentStepPhase: null,
           nextExecutionAt: now,
           enrolledAt: now,
-          context: { stepThreads: {} },
+          context: { stepThreads: {}, startedBy },
           stepHistory: [],
         });
 
@@ -716,6 +836,7 @@ export class CampaignSequenceLifecycleService {
 
         if (
           restoredStatus === 'WAITING_DELAY' &&
+          !isDefined(enrollment.context?.pendingWorkflowRun) &&
           isDefined(enrollment.nextExecutionAt) &&
           enrollment.nextExecutionAt.getTime() > now.getTime() &&
           isDefined(enrollment.currentStepId)
@@ -836,12 +957,17 @@ export class CampaignSequenceLifecycleService {
           campaignId: campaign.id,
           status: In([...PAUSABLE_ENROLLMENT_STATUSES, 'PAUSED']),
         },
-        select: ['id'],
+        select: ['id', 'context'],
       });
 
       const now = new Date();
 
       for (const enrollment of nonTerminal) {
+        await this.workflowActionService.stopRun({
+          workspaceId,
+          context: enrollment.context,
+        });
+
         await enrollmentRepo.update(enrollment.id, {
           status: 'CANCELED',
           exitReason: 'CAMPAIGN_CANCELED',
@@ -894,6 +1020,11 @@ export class CampaignSequenceLifecycleService {
       ) {
         return false;
       }
+
+      await this.workflowActionService.stopRun({
+        workspaceId,
+        context: enrollment.context,
+      });
 
       await enrollmentRepo.update(enrollment.id, {
         status: 'CANCELED',

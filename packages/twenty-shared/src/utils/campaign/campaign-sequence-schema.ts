@@ -7,7 +7,17 @@ const TIME_HH_MM_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export const campaignSendingWindowSchema = z.object({
   daysOfWeek: z
-    .array(z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5), z.literal(6)]))
+    .array(
+      z.union([
+        z.literal(0),
+        z.literal(1),
+        z.literal(2),
+        z.literal(3),
+        z.literal(4),
+        z.literal(5),
+        z.literal(6),
+      ]),
+    )
     .min(1),
   startTime: z.string().regex(TIME_HH_MM_PATTERN),
   endTime: z.string().regex(TIME_HH_MM_PATTERN),
@@ -17,7 +27,13 @@ export const campaignPacingConfigSchema = z.object({
   mode: z.enum(['INTERVAL', 'IMMEDIATE_BATCH']),
   minIntervalSeconds: z.number().int().min(0).max(86_400),
   maxIntervalSeconds: z.number().int().min(0).max(86_400),
-  maxSendsPerDayPerChannel: z.number().int().min(1).max(100_000).nullable().optional(),
+  maxSendsPerDayPerChannel: z
+    .number()
+    .int()
+    .min(1)
+    .max(100_000)
+    .nullable()
+    .optional(),
 });
 
 export const campaignExitConditionsSchema = z.object({
@@ -152,11 +168,28 @@ export const campaignConditionStepSchema = campaignStepBaseSchema.extend({
   }),
 });
 
+export const campaignWorkflowActionStepSchema = campaignStepBaseSchema.extend({
+  type: z.literal('WORKFLOW_ACTION'),
+  settings: z.object({
+    actionSteps: z
+      .array(
+        z.looseObject({
+          id: z.string().min(1),
+          name: z.string(),
+          type: z.string().min(1),
+          nextStepIds: z.array(z.string()).nullable().optional(),
+        }),
+      )
+      .min(1),
+  }),
+});
+
 export const campaignStepSchema = z.discriminatedUnion('type', [
   campaignSendEmailStepSchema,
   campaignSendLinkedInConnectionStepSchema,
   campaignSendLinkedInDmStepSchema,
   campaignConditionStepSchema,
+  campaignWorkflowActionStepSchema,
 ]);
 
 export const campaignSequenceDefinitionSchema = z.object({

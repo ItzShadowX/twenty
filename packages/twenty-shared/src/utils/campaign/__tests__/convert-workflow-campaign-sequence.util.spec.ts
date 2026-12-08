@@ -1,3 +1,4 @@
+import { validateCampaignSequence } from '@/utils/campaign/validate-campaign-sequence.util';
 import {
   convertCampaignSequenceToWorkflowVersionContent,
   convertWorkflowVersionToCampaignSequence,
@@ -296,9 +297,88 @@ describe('convertWorkflowVersionToCampaignSequence', () => {
   it('detects unsupported workflow actions', () => {
     const unsupported = findUnsupportedCampaignWorkflowSteps([
       { id: '1', name: 'Email', type: 'SEND_EMAIL' },
-      { id: '2', name: 'Code', type: 'CODE' },
+      { id: '2', name: 'Unknown', type: 'UNKNOWN_ACTION' },
     ]);
 
-    expect(unsupported).toEqual([{ id: '2', name: 'Code', type: 'CODE' }]);
+    expect(unsupported).toEqual([
+      { id: '2', name: 'Unknown', type: 'UNKNOWN_ACTION' },
+    ]);
+  });
+
+  it('keeps an iterator and its loop body together as one action step', () => {
+    const steps = [
+      {
+        id: 'iterator',
+        name: 'Iterator',
+        type: 'ITERATOR',
+        nextStepIds: ['request'],
+        settings: { input: { initialLoopStepIds: ['update'] } },
+      },
+      {
+        id: 'update',
+        name: 'Update Record',
+        type: 'UPDATE_RECORD',
+        nextStepIds: ['iterator'],
+        settings: { input: {} },
+      },
+      {
+        id: 'request',
+        name: 'HTTP Request',
+        type: 'HTTP_REQUEST',
+        nextStepIds: [],
+        settings: { input: {} },
+      },
+    ];
+
+    const sequence = convertWorkflowVersionToCampaignSequence({
+      trigger: { type: 'MANUAL', nextStepIds: ['iterator'] },
+      steps,
+    });
+
+    expect(sequence.steps.map((step) => step.id)).toEqual([
+      'iterator',
+      'request',
+    ]);
+    expect(
+      validateCampaignSequence({ sequence, requireExecutableSteps: true }),
+    ).toEqual([]);
+
+    const content = convertCampaignSequenceToWorkflowVersionContent({
+      sequence,
+    });
+
+    expect(content.steps.map((step) => step.id)).toEqual([
+      'iterator',
+      'update',
+      'request',
+    ]);
+  });
+
+  it('rejects outreach steps inside an iterator', () => {
+    const sequence = convertWorkflowVersionToCampaignSequence({
+      trigger: { type: 'MANUAL', nextStepIds: ['iterator'] },
+      steps: [
+        {
+          id: 'iterator',
+          name: 'Iterator',
+          type: 'ITERATOR',
+          nextStepIds: [],
+          settings: { input: { initialLoopStepIds: ['email'] } },
+        },
+        {
+          id: 'email',
+          name: 'Send Email',
+          type: 'SEND_EMAIL',
+          nextStepIds: ['iterator'],
+          settings: { input: {} },
+        },
+      ],
+    });
+
+    expect(
+      validateCampaignSequence({ sequence, requireExecutableSteps: true }).map(
+        (issue) => issue.code,
+      ),
+    ).toEqual(['UNSUPPORTED_LOOP_STEP']);
   });
 });

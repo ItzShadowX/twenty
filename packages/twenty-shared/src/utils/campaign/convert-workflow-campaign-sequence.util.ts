@@ -16,7 +16,30 @@ import { convertEmailBodyInputToEmailDocument } from '@/utils/tiptap/convert-ema
 import { type EmailBodyInput } from '@/utils/tiptap/email-body-input-schema';
 import { isDefined } from '@/utils/validation/isDefined';
 
+export const CAMPAIGN_DELEGATED_WORKFLOW_ACTION_TYPES = [
+  'CREATE_RECORD',
+  'UPDATE_RECORD',
+  'DELETE_RECORD',
+  'FIND_RECORDS',
+  'UPSERT_RECORD',
+  'PICK_RECORD',
+  'AI_AGENT',
+  'CLASSIFY',
+  'ITERATOR',
+  'FILTER',
+  'WAIT_FOR_EVENT',
+  'DRAFT_EMAIL',
+  'CREATE_CALENDAR_EVENT',
+  'HTTP_REQUEST',
+  'CODE',
+  'LOGIC_FUNCTION',
+  'MCP_TOOL',
+  'FORM',
+  'SEND_CHAT_MESSAGE',
+] as const;
+
 export const CAMPAIGN_SUPPORTED_WORKFLOW_ACTION_TYPES = [
+  ...CAMPAIGN_DELEGATED_WORKFLOW_ACTION_TYPES,
   'SEND_EMAIL',
   'SEND_LINKEDIN_CONNECTION',
   'SEND_LINKEDIN_DM',
@@ -215,6 +238,47 @@ export const findUnsupportedCampaignWorkflowSteps = (
     }));
 };
 
+const isDelegatedActionType = (type: string): boolean =>
+  (CAMPAIGN_DELEGATED_WORKFLOW_ACTION_TYPES as readonly string[]).includes(
+    type,
+  );
+
+// A loop runs inside one workflow run, so its body is not part of the campaign graph.
+const collectLoopBodySteps = ({
+  iteratorStep,
+  stepById,
+}: {
+  iteratorStep: WorkflowStepLike;
+  stepById: Map<string, WorkflowStepLike>;
+}): WorkflowStepLike[] => {
+  const visited = new Set([iteratorStep.id]);
+  const bodySteps: WorkflowStepLike[] = [];
+  const pendingStepIds = [
+    ...((iteratorStep.settings?.input?.initialLoopStepIds as
+      | string[]
+      | undefined) ?? []),
+  ];
+
+  while (pendingStepIds.length > 0) {
+    const stepId = pendingStepIds.shift() as string;
+    const step = stepById.get(stepId);
+
+    if (visited.has(stepId) || !isDefined(step)) {
+      continue;
+    }
+
+    visited.add(stepId);
+    bodySteps.push(step);
+    pendingStepIds.push(
+      ...(step.nextStepIds ?? []),
+      ...((step.settings?.input?.initialLoopStepIds as string[] | undefined) ??
+        []),
+    );
+  }
+
+  return bodySteps;
+};
+
 export const convertWorkflowVersionToCampaignSequence = ({
   trigger,
   steps,
@@ -224,6 +288,18 @@ export const convertWorkflowVersionToCampaignSequence = ({
 }): CampaignSequenceDefinition => {
   const rawSteps = steps ?? [];
   const stepById = new Map(rawSteps.map((step) => [step.id, step]));
+
+  const loopBodyStepsByIteratorId = new Map(
+    rawSteps
+      .filter((step) => step.type === 'ITERATOR')
+      .map((iteratorStep) => [
+        iteratorStep.id,
+        collectLoopBodySteps({ iteratorStep, stepById }),
+      ]),
+  );
+  const loopBodyStepIds = new Set(
+    [...loopBodyStepsByIteratorId.values()].flat().map((step) => step.id),
+  );
 
   // Collapse EMPTY placeholders and standalone DELAY nodes onto their target step's delayBefore
   const delayStepIdsByTargetId = new Map<string, Set<string>>();
@@ -292,7 +368,11 @@ export const convertWorkflowVersionToCampaignSequence = ({
       .reduce<CampaignStepDelay>(mergeDelays, { mode: 'IMMEDIATE' });
 
   for (const step of rawSteps) {
-    if (step.type === 'EMPTY' || step.type === 'DELAY') {
+    if (
+      step.type === 'EMPTY' ||
+      step.type === 'DELAY' ||
+      loopBodyStepIds.has(step.id)
+    ) {
       continue;
     }
 
@@ -393,6 +473,24 @@ export const convertWorkflowVersionToCampaignSequence = ({
       };
 
       convertedSteps.push(linkedInDmStep);
+      continue;
+    }
+
+    if (isDelegatedActionType(step.type)) {
+      convertedSteps.push({
+        id: step.id,
+        type: 'WORKFLOW_ACTION',
+        name: step.name || step.type,
+        position: step.position ?? null,
+        delayBefore: stepDelay,
+        nextStepIds,
+        settings: {
+          actionSteps: [
+            step,
+            ...(loopBodyStepsByIteratorId.get(step.id) ?? []),
+          ],
+        },
+      });
       continue;
     }
 
@@ -529,6 +627,16 @@ export const convertWorkflowVersionToCampaignSequence = ({
   };
 };
 
+// A record trigger is what makes the contact selectable as a variable in action steps.
+export const buildCampaignTriggerSettings = () => ({
+  availability: {
+    type: 'SINGLE_RECORD' as const,
+    objectNameSingular: 'person',
+  },
+  outputSchema: {},
+  icon: 'IconUsers',
+});
+
 export const convertCampaignSequenceToWorkflowVersionContent = ({
   sequence,
   triggerName = 'Campaign Audience',
@@ -539,11 +647,7 @@ export const convertCampaignSequenceToWorkflowVersionContent = ({
   trigger: {
     name: string;
     type: 'MANUAL';
-    settings: {
-      availability: { type: 'GLOBAL'; locations: [] };
-      outputSchema: Record<string, never>;
-      icon: string;
-    };
+    settings: ReturnType<typeof buildCampaignTriggerSettings>;
     position: CampaignStepPosition;
     nextStepIds: string[];
   };
@@ -552,17 +656,30 @@ export const convertCampaignSequenceToWorkflowVersionContent = ({
   const trigger = {
     name: triggerName,
     type: 'MANUAL' as const,
-    settings: {
-      availability: { type: 'GLOBAL' as const, locations: [] as [] },
-      outputSchema: {},
-      icon: 'IconUsers',
-    },
+    settings: buildCampaignTriggerSettings(),
     position: { x: 0, y: 0 },
     nextStepIds: isDefined(sequence.entryStepId) ? [sequence.entryStepId] : [],
   };
 
-  const steps: WorkflowStepLike[] = sequence.steps.map((step, index) => {
+  const steps: WorkflowStepLike[] = sequence.steps.flatMap((step, index) => {
     const position = step.position ?? { x: 0, y: (index + 1) * 160 };
+
+    if (step.type === 'WORKFLOW_ACTION') {
+      const actionSteps = step.settings.actionSteps as WorkflowStepLike[];
+      const actionStep = actionSteps[0] as WorkflowStepLike;
+      const loopBodySteps = actionSteps.slice(1);
+
+      return [
+        {
+          ...actionStep,
+          name: step.name,
+          position,
+          nextStepIds: step.nextStepIds,
+          settings: { ...actionStep.settings, delayBefore: step.delayBefore },
+        },
+        ...loopBodySteps,
+      ];
+    }
 
     if (step.type === 'SEND_EMAIL') {
       return {

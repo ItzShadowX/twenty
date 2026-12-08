@@ -85,7 +85,10 @@ export const WorkflowEditActionEmailBase = ({
   actionOptions,
 }: WorkflowEditActionEmailBaseProps) => {
   const { t } = useLingui();
-  const { isCampaignWorkflow } = useCampaignIdForCurrentWorkflow();
+  const campaignWorkflow = useCampaignIdForCurrentWorkflow();
+  // Draft Email inside a campaign stays a plain workflow action.
+  const isCampaignWorkflow =
+    campaignWorkflow.isCampaignWorkflow && action.type === 'SEND_EMAIL';
   const { channels: myMessageChannels } = useMyMessageChannels();
   const { unsubscribeTopics } = useUnsubscribeTopics();
   const { triggerApisOAuth } = useTriggerApisOAuth();

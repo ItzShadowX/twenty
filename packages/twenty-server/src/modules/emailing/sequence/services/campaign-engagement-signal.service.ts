@@ -13,6 +13,7 @@ import { buildSystemAuthContext } from 'src/engine/twenty-orm/utils/build-system
 import { WorkspaceOrmManager } from 'src/engine/twenty-orm/workspace-orm.manager';
 import { CAMPAIGN_ENROLLMENT_WAKE_UP_OWNER_TYPE } from 'src/modules/emailing/sequence/constants/campaign-sequence.constants';
 import { CampaignSequenceExecutionService } from 'src/modules/emailing/sequence/services/campaign-sequence-execution.service';
+import { CampaignWorkflowActionService } from 'src/modules/emailing/sequence/services/campaign-workflow-action.service';
 import { CampaignDeliveryWorkspaceEntity } from 'src/modules/emailing/standard-objects/campaign-delivery.workspace-entity';
 import { CampaignEnrollmentWorkspaceEntity } from 'src/modules/emailing/standard-objects/campaign-enrollment.workspace-entity';
 import { MessageCampaignWorkspaceEntity } from 'src/modules/emailing/standard-objects/message-campaign.workspace-entity';
@@ -34,6 +35,7 @@ export class CampaignEngagementSignalService {
     private readonly workspaceOrmManager: WorkspaceOrmManager,
     private readonly pendingWakeUpService: PendingWakeUpService,
     private readonly executionService: CampaignSequenceExecutionService,
+    private readonly workflowActionService: CampaignWorkflowActionService,
   ) {}
 
   async onEmailOpened({
@@ -372,6 +374,13 @@ export class CampaignEngagementSignalService {
     if ((updated.affected ?? 0) === 0) {
       return;
     }
+
+    const enrollment = await enrollmentRepo.findOneBy({ id: enrollmentId });
+
+    await this.workflowActionService.stopRun({
+      workspaceId,
+      context: enrollment?.context,
+    });
 
     await this.pendingWakeUpService.cancel({
       workspaceId,

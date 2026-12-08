@@ -30,6 +30,7 @@ import { CampaignConditionEvaluatorService } from 'src/modules/emailing/sequence
 import { CampaignScheduleWindowService } from 'src/modules/emailing/sequence/services/campaign-schedule-window.service';
 import { CampaignSendPacerService } from 'src/modules/emailing/sequence/services/campaign-send-pacer.service';
 import { CampaignStepDispatchService } from 'src/modules/emailing/sequence/services/campaign-step-dispatch.service';
+import { CampaignWorkflowActionService } from 'src/modules/emailing/sequence/services/campaign-workflow-action.service';
 import { type AdvanceCampaignEnrollmentJobData } from 'src/modules/emailing/sequence/types/advance-campaign-enrollment-job-data.type';
 import { MessageCampaignStatisticsService } from 'src/modules/emailing/services/message-campaign-statistics.service';
 import { CampaignEnrollmentWorkspaceEntity } from 'src/modules/emailing/standard-objects/campaign-enrollment.workspace-entity';
@@ -46,6 +47,9 @@ const NON_TERMINAL_ENROLLMENT_STATUSES: CampaignEnrollmentStatus[] = [
 
 const IMMEDIATE_SEND_THRESHOLD_MS = 2_000;
 const MAX_SYNCHRONOUS_STEPS_PER_JOB = 10;
+const WORKFLOW_RUN_POLL_DELAYS_MS = [
+  3_000, 5_000, 10_000, 30_000, 60_000, 300_000,
+];
 
 @Injectable()
 export class CampaignSequenceExecutionService {
@@ -59,6 +63,7 @@ export class CampaignSequenceExecutionService {
     private readonly sendPacerService: CampaignSendPacerService,
     private readonly conditionEvaluatorService: CampaignConditionEvaluatorService,
     private readonly stepDispatchService: CampaignStepDispatchService,
+    private readonly workflowActionService: CampaignWorkflowActionService,
     private readonly statisticsService: MessageCampaignStatisticsService,
     @InjectMessageQueue(MessageQueue.campaignStepQueue)
     private readonly campaignStepQueueService: MessageQueueService,
@@ -277,6 +282,134 @@ export class CampaignSequenceExecutionService {
           });
 
           currentStepId = matchedBranch.nextStepIds[0] ?? null;
+          currentPhase = null;
+          resumedPurpose = undefined;
+
+          await enrollmentRepo.update(enrollment.id, {
+            status: 'ACTIVE',
+            currentStepId,
+            currentStepPhase: null,
+            nextExecutionAt: null,
+            context,
+            stepHistory,
+          });
+
+          continue;
+        }
+
+        if (step.type === 'WORKFLOW_ACTION') {
+          if (!isDefined(campaign.coreWorkflowId)) {
+            throw new Error(`Campaign ${campaign.id} has no workflow`);
+          }
+
+          const pendingRun =
+            context.pendingWorkflowRun?.stepId === step.id
+              ? context.pendingWorkflowRun
+              : null;
+          let outcome = null;
+          let startError: string | null = null;
+
+          if (isDefined(pendingRun)) {
+            outcome = await this.workflowActionService.readRun({
+              workspaceId: data.workspaceId,
+              workflowRunId: pendingRun.workflowRunId,
+              stepId: step.id,
+            });
+          }
+
+          if (!isDefined(pendingRun) || outcome?.outcome === 'PENDING') {
+            let workflowRunId = pendingRun?.workflowRunId;
+
+            if (!isDefined(workflowRunId)) {
+              try {
+                workflowRunId = await this.workflowActionService.startRun({
+                  workspaceId: data.workspaceId,
+                  coreWorkflowId: campaign.coreWorkflowId,
+                  campaignName: campaign.name,
+                  enrollmentId: enrollment.id,
+                  step,
+                  person,
+                  context,
+                });
+              } catch (error) {
+                startError =
+                  error instanceof Error ? error.message : String(error);
+              }
+            }
+
+            if (isDefined(workflowRunId)) {
+              await this.armWorkflowRunWakeUp({
+                workspaceId: data.workspaceId,
+                campaignId: campaign.id,
+                enrollmentId: enrollment.id,
+                stepId: step.id,
+                workflowRunId,
+                pollCount: pendingRun ? pendingRun.pollCount + 1 : 0,
+                context,
+                stepHistory,
+              });
+
+              return;
+            }
+          }
+
+          const enteredAt = now.toISOString();
+
+          context = { ...context, pendingWorkflowRun: null };
+
+          if (isDefined(startError) || outcome?.outcome === 'FAILED') {
+            const error =
+              startError ??
+              (outcome?.outcome === 'FAILED' ? outcome.error : null);
+
+            stepHistory.push({
+              stepId: step.id,
+              stepType: step.type,
+              status: 'FAILED',
+              enteredAt,
+              finishedAt: enteredAt,
+              error,
+            });
+
+            await enrollmentRepo.update(enrollment.id, {
+              status: 'FAILED',
+              currentStepId: step.id,
+              currentStepPhase: null,
+              completedAt: new Date(),
+              nextExecutionAt: null,
+              exitReason: 'STEP_FAILED',
+              context: { ...context, lastError: error },
+              stepHistory,
+            });
+            await this.refreshCampaignProgress({
+              workspaceId: data.workspaceId,
+              campaignId: campaign.id,
+            });
+
+            return;
+          }
+
+          const isFilteredOut = outcome?.outcome === 'FILTERED_OUT';
+
+          stepHistory.push({
+            stepId: step.id,
+            stepType: step.type,
+            status: isFilteredOut ? 'SKIPPED' : 'COMPLETED',
+            enteredAt,
+            finishedAt: enteredAt,
+          });
+
+          if (outcome?.outcome === 'SUCCEEDED' && isDefined(outcome.result)) {
+            context = {
+              ...context,
+              stepResults: {
+                ...context.stepResults,
+                [step.id]: outcome.result,
+              },
+            };
+          }
+
+          currentStepId = isFilteredOut ? null : (step.nextStepIds[0] ?? null);
           currentPhase = null;
           resumedPurpose = undefined;
 
@@ -531,7 +664,7 @@ export class CampaignSequenceExecutionService {
     workspaceId: string;
     campaign: MessageCampaignWorkspaceEntity;
     enrollment: CampaignEnrollmentWorkspaceEntity;
-    step: Exclude<CampaignStep, { type: 'CONDITION' }>;
+    step: Exclude<CampaignStep, { type: 'CONDITION' | 'WORKFLOW_ACTION' }>;
     person: PersonWorkspaceEntity;
     schedule: CampaignSendingSchedule;
   }) {
@@ -566,6 +699,60 @@ export class CampaignSequenceExecutionService {
           schedule,
         });
     }
+  }
+
+  private async armWorkflowRunWakeUp({
+    workspaceId,
+    campaignId,
+    enrollmentId,
+    stepId,
+    workflowRunId,
+    pollCount,
+    context,
+    stepHistory,
+  }: {
+    workspaceId: string;
+    campaignId: string;
+    enrollmentId: string;
+    stepId: string;
+    workflowRunId: string;
+    pollCount: number;
+    context: CampaignEnrollmentContext;
+    stepHistory: CampaignEnrollmentStepHistoryEntry[];
+  }): Promise<void> {
+    const resumeAt = new Date(
+      Date.now() +
+        WORKFLOW_RUN_POLL_DELAYS_MS[
+          Math.min(pollCount, WORKFLOW_RUN_POLL_DELAYS_MS.length - 1)
+        ],
+    );
+
+    await this.workspaceOrmManager
+      .getRepositoryWithoutPermissionChecks(CampaignEnrollmentWorkspaceEntity, {
+        shouldSkipEventEmission: true,
+      })
+      .update(enrollmentId, {
+        status: 'WAITING_DELAY',
+        currentStepId: stepId,
+        currentStepPhase: 'EXECUTING',
+        nextExecutionAt: resumeAt,
+        context: {
+          ...context,
+          pendingWorkflowRun: { stepId, workflowRunId, pollCount },
+        },
+        stepHistory,
+      });
+
+    await this.pendingWakeUpService.arm({
+      workspaceId,
+      owner: {
+        type: CAMPAIGN_ENROLLMENT_WAKE_UP_OWNER_TYPE,
+        id: enrollmentId,
+        key: `${stepId}:run`,
+      },
+      condition: { type: 'TIME', resumeAt: resumeAt.toISOString() },
+      payload: { campaignId, stepId },
+    });
   }
 
   private async armSendSlotWakeUp({

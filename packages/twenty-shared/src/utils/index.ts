@@ -56,6 +56,7 @@ export {
   campaignConditionPredicateSchema,
   campaignConditionBranchSchema,
   campaignConditionStepSchema,
+  campaignWorkflowActionStepSchema,
   campaignStepSchema,
   campaignSequenceDefinitionSchema,
 } from './campaign/campaign-sequence-schema';
@@ -64,9 +65,11 @@ export type {
   WorkflowStepLike,
 } from './campaign/convert-workflow-campaign-sequence.util';
 export {
+  CAMPAIGN_DELEGATED_WORKFLOW_ACTION_TYPES,
   CAMPAIGN_SUPPORTED_WORKFLOW_ACTION_TYPES,
   findUnsupportedCampaignWorkflowSteps,
   convertWorkflowVersionToCampaignSequence,
+  buildCampaignTriggerSettings,
   convertCampaignSequenceToWorkflowVersionContent,
 } from './campaign/convert-workflow-campaign-sequence.util';
 export type {

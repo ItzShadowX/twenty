@@ -59,7 +59,8 @@ export type CampaignStepType =
   | 'SEND_EMAIL'
   | 'SEND_LINKEDIN_CONNECTION'
   | 'SEND_LINKEDIN_DM'
-  | 'CONDITION';
+  | 'CONDITION'
+  | 'WORKFLOW_ACTION';
 
 export type CampaignStepPosition = {
   x: number;
@@ -163,11 +164,28 @@ export type CampaignConditionStep = CampaignStepBase & {
   settings: CampaignConditionStepSettings;
 };
 
+export type CampaignWorkflowActionDefinition = {
+  id: string;
+  name: string;
+  type: string;
+  valid?: boolean;
+  position?: CampaignStepPosition | null;
+  nextStepIds?: string[] | null;
+  settings?: object;
+};
+
+export type CampaignWorkflowActionStep = CampaignStepBase & {
+  type: 'WORKFLOW_ACTION';
+  // The action itself first, followed by its loop body when it is an iterator.
+  settings: { actionSteps: CampaignWorkflowActionDefinition[] };
+};
+
 export type CampaignStep =
   | CampaignSendEmailStep
   | CampaignSendLinkedInConnectionStep
   | CampaignSendLinkedInDmStep
-  | CampaignConditionStep;
+  | CampaignConditionStep
+  | CampaignWorkflowActionStep;
 
 export type CampaignSequenceDefinition = {
   schemaVersion: number;
@@ -204,10 +222,25 @@ export type CampaignEnrollmentThreadRef = {
   messageThreadId?: string | null;
 };
 
+export type CampaignEnrollmentStarter = {
+  workspaceMemberId: string;
+  firstName: string;
+  lastName: string;
+};
+
+export type CampaignPendingWorkflowRun = {
+  stepId: string;
+  workflowRunId: string;
+  pollCount: number;
+};
+
 export type CampaignEnrollmentContext = {
   stepThreads: Record<string, CampaignEnrollmentThreadRef>;
   retryCount?: number;
   lastError?: string | null;
+  startedBy?: CampaignEnrollmentStarter | null;
+  stepResults?: Record<string, object>;
+  pendingWorkflowRun?: CampaignPendingWorkflowRun | null;
 };
 
 export type CampaignEnrollmentStepHistoryEntry = {

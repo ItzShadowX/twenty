@@ -69,7 +69,7 @@ export const buildDefaultCampaignStep = ({
   isEntryStep = false,
   upstreamStepId,
 }: {
-  type: CampaignStepType;
+  type: Exclude<CampaignStepType, 'WORKFLOW_ACTION'>;
   id?: string;
   isEntryStep?: boolean;
   upstreamStepId?: string;
@@ -250,7 +250,9 @@ export const convertLegacyDraftToOneStepSequence = ({
   });
 };
 
-export const getCampaignStepOutgoingStepIds = (step: CampaignStep): string[] => {
+export const getCampaignStepOutgoingStepIds = (
+  step: CampaignStep,
+): string[] => {
   if (step.type === 'CONDITION') {
     return step.settings.branches.flatMap((branch) => branch.nextStepIds);
   }
