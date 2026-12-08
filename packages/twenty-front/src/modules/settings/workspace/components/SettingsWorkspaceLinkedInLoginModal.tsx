@@ -10,6 +10,7 @@ import {
   useState,
   type WheelEvent,
 } from 'react';
+import { doNotTranslate } from 'twenty-shared/i18n';
 import { isDefined } from 'twenty-shared/utils';
 import { useToast } from 'twenty-ui/components/feedback';
 import {
@@ -38,21 +39,23 @@ import { useAtomComponentStateValue } from '@/ui/utilities/state/jotai/hooks/use
 const POLL_INTERVAL_MS = 250;
 const TYPE_FLUSH_DELAY_MS = 60;
 
-const FORWARDED_SPECIAL_KEYS = new Set([
-  'Enter',
-  'Backspace',
-  'Tab',
-  'Delete',
-  'Escape',
-  'ArrowUp',
-  'ArrowDown',
-  'ArrowLeft',
-  'ArrowRight',
-  'Home',
-  'End',
-  'PageUp',
-  'PageDown',
-]);
+const FORWARDED_SPECIAL_KEYS = new Set(
+  doNotTranslate([
+    'Enter',
+    'Backspace',
+    'Tab',
+    'Delete',
+    'Escape',
+    'ArrowUp',
+    'ArrowDown',
+    'ArrowLeft',
+    'ArrowRight',
+    'Home',
+    'End',
+    'PageUp',
+    'PageDown',
+  ]),
+);
 
 const StyledPopupShell = styled.div`
   background: ${themeCssVariables.background.primary};

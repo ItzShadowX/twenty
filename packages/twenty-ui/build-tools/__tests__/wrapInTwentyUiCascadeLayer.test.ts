@@ -101,13 +101,18 @@ describe('wrapInTwentyUiCascadeLayer', () => {
   });
 
   it('wraps stylesheets when Windows backslash paths are mixed with forward slashes and drive casing', () => {
+    const parsedRoot = postcss.parse('.root { color: red; }');
+
+    if (parsedRoot.source) {
+      parsedRoot.source.input.file =
+        'd:/twenty/packages/twenty-ui/src/primitives/surfaces/Card/CardContent.module.scss';
+    }
+
     const root = postcss([
       wrapInTwentyUiCascadeLayer({
         sourceDirectory: 'D:\\twenty\\packages\\twenty-ui\\src',
       }),
-    ]).process('.root { color: red; }', {
-      from: 'd:/twenty/packages/twenty-ui/src/primitives/surfaces/Card/CardContent.module.scss',
-    }).root;
+    ]).process(parsedRoot).root;
 
     expect(getChildLabels(root)).toEqual(['@layer twenty-ui']);
   });

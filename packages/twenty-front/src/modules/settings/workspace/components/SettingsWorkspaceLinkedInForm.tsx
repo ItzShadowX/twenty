@@ -2,6 +2,7 @@ import { styled } from '@linaria/react';
 import { useLingui } from '@lingui/react/macro';
 import { isNonEmptyString } from '@sniptt/guards';
 import { useState } from 'react';
+import { doNotTranslate } from 'twenty-shared/i18n';
 import { isDefined } from 'twenty-shared/utils';
 import { Section } from 'twenty-ui/components/layout';
 import { IconClock, IconInfoCircle, IconShield } from 'twenty-ui/icon';
@@ -15,9 +16,11 @@ import { SettingsTextInput } from '@/ui/input/components/SettingsTextInput';
 
 const getBrowserTimezone = (): string => {
   try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    return (
+      Intl.DateTimeFormat().resolvedOptions().timeZone || doNotTranslate('UTC')
+    );
   } catch {
-    return 'UTC';
+    return doNotTranslate('UTC');
   }
 };
 
@@ -404,7 +407,7 @@ export const SettingsWorkspaceLinkedInForm = ({
               <SettingsTextInput
                 instanceId="linkedin-timezone"
                 label={t`Timezone (IANA)`}
-                placeholder="America/New_York"
+                placeholder={doNotTranslate('America/New_York')}
                 value={value.timezone}
                 onChange={(nextValue) => updateField('timezone', nextValue)}
                 disabled={disabled}
