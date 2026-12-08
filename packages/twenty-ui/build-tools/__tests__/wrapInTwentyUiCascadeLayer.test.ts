@@ -108,13 +108,15 @@ describe('wrapInTwentyUiCascadeLayer', () => {
         'd:/twenty/packages/twenty-ui/src/primitives/surfaces/Card/CardContent.module.scss';
     }
 
-    const root = postcss([
+    postcss([
       wrapInTwentyUiCascadeLayer({
         sourceDirectory: 'D:\\twenty\\packages\\twenty-ui\\src',
       }),
-    ]).process(parsedRoot).root;
+    ])
+      .process(parsedRoot)
+      .sync();
 
-    expect(getChildLabels(root)).toEqual(['@layer twenty-ui']);
+    expect(getChildLabels(parsedRoot)).toEqual(['@layer twenty-ui']);
   });
 
   it.each([
