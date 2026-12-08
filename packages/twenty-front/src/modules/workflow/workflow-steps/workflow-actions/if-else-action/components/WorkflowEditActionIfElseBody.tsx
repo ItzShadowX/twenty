@@ -24,7 +24,7 @@ import { useStepsOutputSchema } from '@/workflow/workflow-variables/hooks/useSte
 import { styled } from '@linaria/react';
 import { Fragment } from 'react';
 import { type CampaignConditionPredicate } from 'twenty-shared/types';
-import { isDefined } from 'twenty-shared/utils';
+import { isDefined, CAMPAIGN_CONDITION_STEP_NAMES } from 'twenty-shared/utils';
 import { type StepIfElseBranch } from 'twenty-shared/workflow';
 import { IconPlus } from 'twenty-ui/icon';
 import { Button } from 'twenty-ui/primitives/input';
@@ -231,8 +231,18 @@ export const WorkflowEditActionIfElseBody = ({
       branch.id === branchId ? { ...branch, campaignPredicate } : branch,
     );
 
+    const previousKind = branches[0]?.campaignPredicate?.kind;
+    const isNamedAfterCondition =
+      branchId === branches[0]?.id &&
+      isDefined(previousKind) &&
+      action.name === CAMPAIGN_CONDITION_STEP_NAMES[previousKind];
+
     actionOptions.onActionUpdate({
       ...action,
+      name:
+        (isNamedAfterCondition &&
+          CAMPAIGN_CONDITION_STEP_NAMES[campaignPredicate.kind]) ||
+        action.name,
       settings: {
         ...action.settings,
         input: {

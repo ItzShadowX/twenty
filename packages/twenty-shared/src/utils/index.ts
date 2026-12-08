@@ -41,6 +41,7 @@ export {
   getCampaignStepAncestors,
   formatCampaignStepDelayLabel,
 } from './campaign/build-default-campaign-sequence.util';
+export { CAMPAIGN_CONDITION_STEP_NAMES } from './campaign/campaign-condition-step-names';
 export {
   campaignSendingWindowSchema,
   campaignPacingConfigSchema,

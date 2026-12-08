@@ -1,3 +1,4 @@
+import { CampaignConditionMenuItems } from '@/activities/emails/sequence/components/CampaignConditionMenuItems';
 import { useCampaignIdForCurrentWorkflow } from '@/activities/emails/sequence/hooks/useCampaignIdForCurrentWorkflow';
 import { aiEvaluationModelsState } from '@/client-config/states/aiEvaluationModelsState';
 import { isWorkspaceCustomApplication } from '@/applications/utils/isWorkspaceCustomApplication';
@@ -144,10 +145,6 @@ export const SidePanelWorkflowSelectAction = ({
           action.type === 'SEND_LINKEDIN_DM') &&
         isActionEnabled(action),
     );
-    const campaignFlowActions = FLOW_ACTIONS.filter(
-      (action) => action.type === 'IF_ELSE' && isActionEnabled(action),
-    );
-
     return (
       <SidePanelStepListContainer>
         <SidePanelWorkflowSelectStepTitle>
@@ -159,11 +156,15 @@ export const SidePanelWorkflowSelectAction = ({
         />
 
         <SidePanelWorkflowSelectStepTitle>
-          {t`Flow`}
+          {t`Conditions`}
         </SidePanelWorkflowSelectStepTitle>
-        <WorkflowActionMenuItems
-          actions={campaignFlowActions}
-          onClick={handleActionClick}
+        <CampaignConditionMenuItems
+          onSelect={(campaignPredicate) =>
+            onActionSelected({
+              type: 'IF_ELSE',
+              defaultSettings: { input: { campaignPredicate } },
+            })
+          }
         />
       </SidePanelStepListContainer>
     );
