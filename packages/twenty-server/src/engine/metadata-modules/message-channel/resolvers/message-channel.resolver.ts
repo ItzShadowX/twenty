@@ -92,7 +92,6 @@ const EMAIL_GROUP_CHANNEL_ACCESS_POLICY: AccessPolicy = {
 };
 
 @UseInterceptors(MessageChannelGraphqlApiExceptionInterceptor)
-@UsePipes(ResolverValidationPipe)
 @MetadataResolver(() => MessageChannelDTO)
 @UseFilters(AuthGraphqlApiExceptionFilter)
 export class MessageChannelResolver {
@@ -239,6 +238,7 @@ export class MessageChannelResolver {
   }
 
   @Query(() => [MessageChannelDTO])
+  @UsePipes(ResolverValidationPipe)
   @UseGuards(AccessPolicyGuard(MESSAGE_CHANNEL_ACCESS_POLICY))
   @AllowSuspendedWorkspace()
   async myMessageChannels(
@@ -267,6 +267,7 @@ export class MessageChannelResolver {
   }
 
   @Mutation(() => MessageChannelDTO)
+  @UsePipes(ResolverValidationPipe)
   @UseGuards(
     AccessPolicyGuard(MESSAGE_CHANNEL_ACCESS_POLICY),
     CustomPermissionGuard,
@@ -344,6 +345,7 @@ export class MessageChannelResolver {
   }
 
   @Mutation(() => CreateEmailGroupChannelOutput)
+  @UsePipes(ResolverValidationPipe)
   @UseGuards(AccessPolicyGuard(EMAIL_GROUP_CHANNEL_ACCESS_POLICY))
   async createEmailGroupChannel(
     @Args('input') input: CreateEmailGroupChannelInput,
@@ -360,6 +362,7 @@ export class MessageChannelResolver {
   }
 
   @Mutation(() => MessageChannelDTO)
+  @UsePipes(ResolverValidationPipe)
   @UseGuards(AccessPolicyGuard(EMAIL_GROUP_CHANNEL_ACCESS_POLICY))
   async updateEmailGroupChannel(
     @Args('input') input: UpdateEmailGroupChannelInput,
@@ -376,6 +379,7 @@ export class MessageChannelResolver {
   }
 
   @Mutation(() => MessageChannelDTO)
+  @UsePipes(ResolverValidationPipe)
   @UseGuards(AccessPolicyGuard(EMAIL_GROUP_CHANNEL_ACCESS_POLICY))
   async deleteEmailGroupChannel(
     @Args('id', { type: () => UUIDScalarType }) id: string,

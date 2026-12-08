@@ -1,6 +1,8 @@
+import { PIPES_METADATA } from '@nestjs/common/constants';
 import { MessageChannelType } from 'twenty-shared/types';
 
 import { type FlatApplication } from 'src/engine/core-modules/application/types/flat-application.type';
+import { ResolverValidationPipe } from 'src/engine/core-modules/graphql/pipes/resolver-validation.pipe';
 import { type ConnectedAccountEntity } from 'src/engine/metadata-modules/connected-account/entities/connected-account.entity';
 import { type WorkspaceEntity } from 'src/engine/core-modules/workspace/workspace.entity';
 import { type MessageChannelDTO } from 'src/engine/metadata-modules/message-channel/dtos/message-channel.dto';
@@ -28,7 +30,10 @@ describe('MessageChannelResolver connectedAccount', () => {
     reachableConnectedAccount?: Partial<ConnectedAccountEntity> | null;
   } = {}) => {
     const connectedAccountMetadataService = {
-      findById: jest.fn().mockResolvedValue({ id: CONNECTED_ACCOUNT_ID }),
+      findById: jest.fn().mockResolvedValue({
+        id: CONNECTED_ACCOUNT_ID,
+        userWorkspaceId: USER_WORKSPACE_ID,
+      }),
       findByIdAndUserWorkspaceId: jest
         .fn()
         .mockResolvedValue({ id: CONNECTED_ACCOUNT_ID }),
@@ -138,9 +143,7 @@ describe('MessageChannelResolver connectedAccount', () => {
     expect(
       applicationMessageChannelsService.findReachableConnectedAccount,
     ).not.toHaveBeenCalled();
-    expect(
-      connectedAccountMetadataService.findByIdAndUserWorkspaceId,
-    ).toHaveBeenCalledTimes(1);
+    expect(connectedAccountMetadataService.findById).toHaveBeenCalledTimes(1);
   });
 
   it('leaves the email path on user ownership when no application is calling', async () => {
@@ -160,14 +163,9 @@ describe('MessageChannelResolver connectedAccount', () => {
       undefined,
     );
 
-    expect(
-      connectedAccountMetadataService.findByIdAndUserWorkspaceId,
-    ).toHaveBeenCalledTimes(1);
-    expect(
-      connectedAccountMetadataService.findByIdAndUserWorkspaceId,
-    ).toHaveBeenCalledWith({
+    expect(connectedAccountMetadataService.findById).toHaveBeenCalledTimes(1);
+    expect(connectedAccountMetadataService.findById).toHaveBeenCalledWith({
       id: CONNECTED_ACCOUNT_ID,
-      userWorkspaceId: USER_WORKSPACE_ID,
       workspaceId: WORKSPACE_ID,
     });
     expect(
@@ -268,5 +266,44 @@ describe('MessageChannelResolver canStartConversation', () => {
       ),
     ).toBe(false);
     expect(findStartableMessageChannelIds).not.toHaveBeenCalled();
+  });
+});
+
+describe('MessageChannelResolver validation pipe scope', () => {
+  it('applies ResolverValidationPipe to queries and mutations, not @ResolveField parents', () => {
+    const classPipes = Reflect.getMetadata(
+      PIPES_METADATA,
+      MessageChannelResolver,
+    );
+
+    expect(classPipes ?? []).not.toContain(ResolverValidationPipe);
+
+    for (const fieldResolver of [
+      'importProgress',
+      'canStartConversation',
+      'connectedAccount',
+    ] as const) {
+      const methodPipes = Reflect.getMetadata(
+        PIPES_METADATA,
+        MessageChannelResolver.prototype[fieldResolver],
+      );
+
+      expect(methodPipes ?? []).not.toContain(ResolverValidationPipe);
+    }
+
+    for (const operation of [
+      'myMessageChannels',
+      'updateMessageChannel',
+      'createEmailGroupChannel',
+      'updateEmailGroupChannel',
+      'deleteEmailGroupChannel',
+    ] as const) {
+      const methodPipes = Reflect.getMetadata(
+        PIPES_METADATA,
+        MessageChannelResolver.prototype[operation],
+      );
+
+      expect(methodPipes).toContain(ResolverValidationPipe);
+    }
   });
 });
