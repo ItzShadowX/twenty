@@ -1,3 +1,4 @@
+import { useCampaignIdForCurrentWorkflow } from '@/activities/emails/sequence/hooks/useCampaignIdForCurrentWorkflow';
 import { aiEvaluationModelsState } from '@/client-config/states/aiEvaluationModelsState';
 import { isWorkspaceCustomApplication } from '@/applications/utils/isWorkspaceCustomApplication';
 import { currentWorkspaceState } from '@/auth/states/currentWorkspaceState';
@@ -43,6 +44,7 @@ export const SidePanelWorkflowSelectAction = ({
   onActionSelected: (selection: WorkflowActionSelection) => void;
 }) => {
   const { t } = useLingui();
+  const { isCampaignWorkflow } = useCampaignIdForCurrentWorkflow();
 
   const aiEvaluationModels = useAtomStateValue(aiEvaluationModelsState);
   const isJevAvailable = aiEvaluationModels.some(
@@ -133,6 +135,41 @@ export const SidePanelWorkflowSelectAction = ({
       },
     });
   };
+
+  if (isCampaignWorkflow) {
+    const outreachActions = CORE_ACTIONS.filter(
+      (action) =>
+        (action.type === 'SEND_EMAIL' ||
+          action.type === 'SEND_LINKEDIN_CONNECTION' ||
+          action.type === 'SEND_LINKEDIN_DM') &&
+        isActionEnabled(action),
+    );
+    const campaignFlowActions = FLOW_ACTIONS.filter(
+      (action) =>
+        (action.type === 'IF_ELSE' || action.type === 'DELAY') &&
+        isActionEnabled(action),
+    );
+
+    return (
+      <SidePanelStepListContainer>
+        <SidePanelWorkflowSelectStepTitle>
+          {t`Outreach`}
+        </SidePanelWorkflowSelectStepTitle>
+        <WorkflowActionMenuItems
+          actions={outreachActions}
+          onClick={handleActionClick}
+        />
+
+        <SidePanelWorkflowSelectStepTitle>
+          {t`Flow`}
+        </SidePanelWorkflowSelectStepTitle>
+        <WorkflowActionMenuItems
+          actions={campaignFlowActions}
+          onClick={handleActionClick}
+        />
+      </SidePanelStepListContainer>
+    );
+  }
 
   return (
     <SidePanelStepListContainer>

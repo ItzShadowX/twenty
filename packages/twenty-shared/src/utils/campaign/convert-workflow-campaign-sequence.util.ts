@@ -1,0 +1,610 @@
+import {
+  type CampaignConditionBranch,
+  type CampaignConditionPredicate,
+  type CampaignSendEmailStep,
+  type CampaignSendLinkedInConnectionStep,
+  type CampaignSendLinkedInDmStep,
+  type CampaignSequenceDefinition,
+  type CampaignStep,
+  type CampaignStepDelay,
+  type CampaignStepPosition,
+  type StepFilter,
+  type StepFilterGroup,
+} from '@/types';
+import { isDefined } from '@/utils/validation/isDefined';
+
+export const CAMPAIGN_SUPPORTED_WORKFLOW_ACTION_TYPES = [
+  'SEND_EMAIL',
+  'SEND_LINKEDIN_CONNECTION',
+  'SEND_LINKEDIN_DM',
+  'IF_ELSE',
+  'DELAY',
+  'EMPTY',
+] as const;
+
+export type WorkflowTriggerLike = {
+  name?: string;
+  type: string;
+  nextStepIds?: string[] | null;
+  position?: CampaignStepPosition | null;
+  settings?: Record<string, unknown>;
+};
+
+export type WorkflowStepLike = {
+  id: string;
+  name: string;
+  type: string;
+  valid?: boolean;
+  position?: CampaignStepPosition | null;
+  nextStepIds?: string[] | null;
+  settings?: {
+    delayBefore?: CampaignStepDelay;
+    input?: Record<string, unknown>;
+    outputSchema?: Record<string, unknown>;
+    errorHandlingOptions?: {
+      retryOnFailure?: { value: number };
+      continueOnFailure?: { value: boolean };
+    };
+  };
+};
+
+type WorkflowIfElseBranchLike = {
+  id: string;
+  nextStepIds?: string[];
+  filterGroupId?: string;
+  label?: string;
+  campaignPredicate?: CampaignConditionPredicate;
+};
+
+const DEFAULT_ERROR_HANDLING_OPTIONS = {
+  retryOnFailure: { value: 0 },
+  continueOnFailure: { value: false },
+};
+
+const isNonEmptyStr = (value: unknown): value is string =>
+  typeof value === 'string' && value.trim().length > 0;
+
+const normalizeDelay = (
+  delay: CampaignStepDelay | undefined,
+): CampaignStepDelay => delay ?? { mode: 'IMMEDIATE' };
+
+const extractDelayFromWorkflowDelayStep = (
+  step: WorkflowStepLike,
+): CampaignStepDelay => {
+  const input = step.settings?.input ?? {};
+
+  if (input.delayType === 'SCHEDULED_DATE' && isNonEmptyStr(input.scheduledDateTime)) {
+    return {
+      mode: 'UNTIL_DATE',
+      scheduledDate: input.scheduledDateTime,
+    };
+  }
+
+  const duration = (input.duration ?? {}) as {
+    days?: number;
+    hours?: number;
+    minutes?: number;
+  };
+
+  const days = typeof duration.days === 'number' ? Math.max(0, duration.days) : 0;
+  const hours = typeof duration.hours === 'number' ? Math.max(0, duration.hours) : 0;
+  const minutes =
+    typeof duration.minutes === 'number' ? Math.max(0, duration.minutes) : 0;
+
+  if (days === 0 && hours === 0 && minutes === 0) {
+    return { mode: 'IMMEDIATE' };
+  }
+
+  return {
+    mode: 'DURATION',
+    days,
+    hours,
+    minutes,
+    countBusinessDaysOnly: false,
+  };
+};
+
+const mergeDelays = (
+  first: CampaignStepDelay,
+  second: CampaignStepDelay,
+): CampaignStepDelay => {
+  if (first.mode === 'IMMEDIATE') {
+    return second;
+  }
+  if (second.mode === 'IMMEDIATE') {
+    return first;
+  }
+  if (first.mode === 'DURATION' && second.mode === 'DURATION') {
+    return {
+      mode: 'DURATION',
+      days: first.days + second.days,
+      hours: first.hours + second.hours,
+      minutes: first.minutes + second.minutes,
+      countBusinessDaysOnly:
+        first.countBusinessDaysOnly || second.countBusinessDaysOnly,
+    };
+  }
+
+  return second;
+};
+
+const collectBranchFilterSubtree = ({
+  rootFilterGroupId,
+  allGroups,
+  allFilters,
+}: {
+  rootFilterGroupId: string;
+  allGroups: StepFilterGroup[];
+  allFilters: StepFilter[];
+}): { stepFilterGroups: StepFilterGroup[]; stepFilters: StepFilter[] } => {
+  const groupIds = new Set<string>([rootFilterGroupId]);
+  let expanded = true;
+
+  while (expanded) {
+    expanded = false;
+    for (const group of allGroups) {
+      if (
+        isDefined(group.parentStepFilterGroupId) &&
+        groupIds.has(group.parentStepFilterGroupId) &&
+        !groupIds.has(group.id)
+      ) {
+        groupIds.add(group.id);
+        expanded = true;
+      }
+    }
+  }
+
+  return {
+    stepFilterGroups: allGroups.filter((group) => groupIds.has(group.id)),
+    stepFilters: allFilters.filter((filter) =>
+      groupIds.has(filter.stepFilterGroupId),
+    ),
+  };
+};
+
+export const findUnsupportedCampaignWorkflowSteps = (
+  steps: WorkflowStepLike[] | null | undefined,
+): Array<{ id: string; name: string; type: string }> => {
+  const supported = new Set<string>(CAMPAIGN_SUPPORTED_WORKFLOW_ACTION_TYPES);
+
+  return (steps ?? [])
+    .filter((step) => !supported.has(step.type))
+    .map((step) => ({
+      id: step.id,
+      name: step.name,
+      type: step.type,
+    }));
+};
+
+export const convertWorkflowVersionToCampaignSequence = ({
+  trigger,
+  steps,
+}: {
+  trigger: WorkflowTriggerLike | null | undefined;
+  steps: WorkflowStepLike[] | null | undefined;
+}): CampaignSequenceDefinition => {
+  const rawSteps = steps ?? [];
+  const stepById = new Map(rawSteps.map((step) => [step.id, step]));
+
+  // Collapse EMPTY placeholders and standalone DELAY nodes onto their target step's delayBefore
+  const inheritedDelayByStepId = new Map<string, CampaignStepDelay>();
+
+  const resolveNextStepIds = (
+    rawNextStepIds: string[] | null | undefined,
+    visited = new Set<string>(),
+  ): string[] => {
+    const resolved: string[] = [];
+
+    for (const nextId of rawNextStepIds ?? []) {
+      if (visited.has(nextId)) {
+        continue;
+      }
+      const nextStep = stepById.get(nextId);
+      if (!isDefined(nextStep)) {
+        continue;
+      }
+
+      if (nextStep.type === 'EMPTY') {
+        const nextVisited = new Set(visited);
+        nextVisited.add(nextId);
+        resolved.push(
+          ...resolveNextStepIds(nextStep.nextStepIds, nextVisited),
+        );
+        continue;
+      }
+
+      if (nextStep.type === 'DELAY') {
+        const nextVisited = new Set(visited);
+        nextVisited.add(nextId);
+        const delayFromNode = extractDelayFromWorkflowDelayStep(nextStep);
+        const targetIds = resolveNextStepIds(
+          nextStep.nextStepIds,
+          nextVisited,
+        );
+
+        for (const targetId of targetIds) {
+          const existing =
+            inheritedDelayByStepId.get(targetId) ?? { mode: 'IMMEDIATE' };
+          inheritedDelayByStepId.set(
+            targetId,
+            mergeDelays(existing, delayFromNode),
+          );
+          resolved.push(targetId);
+        }
+        continue;
+      }
+
+      resolved.push(nextId);
+    }
+
+    return resolved;
+  };
+
+  const entryStepIds = resolveNextStepIds(trigger?.nextStepIds);
+  const convertedSteps: CampaignStep[] = [];
+
+  for (const step of rawSteps) {
+    if (step.type === 'EMPTY' || step.type === 'DELAY') {
+      continue;
+    }
+
+    const input = step.settings?.input ?? {};
+    const stepDelay = mergeDelays(
+      inheritedDelayByStepId.get(step.id) ?? { mode: 'IMMEDIATE' },
+      normalizeDelay(step.settings?.delayBefore),
+    );
+    const nextStepIds = resolveNextStepIds(step.nextStepIds);
+
+    if (step.type === 'SEND_EMAIL') {
+      const fromAddress = isNonEmptyStr(input.fromAddress)
+        ? input.fromAddress
+        : isNonEmptyStr(input.fromHandle)
+          ? input.fromHandle
+          : null;
+      const connectedAccountId = isNonEmptyStr(input.connectedAccountId)
+        ? input.connectedAccountId
+        : null;
+      const senderType =
+        input.senderType === 'CONNECTED_ACCOUNT' ||
+        input.senderType === 'EMAIL_GROUP'
+          ? input.senderType
+          : isDefined(connectedAccountId)
+            ? 'CONNECTED_ACCOUNT'
+            : 'EMAIL_GROUP';
+
+      const emailStep: CampaignSendEmailStep = {
+        id: step.id,
+        type: 'SEND_EMAIL',
+        name: step.name || 'Send Email',
+        position: step.position ?? null,
+        delayBefore: stepDelay,
+        nextStepIds,
+        settings: {
+          senderType,
+          fromAddress,
+          connectedAccountId,
+          unsubscribeTopicId: isNonEmptyStr(input.unsubscribeTopicId)
+            ? input.unsubscribeTopicId
+            : null,
+          replyToPreviousStepId: isNonEmptyStr(input.replyToPreviousStepId)
+            ? input.replyToPreviousStepId
+            : null,
+          subject: typeof input.subject === 'string' ? input.subject : '',
+          bodyTemplate: typeof input.body === 'string' ? input.body : '',
+          trackOpens:
+            typeof input.trackOpens === 'boolean' ? input.trackOpens : true,
+          trackClicks:
+            typeof input.trackClicks === 'boolean' ? input.trackClicks : true,
+        },
+      };
+
+      convertedSteps.push(emailStep);
+      continue;
+    }
+
+    if (step.type === 'SEND_LINKEDIN_CONNECTION') {
+      const linkedInConnectionStep: CampaignSendLinkedInConnectionStep = {
+        id: step.id,
+        type: 'SEND_LINKEDIN_CONNECTION',
+        name: step.name || 'LinkedIn Connection Request',
+        position: step.position ?? null,
+        delayBefore: stepDelay,
+        nextStepIds,
+        settings: {
+          messageChannelId: isNonEmptyStr(input.messageChannelId)
+            ? input.messageChannelId
+            : null,
+          noteTemplate: typeof input.note === 'string' ? input.note : null,
+          ifAlreadyConnected:
+            input.ifAlreadyConnected === 'CONTINUE'
+              ? 'CONTINUE'
+              : 'SKIP_TO_NEXT',
+        },
+      };
+
+      convertedSteps.push(linkedInConnectionStep);
+      continue;
+    }
+
+    if (step.type === 'SEND_LINKEDIN_DM') {
+      const linkedInDmStep: CampaignSendLinkedInDmStep = {
+        id: step.id,
+        type: 'SEND_LINKEDIN_DM',
+        name: step.name || 'Send LinkedIn Message',
+        position: step.position ?? null,
+        delayBefore: stepDelay,
+        nextStepIds,
+        settings: {
+          messageChannelId: isNonEmptyStr(input.messageChannelId)
+            ? input.messageChannelId
+            : null,
+          bodyTemplate: typeof input.message === 'string' ? input.message : '',
+          ifNotConnected:
+            input.ifNotConnected === 'FAIL_STEP' ? 'FAIL_STEP' : 'SKIP_STEP',
+        },
+      };
+
+      convertedSteps.push(linkedInDmStep);
+      continue;
+    }
+
+    if (step.type === 'IF_ELSE') {
+      const rawBranches = (input.branches ?? []) as WorkflowIfElseBranchLike[];
+      const allGroups = (input.stepFilterGroups ?? []) as StepFilterGroup[];
+      const allFilters = (input.stepFilters ?? []) as StepFilter[];
+
+      const branches: CampaignConditionBranch[] = rawBranches.map(
+        (branch, index) => {
+          const branchNextStepIds = resolveNextStepIds(branch.nextStepIds);
+          const isElse =
+            !isDefined(branch.filterGroupId) &&
+            (!isDefined(branch.campaignPredicate) ||
+              branch.campaignPredicate.kind === 'ELSE');
+
+          if (isElse) {
+            return {
+              id: branch.id,
+              label: branch.label || 'Else',
+              predicate: { kind: 'ELSE' },
+              nextStepIds: branchNextStepIds,
+            };
+          }
+
+          if (isDefined(branch.campaignPredicate)) {
+            return {
+              id: branch.id,
+              label: branch.label || (index === 0 ? 'If' : `Else if ${index}`),
+              predicate: branch.campaignPredicate,
+              nextStepIds: branchNextStepIds,
+            };
+          }
+
+          const subtree = isDefined(branch.filterGroupId)
+            ? collectBranchFilterSubtree({
+                rootFilterGroupId: branch.filterGroupId,
+                allGroups,
+                allFilters,
+              })
+            : { stepFilterGroups: [], stepFilters: [] };
+
+          return {
+            id: branch.id,
+            label: branch.label || (index === 0 ? 'If' : `Else if ${index}`),
+            predicate: {
+              kind: 'PERSON_FIELD_FILTER',
+              stepFilterGroups: subtree.stepFilterGroups,
+              stepFilters: subtree.stepFilters,
+            },
+            nextStepIds: branchNextStepIds,
+          };
+        },
+      );
+
+      if (!branches.some((branch) => branch.predicate.kind === 'ELSE')) {
+        branches.push({
+          id: `${step.id}-else`,
+          label: 'Else',
+          predicate: { kind: 'ELSE' },
+          nextStepIds: [],
+        });
+      }
+
+      convertedSteps.push({
+        id: step.id,
+        type: 'CONDITION',
+        name: step.name || 'If / Else',
+        position: step.position ?? null,
+        delayBefore: stepDelay,
+        nextStepIds: [],
+        settings: { branches },
+      });
+    }
+  }
+
+  const validStepIds = new Set(convertedSteps.map((step) => step.id));
+  const entryStepId =
+    entryStepIds.find((id) => validStepIds.has(id)) ??
+    convertedSteps[0]?.id ??
+    null;
+
+  return {
+    schemaVersion: 1,
+    entryStepId,
+    steps: convertedSteps,
+  };
+};
+
+export const convertCampaignSequenceToWorkflowVersionContent = ({
+  sequence,
+  triggerName = 'Campaign Audience',
+}: {
+  sequence: CampaignSequenceDefinition;
+  triggerName?: string;
+}): {
+  trigger: {
+    name: string;
+    type: 'MANUAL';
+    settings: {
+      availability: { type: 'GLOBAL'; locations: [] };
+      outputSchema: Record<string, never>;
+      icon: string;
+    };
+    position: CampaignStepPosition;
+    nextStepIds: string[];
+  };
+  steps: WorkflowStepLike[];
+} => {
+  const trigger = {
+    name: triggerName,
+    type: 'MANUAL' as const,
+    settings: {
+      availability: { type: 'GLOBAL' as const, locations: [] as [] },
+      outputSchema: {},
+      icon: 'IconUsers',
+    },
+    position: { x: 0, y: 0 },
+    nextStepIds: isDefined(sequence.entryStepId) ? [sequence.entryStepId] : [],
+  };
+
+  const steps: WorkflowStepLike[] = sequence.steps.map((step, index) => {
+    const position = step.position ?? { x: 0, y: (index + 1) * 160 };
+
+    if (step.type === 'SEND_EMAIL') {
+      return {
+        id: step.id,
+        name: step.name,
+        type: 'SEND_EMAIL',
+        valid: true,
+        position,
+        nextStepIds: step.nextStepIds,
+        settings: {
+          delayBefore: step.delayBefore,
+          input: {
+            connectedAccountId: step.settings.connectedAccountId ?? '',
+            fromHandle: step.settings.fromAddress ?? '',
+            recipients: { to: '' },
+            subject: step.settings.subject,
+            body: step.settings.bodyTemplate,
+            senderType: step.settings.senderType,
+            fromAddress: step.settings.fromAddress ?? null,
+            unsubscribeTopicId: step.settings.unsubscribeTopicId ?? null,
+            replyToPreviousStepId: step.settings.replyToPreviousStepId ?? null,
+            trackOpens: step.settings.trackOpens,
+            trackClicks: step.settings.trackClicks,
+          },
+          outputSchema: {},
+          errorHandlingOptions: DEFAULT_ERROR_HANDLING_OPTIONS,
+        },
+      };
+    }
+
+    if (step.type === 'SEND_LINKEDIN_CONNECTION') {
+      return {
+        id: step.id,
+        name: step.name,
+        type: 'SEND_LINKEDIN_CONNECTION',
+        valid: true,
+        position,
+        nextStepIds: step.nextStepIds,
+        settings: {
+          delayBefore: step.delayBefore,
+          input: {
+            messageChannelId: step.settings.messageChannelId ?? '',
+            note: step.settings.noteTemplate ?? '',
+            ifAlreadyConnected: step.settings.ifAlreadyConnected,
+          },
+          outputSchema: {},
+          errorHandlingOptions: DEFAULT_ERROR_HANDLING_OPTIONS,
+        },
+      };
+    }
+
+    if (step.type === 'SEND_LINKEDIN_DM') {
+      return {
+        id: step.id,
+        name: step.name,
+        type: 'SEND_LINKEDIN_DM',
+        valid: true,
+        position,
+        nextStepIds: step.nextStepIds,
+        settings: {
+          delayBefore: step.delayBefore,
+          input: {
+            messageChannelId: step.settings.messageChannelId ?? '',
+            message: step.settings.bodyTemplate,
+            ifNotConnected: step.settings.ifNotConnected,
+          },
+          outputSchema: {},
+          errorHandlingOptions: DEFAULT_ERROR_HANDLING_OPTIONS,
+        },
+      };
+    }
+
+    const stepFilterGroups: StepFilterGroup[] = [];
+    const stepFilters: StepFilter[] = [];
+
+    const branches = step.settings.branches.map((branch) => {
+      if (branch.predicate.kind === 'ELSE') {
+        return {
+          id: branch.id,
+          label: branch.label,
+          nextStepIds: branch.nextStepIds,
+          campaignPredicate: branch.predicate,
+        };
+      }
+
+      const filterGroupId = `${branch.id}-fg`;
+
+      if (branch.predicate.kind === 'PERSON_FIELD_FILTER') {
+        stepFilterGroups.push(...branch.predicate.stepFilterGroups);
+        stepFilters.push(...branch.predicate.stepFilters);
+
+        const rootGroup = branch.predicate.stepFilterGroups.find(
+          (group) => !isDefined(group.parentStepFilterGroupId),
+        );
+
+        return {
+          id: branch.id,
+          label: branch.label,
+          filterGroupId: rootGroup?.id ?? filterGroupId,
+          nextStepIds: branch.nextStepIds,
+          campaignPredicate: branch.predicate,
+        };
+      }
+
+      stepFilterGroups.push({
+        id: filterGroupId,
+        logicalOperator: 'AND' as StepFilterGroup['logicalOperator'],
+      });
+
+      return {
+        id: branch.id,
+        label: branch.label,
+        filterGroupId,
+        nextStepIds: branch.nextStepIds,
+        campaignPredicate: branch.predicate,
+      };
+    });
+
+    return {
+      id: step.id,
+      name: step.name,
+      type: 'IF_ELSE',
+      valid: true,
+      position,
+      nextStepIds: [],
+      settings: {
+        delayBefore: step.delayBefore,
+        input: {
+          stepFilterGroups,
+          stepFilters,
+          branches,
+        },
+        outputSchema: {},
+        errorHandlingOptions: DEFAULT_ERROR_HANDLING_OPTIONS,
+      },
+    };
+  });
+
+  return { trigger, steps };
+};

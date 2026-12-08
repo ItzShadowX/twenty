@@ -11,4 +11,10 @@ export type EmailFormData = {
   body: string;
   files: WorkflowEmailFiles;
   inReplyTo: string;
+  senderType?: 'EMAIL_GROUP' | 'CONNECTED_ACCOUNT';
+  fromAddress?: string | null;
+  unsubscribeTopicId?: string | null;
+  replyToPreviousStepId?: string | null;
+  trackOpens?: boolean;
+  trackClicks?: boolean;
 };

@@ -35,5 +35,11 @@ export const workflowSendEmailActionSettingsSchema =
         ),
       files: workflowEmailFilesSchema.optional(),
       inReplyTo: z.string().trim().optional(),
+      senderType: z.enum(['EMAIL_GROUP', 'CONNECTED_ACCOUNT']).optional(),
+      fromAddress: z.string().nullable().optional(),
+      unsubscribeTopicId: z.string().nullable().optional(),
+      replyToPreviousStepId: z.string().nullable().optional(),
+      trackOpens: z.boolean().optional(),
+      trackClicks: z.boolean().optional(),
     }),
   });

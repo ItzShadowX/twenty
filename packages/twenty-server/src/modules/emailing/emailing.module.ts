@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { forwardRef, Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { CoreCommonApiModule } from 'src/engine/api/common/core-common-api.module';
@@ -10,6 +10,7 @@ import { AddPeopleToMessageListService } from 'src/modules/emailing/services/add
 import { BillingModule } from 'src/engine/core-modules/billing/billing.module';
 import { EmailingDomainModule } from 'src/engine/core-modules/emailing-domain/emailing-domain.module';
 import { ShortLinkModule } from 'src/engine/core-modules/short-link/short-link.module';
+import { CoreWorkflowServicesModule } from 'src/engine/core-modules/workflow/core-workflow-services.module';
 import { LinkedInChannelModule } from 'src/modules/messaging/linkedin/linkedin-channel.module';
 import { PendingWakeUpModule } from 'src/engine/core-modules/pending-wake-up/pending-wake-up.module';
 import { RedisClientModule } from 'src/engine/core-modules/redis-client/redis-client.module';
@@ -103,6 +104,7 @@ import { CampaignStepDispatchService } from 'src/modules/emailing/sequence/servi
     ClickHouseModule,
     MetricsModule,
     ShortLinkModule,
+    forwardRef(() => CoreWorkflowServicesModule),
     LinkedInChannelModule,
     PendingWakeUpModule,
     RedisClientModule,

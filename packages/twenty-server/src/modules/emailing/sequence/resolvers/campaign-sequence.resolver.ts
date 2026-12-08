@@ -11,6 +11,8 @@ import { EmailingDomainGraphqlApiExceptionFilter } from 'src/engine/core-modules
 import { ResolverValidationPipe } from 'src/engine/core-modules/graphql/pipes/resolver-validation.pipe';
 import { UsageLimitGraphqlApiExceptionFilter } from 'src/engine/core-modules/usage-limit/filters/usage-limit-graphql-api-exception.filter';
 import { WorkspaceEntity } from 'src/engine/core-modules/workspace/workspace.entity';
+import { type WorkspaceAuthContext } from 'src/engine/core-modules/auth/types/workspace-auth-context.type';
+import { AuthContext } from 'src/engine/decorators/auth/auth-context.decorator';
 import { AuthUserWorkspaceId } from 'src/engine/decorators/auth/auth-user-workspace-id.decorator';
 import { AuthWorkspace } from 'src/engine/decorators/auth/auth-workspace.decorator';
 import { AccessPolicyGuard } from 'src/engine/guards/access-policy.guard';
@@ -23,6 +25,7 @@ import {
   CampaignEnrollmentItemDTO,
   CampaignSequenceActionOutputDTO,
   CampaignStepMetricsDTO,
+  EnsureMessageCampaignWorkflowOutputDTO,
   LaunchMessageCampaignSequenceInput,
   MessageCampaignSequenceActionInput,
   SaveMessageCampaignSequenceInput,
@@ -44,6 +47,20 @@ export class CampaignSequenceResolver {
     private readonly lifecycleService: CampaignSequenceLifecycleService,
     private readonly workspaceOrmManager: WorkspaceOrmManager,
   ) {}
+
+  @Mutation(() => EnsureMessageCampaignWorkflowOutputDTO)
+  @UseGuards(AccessPolicyGuard(MESSAGE_CAMPAIGN_WRITE_ACCESS_POLICY))
+  async ensureMessageCampaignWorkflow(
+    @Args('input') input: MessageCampaignSequenceActionInput,
+    @AuthWorkspace() currentWorkspace: WorkspaceEntity,
+    @AuthContext() authContext: WorkspaceAuthContext,
+  ): Promise<EnsureMessageCampaignWorkflowOutputDTO> {
+    return this.lifecycleService.ensureCampaignWorkflow({
+      workspaceId: currentWorkspace.id,
+      authContext,
+      campaignId: input.campaignId,
+    });
+  }
 
   @Mutation(() => CampaignSequenceActionOutputDTO)
   @UseGuards(AccessPolicyGuard(MESSAGE_CAMPAIGN_WRITE_ACCESS_POLICY))

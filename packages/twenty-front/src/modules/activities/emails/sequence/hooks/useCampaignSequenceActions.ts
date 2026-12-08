@@ -9,6 +9,7 @@ import { useToast } from 'twenty-ui/components/feedback';
 
 import {
   CANCEL_MESSAGE_CAMPAIGN_SEQUENCE,
+  ENSURE_MESSAGE_CAMPAIGN_WORKFLOW,
   LAUNCH_MESSAGE_CAMPAIGN_SEQUENCE,
   PAUSE_MESSAGE_CAMPAIGN_SEQUENCE,
   RESUME_MESSAGE_CAMPAIGN_SEQUENCE,
@@ -28,6 +29,13 @@ export const useCampaignSequenceActions = () => {
   const { enqueueToast } = useToast();
   const { upsertRecordsInStore } = useUpsertRecordsInStore();
 
+  const [ensureWorkflowMutation, { loading: isEnsuringWorkflow }] =
+    useMutation<{
+      ensureMessageCampaignWorkflow: {
+        coreWorkflowId: string;
+        coreWorkflowVersionId: string;
+      };
+    }>(ENSURE_MESSAGE_CAMPAIGN_WORKFLOW);
   const [saveMutation, { loading: isSaving }] = useMutation<{
     saveMessageCampaignSequence: ActionOutput;
   }>(SAVE_MESSAGE_CAMPAIGN_SEQUENCE);
@@ -44,6 +52,40 @@ export const useCampaignSequenceActions = () => {
     cancelMessageCampaignSequence: ActionOutput;
   }>(CANCEL_MESSAGE_CAMPAIGN_SEQUENCE);
 
+  const ensureCampaignWorkflow = async (
+    campaignId: string,
+  ): Promise<{
+    coreWorkflowId: string;
+    coreWorkflowVersionId: string;
+  } | null> => {
+    try {
+      const result = await ensureWorkflowMutation({
+        variables: { input: { campaignId } },
+      });
+
+      const output = result.data?.ensureMessageCampaignWorkflow ?? null;
+
+      if (output) {
+        upsertRecordsInStore({
+          partialRecords: [
+            {
+              __typename: 'MessageCampaign',
+              id: campaignId,
+              mode: 'SEQUENCE',
+              coreWorkflowId: output.coreWorkflowId,
+            },
+          ],
+        });
+      }
+
+      return output;
+    } catch (error) {
+      enqueueToast(getToastOptionsFromError({ error }));
+
+      return null;
+    }
+  };
+
   const saveSequence = async ({
     campaignId,
     sequenceDefinition,
@@ -51,7 +93,7 @@ export const useCampaignSequenceActions = () => {
     silent = false,
   }: {
     campaignId: string;
-    sequenceDefinition: CampaignSequenceDefinition;
+    sequenceDefinition?: CampaignSequenceDefinition | null;
     sendingSchedule?: CampaignSendingSchedule | null;
     silent?: boolean;
   }): Promise<boolean> => {
@@ -60,7 +102,7 @@ export const useCampaignSequenceActions = () => {
         variables: {
           input: {
             campaignId,
-            sequenceDefinition,
+            ...(sequenceDefinition !== undefined ? { sequenceDefinition } : {}),
             ...(sendingSchedule !== undefined ? { sendingSchedule } : {}),
           },
         },
@@ -72,14 +114,14 @@ export const useCampaignSequenceActions = () => {
             __typename: 'MessageCampaign',
             id: campaignId,
             mode: 'SEQUENCE',
-            sequenceDefinition,
+            ...(sequenceDefinition !== undefined ? { sequenceDefinition } : {}),
             ...(sendingSchedule !== undefined ? { sendingSchedule } : {}),
           },
         ],
       });
 
       if (!silent) {
-        enqueueToast({ status: 'success', children: t`Sequence saved` });
+        enqueueToast({ status: 'success', children: t`Campaign settings saved` });
       }
 
       return true;
@@ -213,11 +255,13 @@ export const useCampaignSequenceActions = () => {
   };
 
   return {
+    ensureCampaignWorkflow,
     saveSequence,
     launchSequence,
     pauseSequence,
     resumeSequence,
     cancelSequence,
+    isEnsuringWorkflow,
     isSaving,
     isLaunching,
     isPausing,

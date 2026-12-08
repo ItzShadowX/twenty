@@ -59,6 +59,16 @@ export {
   campaignSequenceDefinitionSchema,
 } from './campaign/campaign-sequence-schema';
 export type {
+  WorkflowTriggerLike,
+  WorkflowStepLike,
+} from './campaign/convert-workflow-campaign-sequence.util';
+export {
+  CAMPAIGN_SUPPORTED_WORKFLOW_ACTION_TYPES,
+  findUnsupportedCampaignWorkflowSteps,
+  convertWorkflowVersionToCampaignSequence,
+  convertCampaignSequenceToWorkflowVersionContent,
+} from './campaign/convert-workflow-campaign-sequence.util';
+export type {
   CampaignSequenceValidationIssueCode,
   CampaignSequenceValidationIssue,
 } from './campaign/validate-campaign-sequence.util';

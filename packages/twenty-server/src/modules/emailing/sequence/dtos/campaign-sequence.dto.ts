@@ -15,8 +15,9 @@ export class SaveMessageCampaignSequenceInput {
   @IsUUID()
   campaignId: string;
 
-  @Field(() => GraphQLJSON)
-  sequenceDefinition: CampaignSequenceDefinition;
+  @Field(() => GraphQLJSON, { nullable: true })
+  @IsOptional()
+  sequenceDefinition?: CampaignSequenceDefinition | null;
 
   @Field(() => GraphQLJSON, { nullable: true })
   @IsOptional()
@@ -47,6 +48,15 @@ export class StopCampaignEnrollmentInput {
   @Field(() => UUIDScalarType)
   @IsUUID()
   enrollmentId: string;
+}
+
+@ObjectType('EnsureMessageCampaignWorkflowOutput')
+export class EnsureMessageCampaignWorkflowOutputDTO {
+  @Field(() => UUIDScalarType)
+  coreWorkflowId: string;
+
+  @Field(() => UUIDScalarType)
+  coreWorkflowVersionId: string;
 }
 
 @ObjectType('CampaignSequenceActionOutput')

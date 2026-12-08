@@ -14,10 +14,7 @@ import { Text } from 'twenty-ui/primitives/typography';
 import { themeCssVariables } from 'twenty-ui/theme';
 
 import { useCampaignSequenceActions } from '@/activities/emails/sequence/hooks/useCampaignSequenceActions';
-import {
-  resolveCampaignSchedule,
-  resolveCampaignSequence,
-} from '@/activities/emails/sequence/utils/campaignSequenceGraph.util';
+import { resolveCampaignSchedule } from '@/activities/emails/sequence/utils/campaignSequenceGraph.util';
 import { type MessageCampaign } from '@/activities/emails/types/MessageCampaign';
 import { useCreateOneRecord } from '@/object-record/hooks/useCreateOneRecord';
 import { useFindOneRecord } from '@/object-record/hooks/useFindOneRecord';
@@ -132,7 +129,7 @@ export const SidePanelCampaignScheduleSettingsPage = () => {
   return <CampaignScheduleSettingsForm key={campaign.id} campaign={campaign} />;
 };
 
-const CampaignScheduleSettingsForm = ({
+export const CampaignScheduleSettingsForm = ({
   campaign,
 }: {
   campaign: MessageCampaign;
@@ -191,7 +188,6 @@ const CampaignScheduleSettingsForm = ({
 
     const ok = await saveSequence({
       campaignId: campaign.id,
-      sequenceDefinition: resolveCampaignSequence(campaign),
       sendingSchedule: schedule,
     });
 

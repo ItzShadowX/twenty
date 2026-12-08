@@ -289,6 +289,44 @@ export class CoreWorkflowMutationWorkspaceService {
     }
   }
 
+  async createSystemWorkflowWithInitialContent({
+    workspaceId,
+    authContext,
+    name,
+    trigger,
+    steps,
+  }: {
+    workspaceId: string;
+    authContext: WorkspaceAuthContext | undefined;
+    name: string;
+    trigger: WorkflowTrigger | null;
+    steps: WorkflowAction[] | null;
+  }): Promise<CreatedCoreWorkflow> {
+    const coreWorkflow = await this.createWorkflow({
+      workspaceId,
+      authContext,
+      name,
+      isSystem: true,
+    });
+
+    try {
+      const coreWorkflowVersionId = await this.writeInitialDraftContent({
+        workspaceId,
+        coreWorkflowId: coreWorkflow.id,
+        trigger,
+        steps,
+      });
+
+      return { coreWorkflow, coreWorkflowVersionId };
+    } catch (error) {
+      await this.workflowCoreSyncService.deleteFromCore(workspaceId, [
+        coreWorkflow.id,
+      ]);
+
+      throw error;
+    }
+  }
+
   private async writeInitialDraftContent({
     workspaceId,
     coreWorkflowId,
@@ -526,11 +564,13 @@ export class CoreWorkflowMutationWorkspaceService {
     authContext,
     name,
     isPrivate,
+    isSystem,
   }: {
     workspaceId: string;
     authContext: WorkspaceAuthContext | undefined;
     name?: string;
     isPrivate?: boolean;
+    isSystem?: boolean;
   }): Promise<CoreWorkflowDTO> {
     const { workspaceCustomFlatApplication } =
       await this.applicationService.findWorkspaceTwentyStandardAndCustomApplicationOrThrow(
@@ -544,7 +584,7 @@ export class CoreWorkflowMutationWorkspaceService {
       name: name ?? null,
       universalIdentifier: uuidv4(),
       workspaceWorkflowId: null,
-      isSystem: false,
+      isSystem: isSystem ?? false,
       isPrivate: isPrivate ?? false,
       createdByUserWorkspaceId:
         getUserWorkspaceIdFromAuthContext(authContext) ?? null,

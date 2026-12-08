@@ -1,0 +1,184 @@
+import {
+  convertCampaignSequenceToWorkflowVersionContent,
+  convertWorkflowVersionToCampaignSequence,
+  findUnsupportedCampaignWorkflowSteps,
+} from '@/utils/campaign/convert-workflow-campaign-sequence.util';
+import { type CampaignSequenceDefinition } from '@/types';
+
+describe('convertWorkflowVersionToCampaignSequence', () => {
+  it('round-trips a multi-step email -> condition -> LinkedIn sequence', () => {
+    const original: CampaignSequenceDefinition = {
+      schemaVersion: 1,
+      entryStepId: 'step-email-1',
+      steps: [
+        {
+          id: 'step-email-1',
+          type: 'SEND_EMAIL',
+          name: 'Intro Email',
+          position: { x: 0, y: 160 },
+          delayBefore: { mode: 'IMMEDIATE' },
+          nextStepIds: ['step-cond-1'],
+          settings: {
+            senderType: 'EMAIL_GROUP',
+            fromAddress: 'outreach@acme.com',
+            connectedAccountId: null,
+            unsubscribeTopicId: null,
+            replyToPreviousStepId: null,
+            subject: 'Hi {{person.firstName}}',
+            bodyTemplate: '<p>Quick question</p>',
+            trackOpens: true,
+            trackClicks: true,
+          },
+        },
+        {
+          id: 'step-cond-1',
+          type: 'CONDITION',
+          name: 'Opened Email?',
+          position: { x: 0, y: 320 },
+          delayBefore: {
+            mode: 'DURATION',
+            days: 2,
+            hours: 0,
+            minutes: 0,
+            countBusinessDaysOnly: true,
+          },
+          nextStepIds: [],
+          settings: {
+            branches: [
+              {
+                id: 'branch-if',
+                label: 'Opened',
+                predicate: {
+                  kind: 'EMAIL_OPENED',
+                  targetStepId: 'step-email-1',
+                },
+                nextStepIds: ['step-li-conn'],
+              },
+              {
+                id: 'branch-else',
+                label: 'Else',
+                predicate: { kind: 'ELSE' },
+                nextStepIds: [],
+              },
+            ],
+          },
+        },
+        {
+          id: 'step-li-conn',
+          type: 'SEND_LINKEDIN_CONNECTION',
+          name: 'Connect on LinkedIn',
+          position: { x: -120, y: 480 },
+          delayBefore: { mode: 'IMMEDIATE' },
+          nextStepIds: ['step-li-dm'],
+          settings: {
+            messageChannelId: '550e8400-e29b-41d4-a716-446655440000',
+            noteTemplate: 'Saw you read my note!',
+            ifAlreadyConnected: 'SKIP_TO_NEXT',
+          },
+        },
+        {
+          id: 'step-li-dm',
+          type: 'SEND_LINKEDIN_DM',
+          name: 'Follow-up DM',
+          position: { x: -120, y: 640 },
+          delayBefore: {
+            mode: 'DURATION',
+            days: 2,
+            hours: 0,
+            minutes: 0,
+            countBusinessDaysOnly: false,
+          },
+          nextStepIds: [],
+          settings: {
+            messageChannelId: '550e8400-e29b-41d4-a716-446655440000',
+            bodyTemplate: 'Thanks for connecting!',
+            ifNotConnected: 'SKIP_STEP',
+          },
+        },
+      ],
+    };
+
+    const workflowContent = convertCampaignSequenceToWorkflowVersionContent({
+      sequence: original,
+    });
+    const roundTripped = convertWorkflowVersionToCampaignSequence(workflowContent);
+
+    expect(roundTripped).toEqual(original);
+  });
+
+  it('folds standalone DELAY nodes and skips EMPTY placeholders', () => {
+    const sequence = convertWorkflowVersionToCampaignSequence({
+      trigger: {
+        type: 'MANUAL',
+        nextStepIds: ['email-1'],
+      },
+      steps: [
+        {
+          id: 'email-1',
+          name: 'Email 1',
+          type: 'SEND_EMAIL',
+          nextStepIds: ['delay-1'],
+          settings: {
+            input: {
+              connectedAccountId: 'acc-1',
+              fromHandle: 'alice@acme.com',
+              subject: 'Hello',
+              body: 'Body',
+            },
+          },
+        },
+        {
+          id: 'delay-1',
+          name: 'Wait 3 days',
+          type: 'DELAY',
+          nextStepIds: ['empty-1'],
+          settings: {
+            input: {
+              delayType: 'DURATION',
+              duration: { days: 3, hours: 0, minutes: 0 },
+            },
+          },
+        },
+        {
+          id: 'empty-1',
+          name: 'Empty',
+          type: 'EMPTY',
+          nextStepIds: ['dm-1'],
+          settings: { input: {} },
+        },
+        {
+          id: 'dm-1',
+          name: 'DM 1',
+          type: 'SEND_LINKEDIN_DM',
+          nextStepIds: [],
+          settings: {
+            input: {
+              messageChannelId: 'chan-1',
+              message: 'Following up',
+            },
+          },
+        },
+      ],
+    });
+
+    expect(sequence.entryStepId).toBe('email-1');
+    expect(sequence.steps).toHaveLength(2);
+    expect(sequence.steps[0].nextStepIds).toEqual(['dm-1']);
+    expect(sequence.steps[1].delayBefore).toEqual({
+      mode: 'DURATION',
+      days: 3,
+      hours: 0,
+      minutes: 0,
+      countBusinessDaysOnly: false,
+    });
+  });
+
+  it('detects unsupported workflow actions', () => {
+    const unsupported = findUnsupportedCampaignWorkflowSteps([
+      { id: '1', name: 'Email', type: 'SEND_EMAIL' },
+      { id: '2', name: 'Code', type: 'CODE' },
+    ]);
+
+    expect(unsupported).toEqual([{ id: '2', name: 'Code', type: 'CODE' }]);
+  });
+});

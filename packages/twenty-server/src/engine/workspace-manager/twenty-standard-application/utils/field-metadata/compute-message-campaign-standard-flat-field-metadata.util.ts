@@ -710,6 +710,25 @@ export const buildMessageCampaignStandardFlatFieldMetadatas = ({
         ],
       },
     }),
+    coreWorkflowId: createStandardFieldFlatMetadata({
+      ...base,
+      context: {
+        fieldName: 'coreWorkflowId',
+        type: FieldMetadataType.UUID,
+        label: i18nLabel(
+          msg({ message: `Workflow ID`, context: 'fieldMetadata.label' }),
+        ),
+        description: i18nLabel(
+          msg({
+            message: `Backing core workflow backing this campaign sequence`,
+            context: 'fieldMetadata.description',
+          }),
+        ),
+        icon: 'IconSettingsAutomation',
+        isNullable: true,
+        isUIEditable: false,
+      },
+    }),
     sequenceDefinition: createStandardFieldFlatMetadata({
       ...base,
       context: {

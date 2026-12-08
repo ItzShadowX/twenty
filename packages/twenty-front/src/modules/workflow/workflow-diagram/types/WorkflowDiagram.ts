@@ -11,6 +11,7 @@ import {
   type Node,
   type Position,
 } from '@xyflow/react';
+import { type CampaignStepDelay } from 'twenty-shared/types';
 import { type StepStatus } from 'twenty-shared/workflow';
 
 export type WorkflowDiagramStepNode = Node<WorkflowDiagramStepNodeData>;
@@ -64,6 +65,7 @@ export type WorkflowDiagramStepNodeData =
       actionType: WorkflowActionType;
       name: string;
       logicFunctionId?: string;
+      delayBefore?: CampaignStepDelay;
       runStatus?: WorkflowRunStepStatus;
       hasNextStepIds: boolean;
       stepId: string;

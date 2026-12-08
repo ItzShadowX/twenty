@@ -18,6 +18,7 @@ export class MessageCampaignWorkspaceEntity extends BaseWorkspaceEntity {
   fromAddress: EmailsMetadata | null;
   status: string;
   mode: CampaignMode;
+  coreWorkflowId: string | null;
   sequenceDefinition: CampaignSequenceDefinition | null;
   publishedSequenceDefinition: CampaignSequenceDefinition | null;
   sequenceVersionNumber: number;

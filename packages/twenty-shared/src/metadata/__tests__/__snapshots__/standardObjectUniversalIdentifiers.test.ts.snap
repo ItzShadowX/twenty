@@ -2137,6 +2137,9 @@ exports[`STANDARD_OBJECTS universal identifiers should never change without an e
       "completedEnrollmentCount": {
         "universalIdentifier": "4ef7fa04-0bad-406f-8a0c-79848ed72878",
       },
+      "coreWorkflowId": {
+        "universalIdentifier": "f3b72e19-6c44-4d8a-9b21-8e5c0a4d7192",
+      },
       "createdAt": {
         "universalIdentifier": "4260eb89-0d55-5078-a6e5-5768781111ba",
       },

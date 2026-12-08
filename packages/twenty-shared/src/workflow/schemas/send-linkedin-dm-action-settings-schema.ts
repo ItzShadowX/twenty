@@ -9,5 +9,6 @@ export const workflowSendLinkedInDmActionSettingsSchema =
       recipientPersonId: z.string().optional(),
       recipientLinkedInUrl: z.string().optional(),
       message: z.string(),
+      ifNotConnected: z.enum(['SKIP_STEP', 'FAIL_STEP']).optional(),
     }),
   });

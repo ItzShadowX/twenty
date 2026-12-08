@@ -16,6 +16,7 @@ export type MessageCampaign = {
   listId: string | null;
   status: MessageCampaignStatus;
   mode?: CampaignMode | null;
+  coreWorkflowId?: string | null;
   sequenceDefinition?: CampaignSequenceDefinition | null;
   publishedSequenceDefinition?: CampaignSequenceDefinition | null;
   sequenceVersionNumber?: number | null;

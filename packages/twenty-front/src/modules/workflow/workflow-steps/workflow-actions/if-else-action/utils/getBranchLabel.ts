@@ -12,6 +12,27 @@ export const getBranchLabel = ({
   totalBranches: number;
   branch?: StepIfElseBranch;
 }): MessageDescriptor => {
+  const campaignPredicate = branch?.campaignPredicate;
+
+  if (isDefined(campaignPredicate)) {
+    switch (campaignPredicate.kind) {
+      case 'EMAIL_OPENED':
+        return msg`Email opened`;
+      case 'LINK_CLICKED':
+        return msg`Link clicked`;
+      case 'REPLIED':
+        return msg`Replied`;
+      case 'LINKEDIN_CONNECTION_ACCEPTED':
+        return msg`Connection accepted`;
+      case 'HAS_LINKEDIN_PROFILE':
+        return msg`Has LinkedIn`;
+      case 'ELSE':
+        return msg`else`;
+      case 'PERSON_FIELD_FILTER':
+        break;
+    }
+  }
+
   if (branchIndex === 0) {
     return msg`if`;
   }

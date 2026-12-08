@@ -40,8 +40,6 @@ export enum SidePanelPages {
   RecordUpdateForm = 'record-update-form',
   SendCampaign = 'send-campaign',
   SendCampaignTest = 'send-campaign-test',
-  CampaignStepCreate = 'campaign-step-create',
-  CampaignStepEdit = 'campaign-step-edit',
   CampaignScheduleSettings = 'campaign-schedule-settings',
   CampaignEnrollmentDetail = 'campaign-enrollment-detail',
   AddToMessageList = 'add-to-message-list',

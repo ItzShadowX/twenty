@@ -24,9 +24,11 @@ import { useWorkflowNodeLabel } from '@/workflow/workflow-diagram/workflow-nodes
 import { isNodeTitleHighlighted } from '@/workflow/workflow-diagram/workflow-nodes/utils/isNodeTitleHighlighted';
 import { Position } from '@xyflow/react';
 import { useContext } from 'react';
-import { isDefined } from 'twenty-shared/utils';
+import { formatCampaignStepDelayLabel, isDefined } from 'twenty-shared/utils';
 import { doNotTranslate } from 'twenty-shared/i18n';
+import { IconClock } from 'twenty-ui/icon';
 import { useIcons } from 'twenty-ui/icon/provider';
+import { Tag } from 'twenty-ui/primitives/data-display';
 
 export const WorkflowDiagramStepNodeReadonly = ({
   id,
@@ -90,6 +92,12 @@ export const WorkflowDiagramStepNodeReadonly = ({
   });
 
   const nodeLabel = useWorkflowNodeLabel(data);
+  const delayLabel =
+    data.nodeType === 'action' &&
+    isDefined(data.delayBefore) &&
+    data.delayBefore.mode !== 'IMMEDIATE'
+      ? formatCampaignStepDelayLabel(data.delayBefore)
+      : null;
 
   return (
     <>
@@ -109,6 +117,11 @@ export const WorkflowDiagramStepNodeReadonly = ({
             <WorkflowNodeLabel selected={selected}>
               {nodeLabel}
             </WorkflowNodeLabel>
+            {isDefined(delayLabel) && (
+              <Tag color="gray" startIcon={<IconClock size={12} />}>
+                {delayLabel}
+              </Tag>
+            )}
           </WorkflowNodeLabelWithCounterPart>
 
           <WorkflowNodeTitle

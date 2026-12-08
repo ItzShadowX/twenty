@@ -1001,6 +1001,9 @@ export const STANDARD_OBJECT_FIELDS = {
     mode: {
       universalIdentifier: 'ee7793c1-95cd-4796-b6a5-ebe3d3526d43',
     },
+    coreWorkflowId: {
+      universalIdentifier: 'f3b72e19-6c44-4d8a-9b21-8e5c0a4d7192',
+    },
     sequenceDefinition: {
       universalIdentifier: '8958dbfc-f5f1-48a9-a76e-5bdc8f4341bf',
     },

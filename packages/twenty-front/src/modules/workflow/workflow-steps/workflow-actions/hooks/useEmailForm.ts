@@ -33,6 +33,13 @@ export const useEmailForm = ({
         serializePlainTextAsAdvancedTextEditorDocument(''),
       files: action.settings.input.files ?? [],
       inReplyTo: action.settings.input.inReplyTo ?? '',
+      senderType: action.settings.input.senderType,
+      fromAddress: action.settings.input.fromAddress ?? null,
+      unsubscribeTopicId: action.settings.input.unsubscribeTopicId ?? null,
+      replyToPreviousStepId:
+        action.settings.input.replyToPreviousStepId ?? null,
+      trackOpens: action.settings.input.trackOpens ?? true,
+      trackClicks: action.settings.input.trackClicks ?? true,
     };
   });
 
@@ -53,6 +60,24 @@ export const useEmailForm = ({
           body: formData.body,
           files: formData.files,
           inReplyTo: formData.inReplyTo,
+          ...(formData.senderType !== undefined
+            ? { senderType: formData.senderType }
+            : {}),
+          ...(formData.fromAddress !== undefined
+            ? { fromAddress: formData.fromAddress }
+            : {}),
+          ...(formData.unsubscribeTopicId !== undefined
+            ? { unsubscribeTopicId: formData.unsubscribeTopicId }
+            : {}),
+          ...(formData.replyToPreviousStepId !== undefined
+            ? { replyToPreviousStepId: formData.replyToPreviousStepId }
+            : {}),
+          ...(formData.trackOpens !== undefined
+            ? { trackOpens: formData.trackOpens }
+            : {}),
+          ...(formData.trackClicks !== undefined
+            ? { trackClicks: formData.trackClicks }
+            : {}),
         },
       },
     });

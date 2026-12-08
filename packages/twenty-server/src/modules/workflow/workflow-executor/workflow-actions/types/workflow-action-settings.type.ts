@@ -1,3 +1,5 @@
+import { type CampaignStepDelay } from 'twenty-shared/types';
+
 import { type OutputSchema } from 'src/modules/workflow/workflow-builder/workflow-schema/types/output-schema.type';
 import { type WorkflowAiAgentActionSettings } from 'src/modules/workflow/workflow-executor/workflow-actions/ai-agent/types/workflow-ai-agent-action-settings.type';
 import { type WorkflowCodeActionSettings } from 'src/modules/workflow/workflow-executor/workflow-actions/code/types/workflow-code-action-settings.type';
@@ -25,6 +27,7 @@ import {
 
 export type BaseWorkflowActionSettings = {
   outputSchema: OutputSchema;
+  delayBefore?: CampaignStepDelay;
   errorHandlingOptions: {
     retryOnFailure: {
       value: number;

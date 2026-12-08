@@ -1,5 +1,16 @@
 import { gql } from '@apollo/client';
 
+export const ENSURE_MESSAGE_CAMPAIGN_WORKFLOW = gql`
+  mutation EnsureMessageCampaignWorkflow(
+    $input: MessageCampaignSequenceActionInput!
+  ) {
+    ensureMessageCampaignWorkflow(input: $input) {
+      coreWorkflowId
+      coreWorkflowVersionId
+    }
+  }
+`;
+
 export const SAVE_MESSAGE_CAMPAIGN_SEQUENCE = gql`
   mutation SaveMessageCampaignSequence(
     $input: SaveMessageCampaignSequenceInput!
