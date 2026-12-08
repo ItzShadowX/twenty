@@ -116,8 +116,11 @@ export const SendLinkedInConnectionCommandButton = ({
   const instanceId = useId();
   const { commandMenuContextApi, isInPreviewMode } =
     useContext(CommandMenuContext);
-  const { channels, loading: channelsLoading, hasLoaded: channelsHasLoaded } =
-    useMyMessageChannels();
+  const {
+    channels,
+    loading: channelsLoading,
+    hasLoaded: channelsHasLoaded,
+  } = useMyMessageChannels();
   const { sendLinkedInConnectionRequest, loading } =
     useSendLinkedInConnectionRequest();
   const { openDialog, closeDialog } = useDialog();
@@ -163,10 +166,11 @@ export const SendLinkedInConnectionCommandButton = ({
         ConnectedAccountProvider.LINKEDIN && channel.isSyncEnabled,
   );
 
-  const effectiveChannelId =
-    activeLinkedInChannels.some((ch) => ch.id === selectedChannelId)
-      ? selectedChannelId
-      : (activeLinkedInChannels[0]?.id ?? '');
+  const effectiveChannelId = activeLinkedInChannels.some(
+    (ch) => ch.id === selectedChannelId,
+  )
+    ? selectedChannelId
+    : (activeLinkedInChannels[0]?.id ?? '');
 
   const linkedInUrl =
     recordStore?.linkedinLink?.primaryLinkUrl ??

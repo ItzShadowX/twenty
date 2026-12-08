@@ -38,8 +38,11 @@ export const SendLinkedInMessageCommandButton = ({
   const { t } = useLingui();
   const { commandMenuContextApi, isInPreviewMode } =
     useContext(CommandMenuContext);
-  const { channels, loading: channelsLoading, hasLoaded: channelsHasLoaded } =
-    useMyMessageChannels();
+  const {
+    channels,
+    loading: channelsLoading,
+    hasLoaded: channelsHasLoaded,
+  } = useMyMessageChannels();
   const { openStartAppConversationInSidePanel } =
     useOpenStartAppConversationInSidePanel();
   const { enqueueToast } = useToast();

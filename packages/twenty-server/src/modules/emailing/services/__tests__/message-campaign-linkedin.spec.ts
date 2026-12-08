@@ -38,7 +38,9 @@ describe('LinkedIn Campaigns', () => {
   });
 
   it('renders per-person variables and dispatches LinkedIn campaign batches via LinkedInMessageSendService', async () => {
-    const executeRaw = jest.fn().mockResolvedValue([{ id: 'del-1' }, { id: 'del-2' }]);
+    const executeRaw = jest
+      .fn()
+      .mockResolvedValue([{ id: 'del-1' }, { id: 'del-2' }]);
     const updateDelivery = jest.fn().mockResolvedValue({
       generatedMaps: [{ id: 'del-1' }, { id: 'del-2' }],
     });
@@ -49,16 +51,18 @@ describe('LinkedIn Campaigns', () => {
 
     const workspaceOrmManager = {
       executeInWorkspaceContext: jest.fn((fn: () => Promise<unknown>) => fn()),
-      getRepositoryWithoutPermissionChecks: jest.fn((entity: { name?: string }) => {
-        if (entity?.name === 'PersonWorkspaceEntity') {
-          return { find: findPeople };
-        }
+      getRepositoryWithoutPermissionChecks: jest.fn(
+        (entity: { name?: string }) => {
+          if (entity?.name === 'PersonWorkspaceEntity') {
+            return { find: findPeople };
+          }
 
-        return {
-          update: updateDelivery,
-          executeRaw,
-        };
-      }),
+          return {
+            update: updateDelivery,
+            executeRaw,
+          };
+        },
+      ),
     };
 
     const startConversation = jest
@@ -73,7 +77,10 @@ describe('LinkedIn Campaigns', () => {
 
     const campaignVariableService = {
       buildVariablesForPerson: jest.fn(
-        async (_ws: string, person: { name?: { firstName?: string } } | null) => ({
+        async (
+          _ws: string,
+          person: { name?: { firstName?: string } } | null,
+        ) => ({
           'name.firstName': person?.name?.firstName ?? '',
         }),
       ),

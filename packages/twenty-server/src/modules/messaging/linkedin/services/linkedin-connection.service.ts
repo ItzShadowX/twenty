@@ -437,7 +437,9 @@ export class LinkedInConnectionService {
         const entries = Object.entries(nextMap);
         const trimmedMap =
           entries.length > LINKEDIN_VANITY_MAP_MAX_ENTRIES
-            ? Object.fromEntries(entries.slice(-LINKEDIN_VANITY_MAP_MAX_ENTRIES))
+            ? Object.fromEntries(
+                entries.slice(-LINKEDIN_VANITY_MAP_MAX_ENTRIES),
+              )
             : nextMap;
 
         return { vanityUrlByMailboxUrn: trimmedMap };

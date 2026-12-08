@@ -26,7 +26,9 @@ describe('linkedin-voyager.utils', () => {
   describe('extractLinkedInVanitySlug & normalizeLinkedInProfileUrl', () => {
     it('normalizes full URLs, trailing slashes, query params, and bare handles', () => {
       expect(
-        extractLinkedInVanitySlug('https://www.linkedin.com/in/Jane-Doe/?trk=1'),
+        extractLinkedInVanitySlug(
+          'https://www.linkedin.com/in/Jane-Doe/?trk=1',
+        ),
       ).toBe('jane-doe');
       expect(extractLinkedInVanitySlug('linkedin.com/in/john.smith/')).toBe(
         'john.smith',
@@ -42,8 +44,12 @@ describe('linkedin-voyager.utils', () => {
           'https://www.linkedin.com/in/Jane-Doe/?trk=1',
         ),
       ).toBe('linkedin.com/in/jane-doe');
-      expect(extractLinkedInVanitySlug('https://evil-linkedin.com/in/foo')).toBeNull();
-      expect(extractLinkedInVanitySlug('https://linkedin.com/in/jane%2')).toBeNull();
+      expect(
+        extractLinkedInVanitySlug('https://evil-linkedin.com/in/foo'),
+      ).toBeNull();
+      expect(
+        extractLinkedInVanitySlug('https://linkedin.com/in/jane%2'),
+      ).toBeNull();
       expect(extractLinkedInVanitySlug('100%')).toBeNull();
       expect(extractLinkedInVanitySlug('example.com')).toBeNull();
       expect(extractLinkedInVanitySlug('none')).toBeNull();
@@ -53,7 +59,9 @@ describe('linkedin-voyager.utils', () => {
   describe('formatProxyHostDisplay', () => {
     it('masks credentials and displays only protocol, host, and port', () => {
       expect(
-        formatProxyHostDisplay('http://secretUser:secretPass@proxy.corp.io:8080'),
+        formatProxyHostDisplay(
+          'http://secretUser:secretPass@proxy.corp.io:8080',
+        ),
       ).toBe('http://proxy.corp.io:8080');
     });
   });

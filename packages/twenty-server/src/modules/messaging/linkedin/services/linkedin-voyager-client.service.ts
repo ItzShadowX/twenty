@@ -133,7 +133,9 @@ class HttpConnectHttpsAgent extends https.Agent {
     connectReq.on('connect', (res, socket) => {
       if (res.statusCode !== 200) {
         socket.destroy();
-        settle(new Error(`Proxy CONNECT failed with HTTP ${res.statusCode ?? 0}`));
+        settle(
+          new Error(`Proxy CONNECT failed with HTTP ${res.statusCode ?? 0}`),
+        );
 
         return;
       }
@@ -192,7 +194,9 @@ export class LinkedInVoyagerClientService {
     options?: LinkedInClientOptions,
   ): Promise<LinkedInConversationSummary[]> {
     const mailboxUrn = toLinkedInMailboxUrn(memberUrn);
-    const queryId = encodeURIComponent(this.resolveConversationsQueryId(options));
+    const queryId = encodeURIComponent(
+      this.resolveConversationsQueryId(options),
+    );
     const data = await this.request<unknown>({
       method: 'GET',
       path: `/voyagerMessagingGraphQL/graphql?queryId=${queryId}&variables=(mailboxUrn:${encodeRestLiParam(mailboxUrn)})`,
@@ -723,7 +727,11 @@ export class LinkedInVoyagerClientService {
 
       return response.data;
     } catch (error) {
-      throw this.mapAxiosError(error, isNonEmptyString(options?.proxyUrl), path);
+      throw this.mapAxiosError(
+        error,
+        isNonEmptyString(options?.proxyUrl),
+        path,
+      );
     }
   }
 

@@ -34,4 +34,5 @@ export const extractLinkedInChannelIdFromCampaignFromAddress = (
 
 export const isLinkedInCampaignFromAddress = (
   fromAddress: string | null | undefined,
-): boolean => extractLinkedInChannelIdFromCampaignFromAddress(fromAddress) !== null;
+): boolean =>
+  extractLinkedInChannelIdFromCampaignFromAddress(fromAddress) !== null;

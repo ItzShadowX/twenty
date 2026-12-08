@@ -3,6 +3,7 @@ import { useLingui } from '@lingui/react/macro';
 import { useState } from 'react';
 import { isNonEmptyString } from '@sniptt/guards';
 import { isDefined } from 'twenty-shared/utils';
+import { doNotTranslate } from 'twenty-shared/i18n';
 import { Section } from 'twenty-ui/components/layout';
 import { Button } from 'twenty-ui/primitives/input';
 import { MOBILE_VIEWPORT, themeCssVariables } from 'twenty-ui/theme';
@@ -253,8 +254,14 @@ export const SettingsWorkspaceEmailChannelSmtpImapForm = ({
 
   const securityOptions = [
     { label: t`None`, value: EmailConnectionSecurity.NONE },
-    { label: 'STARTTLS', value: EmailConnectionSecurity.STARTTLS },
-    { label: 'SSL/TLS', value: EmailConnectionSecurity.SSL_TLS },
+    {
+      label: doNotTranslate('STARTTLS'),
+      value: EmailConnectionSecurity.STARTTLS,
+    },
+    {
+      label: doNotTranslate('SSL/TLS'),
+      value: EmailConnectionSecurity.SSL_TLS,
+    },
   ];
 
   return (
@@ -268,7 +275,7 @@ export const SettingsWorkspaceEmailChannelSmtpImapForm = ({
           <SettingsTextInput
             instanceId="workspace-email-channel-smtp-host"
             label={t`SMTP Server`}
-            placeholder="smtp.example.com"
+            placeholder={doNotTranslate('smtp.example.com')}
             value={value.SMTP.host}
             onChange={(host) => updateProtocol('SMTP', { host })}
             disabled={disabled}
@@ -365,7 +372,7 @@ export const SettingsWorkspaceEmailChannelSmtpImapForm = ({
           <SettingsTextInput
             instanceId="workspace-email-channel-imap-host"
             label={t`IMAP Server`}
-            placeholder="imap.example.com"
+            placeholder={doNotTranslate('imap.example.com')}
             value={value.IMAP.host}
             onChange={(host) => updateProtocol('IMAP', { host })}
             disabled={disabled}
@@ -462,7 +469,7 @@ export const SettingsWorkspaceEmailChannelSmtpImapForm = ({
           <SettingsTextInput
             instanceId="workspace-email-channel-caldav-host"
             label={t`CalDAV Server`}
-            placeholder="caldav.example.com"
+            placeholder={doNotTranslate('caldav.example.com')}
             value={value.CALDAV.host}
             onChange={(host) => updateProtocol('CALDAV', { host })}
             disabled={disabled}

@@ -181,9 +181,7 @@ const getAttributedText = (value: unknown): string | null => {
   return null;
 };
 
-const extractMiniProfile = (
-  raw: unknown,
-): LinkedInParticipantInfo | null => {
+const extractMiniProfile = (raw: unknown): LinkedInParticipantInfo | null => {
   if (!isPlainObject(raw)) {
     return null;
   }
@@ -235,20 +233,20 @@ const extractMiniProfile = (
 
   const nestedMiniProfile = isPlainObject(raw.miniProfile)
     ? raw.miniProfile
-    : isPlainObject(
-          raw['com.linkedin.voyager.messaging.MessagingMember'],
-        ) &&
+    : isPlainObject(raw['com.linkedin.voyager.messaging.MessagingMember']) &&
         isPlainObject(
           (
-            raw[
-              'com.linkedin.voyager.messaging.MessagingMember'
-            ] as Record<string, unknown>
+            raw['com.linkedin.voyager.messaging.MessagingMember'] as Record<
+              string,
+              unknown
+            >
           ).miniProfile,
         )
       ? ((
-          raw[
-            'com.linkedin.voyager.messaging.MessagingMember'
-          ] as Record<string, unknown>
+          raw['com.linkedin.voyager.messaging.MessagingMember'] as Record<
+            string,
+            unknown
+          >
         ).miniProfile as Record<string, unknown>)
       : raw;
 
@@ -295,9 +293,7 @@ export const parseVoyagerMeResponse = (data: unknown): LinkedInProfile => {
       ? data.included.find(
           (item) =>
             isPlainObject(item) &&
-            isNonEmptyString(
-              getStringField(item, 'publicIdentifier') ?? '',
-            ),
+            isNonEmptyString(getStringField(item, 'publicIdentifier') ?? ''),
         )
       : data;
 
@@ -333,18 +329,20 @@ export const parseVoyagerConversationsResponse = (
 
   const graphData = isPlainObject(data.data) ? data.data : null;
   const bySyncToken =
-    isDefined(graphData) && isPlainObject(graphData.messengerConversationsBySyncToken)
+    isDefined(graphData) &&
+    isPlainObject(graphData.messengerConversationsBySyncToken)
       ? graphData.messengerConversationsBySyncToken
       : isDefined(graphData) &&
           isPlainObject(graphData.messengerConversationsByCategoryQuery)
         ? graphData.messengerConversationsByCategoryQuery
         : null;
 
-  const elements = isDefined(bySyncToken) && Array.isArray(bySyncToken.elements)
-    ? bySyncToken.elements
-    : Array.isArray(data.elements)
-      ? data.elements
-      : [];
+  const elements =
+    isDefined(bySyncToken) && Array.isArray(bySyncToken.elements)
+      ? bySyncToken.elements
+      : Array.isArray(data.elements)
+        ? data.elements
+        : [];
   const conversations: LinkedInConversationSummary[] = [];
 
   for (const element of elements) {
@@ -377,7 +375,8 @@ export const parseVoyagerConversationsResponse = (
     }
 
     const embeddedMessages =
-      isPlainObject(element.messages) && Array.isArray(element.messages.elements)
+      isPlainObject(element.messages) &&
+      Array.isArray(element.messages.elements)
         ? parseVoyagerEventsResponse(
             { elements: element.messages.elements },
             conversationUrn,
@@ -398,7 +397,10 @@ export const parseVoyagerConversationsResponse = (
 
 const extractAttachmentsAndFallbackText = (
   record: Record<string, unknown>,
-): { attachments: LinkedInMessageAttachment[]; fallbackText: string | null } => {
+): {
+  attachments: LinkedInMessageAttachment[];
+  fallbackText: string | null;
+} => {
   const attachments: LinkedInMessageAttachment[] = [];
   const fallbackLabels: string[] = [];
 
@@ -454,8 +456,7 @@ const extractAttachmentsAndFallbackText = (
         isPlainObject(union.media) ? union.media : union.image
       ) as Record<string, unknown>;
       const mediaUrl =
-        getStringField(mediaObj, 'url') ??
-        getStringField(mediaObj, 'rootUrl');
+        getStringField(mediaObj, 'url') ?? getStringField(mediaObj, 'rootUrl');
 
       if (isDefined(mediaUrl)) {
         attachments.push({ filename: 'image', path: mediaUrl });
@@ -496,8 +497,7 @@ const extractAttachmentsAndFallbackText = (
 
   return {
     attachments,
-    fallbackText:
-      fallbackLabels.length > 0 ? fallbackLabels.join(' ') : null,
+    fallbackText: fallbackLabels.length > 0 ? fallbackLabels.join(' ') : null,
   };
 };
 
@@ -512,15 +512,17 @@ export const parseVoyagerEventsResponse = (
 
   const graphData = isPlainObject(data.data) ? data.data : null;
   const bySyncToken =
-    isDefined(graphData) && isPlainObject(graphData.messengerMessagesBySyncToken)
+    isDefined(graphData) &&
+    isPlainObject(graphData.messengerMessagesBySyncToken)
       ? graphData.messengerMessagesBySyncToken
       : null;
 
-  const elements = isDefined(bySyncToken) && Array.isArray(bySyncToken.elements)
-    ? bySyncToken.elements
-    : Array.isArray(data.elements)
-      ? data.elements
-      : [];
+  const elements =
+    isDefined(bySyncToken) && Array.isArray(bySyncToken.elements)
+      ? bySyncToken.elements
+      : Array.isArray(data.elements)
+        ? data.elements
+        : [];
   const messages: LinkedInVoyagerMessage[] = [];
 
   for (const element of elements) {

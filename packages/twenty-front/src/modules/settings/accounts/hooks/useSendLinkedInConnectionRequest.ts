@@ -41,7 +41,9 @@ export const useSendLinkedInConnectionRequest = () => {
   ) =>
     mutate({
       variables: { input },
-      ...(canManageWorkspace ? { refetchQueries: [GET_LINKEDIN_CHANNELS] } : {}),
+      ...(canManageWorkspace
+        ? { refetchQueries: [GET_LINKEDIN_CHANNELS] }
+        : {}),
       onError: (mutationError) => {
         enqueueToast(getToastOptionsFromError({ error: mutationError }));
       },

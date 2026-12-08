@@ -45,10 +45,7 @@ import {
   MessageCampaignStatus,
   MessageParticipantRole,
 } from 'twenty-shared/types';
-import {
-  isDefined,
-  isLinkedInCampaignFromAddress,
-} from 'twenty-shared/utils';
+import { isDefined, isLinkedInCampaignFromAddress } from 'twenty-shared/utils';
 
 const MATERIALIZATION_CHUNK_SIZE = 500;
 
