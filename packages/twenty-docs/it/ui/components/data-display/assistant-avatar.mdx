@@ -9,13 +9,13 @@ import { StoryEmbed } from '/snippets/ui/StoryEmbed.mdx';
 
 import AssistantAvatarReference from '/snippets/ui/generated/components/data-display/assistant-avatar.mdx';
 
-## Panoramica
+## Panoramica {#overview}
 
 Visualizza un personaggio assistente a partire da una forma del corpo, un viso, un colore della palette e una dimensione. Il componente visualizza i valori forniti; la selezione e la persistenza sono gestite dall'applicazione.
 
 <StoryEmbed storyId="ui-components-data-display-assistantavatar--display" title="Personaggio assistente accanto al suo nome" height={100} />
 
-## Utilizzo
+## Utilizzo {#usage}
 
 ```tsx
 import { AssistantAvatar } from 'twenty-ui/components/data-display';
@@ -29,7 +29,7 @@ export const AssistantLabel = () => (
 );
 ```
 
-## Opzioni visive
+## Opzioni visive {#visual-options}
 
 Scegli le forme indipendentemente dalle espressioni e dai colori.
 
@@ -57,7 +57,7 @@ export const CustomAssistant = () => (
 );
 ```
 
-## Animazione inattiva
+## Animazione inattiva {#idle-animation}
 
 Imposta `isAnimated` per riprodurre il ciclo inattivo dell'espressione selezionata. Default sbatte le palpebre e guarda di lato, Happy alza lo sguardo, Wink chiude un occhio, Surprised spalanca gli occhi, Sleepy fa fluttuare un simbolo del sonno e Love fa pulsare i suoi occhi a cuore. Il corpo rimane immobile.
 
@@ -75,7 +75,7 @@ L'animazione è disattivata per impostazione predefinita. Imposta `isAnimated={f
 
 L'applicazione controlla l'interruttore dell'animazione. Questa prop controlla la presentazione inattiva e non rappresenta l'attività dell'assistente in ascolto, mentre parla, mentre pensa o di altro tipo.
 
-## Accessibilità
+## Accessibilità {#accessibility}
 
 Il personaggio è decorativo quando non ha un nome accessibile, come nell'esempio di utilizzo con etichetta. Per un personaggio autonomo, fornisci `aria-label` o `aria-labelledby`; l'elemento radice espone quindi il ruolo immagine. Il corpo e il viso restano nascosti alla tecnologia assistiva affinché il personaggio venga annunciato una sola volta.
 

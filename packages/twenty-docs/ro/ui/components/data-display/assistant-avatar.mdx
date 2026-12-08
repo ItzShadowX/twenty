@@ -9,13 +9,13 @@ import { StoryEmbed } from '/snippets/ui/StoryEmbed.mdx';
 
 import AssistantAvatarReference from '/snippets/ui/generated/components/data-display/assistant-avatar.mdx';
 
-## Prezentare generală
+## Prezentare generală {#overview}
 
 Redă un personaj de asistent dintr-o formă de corp, față, culoare din paletă și dimensiune. Componenta afișează valorile furnizate; aplicația ta gestionează selecția și persistența.
 
 <StoryEmbed storyId="ui-components-data-display-assistantavatar--display" title="Personajul de asistent lângă numele său" height={100} />
 
-## Utilizare
+## Utilizare {#usage}
 
 ```tsx
 import { AssistantAvatar } from 'twenty-ui/components/data-display';
@@ -29,7 +29,7 @@ export const AssistantLabel = () => (
 );
 ```
 
-## Opțiuni vizuale
+## Opțiuni vizuale {#visual-options}
 
 Alege formele independent de expresii și culori.
 
@@ -57,7 +57,7 @@ export const CustomAssistant = () => (
 );
 ```
 
-## Animație în repaus
+## Animație în repaus {#idle-animation}
 
 Setați `isAnimated` pentru a reda bucla de repaus a expresiei selectate. Default clipește și aruncă priviri în lateral, Happy își ridică ochii, Wink închide un ochi, Surprised își mărește ochii, Sleepy afișează un semn de somn, iar Love își face ochii în formă de inimă să pulseze. Corpul rămâne nemișcat.
 
@@ -75,7 +75,7 @@ Animația este dezactivată în mod implicit. Setați `isAnimated={false}` pentr
 
 Aplicația controlează comutatorul animației. Această proprietate controlează prezentarea în repaus și nu reprezintă ascultarea, vorbirea, gândirea sau altă activitate a asistentului.
 
-## Accesibilitate
+## Accesibilitate {#accessibility}
 
 Personajul este decorativ atunci când nu are un nume accesibil, ca în exemplul de utilizare etichetat. Pentru un personaj independent, furnizează `aria-label` sau `aria-labelledby`; elementul rădăcină expune apoi rolul de imagine. Corpul și fața rămân ascunse pentru tehnologiile de asistență, astfel încât personajul să fie anunțat o singură dată.
 
@@ -83,7 +83,7 @@ Setează explicit `aria-hidden` atunci când trebuie să suprascrii valoarea imp
 
 Plasează personajul într-un buton sau link cu nume atunci când însoțește o acțiune. Aplicația gestionează controlul, eticheta și comportamentul acestuia.
 
-## Proprietăți
+## Proprietăți {#props}
 
 <AssistantAvatarReference />
 

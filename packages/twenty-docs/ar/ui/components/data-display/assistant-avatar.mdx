@@ -9,13 +9,13 @@ import { StoryEmbed } from '/snippets/ui/StoryEmbed.mdx';
 
 import AssistantAvatarReference from '/snippets/ui/generated/components/data-display/assistant-avatar.mdx';
 
-## نظرة عامة
+## نظرة عامة {#overview}
 
 اعرض شخصية مساعد باستخدام شكل الجسم والوجه ولون لوحة الألوان والحجم. يعرض المكوّن القيم المقدّمة؛ ويتولى تطبيقك الاختيار والحفظ.
 
 <StoryEmbed storyId="ui-components-data-display-assistantavatar--display" title="شخصية المساعد بجانب اسمها" height={100} />
 
-## استخدام
+## استخدام {#usage}
 
 ```tsx
 import { AssistantAvatar } from 'twenty-ui/components/data-display';
@@ -29,7 +29,7 @@ export const AssistantLabel = () => (
 );
 ```
 
-## الخيارات المرئية
+## الخيارات المرئية {#visual-options}
 
 اختر الأشكال بشكل مستقل عن التعابير والألوان.
 
@@ -57,7 +57,7 @@ export const CustomAssistant = () => (
 );
 ```
 
-## الرسوم المتحركة في وضع السكون
+## الرسوم المتحركة في وضع السكون {#idle-animation}
 
 عيّن `isAnimated` لتشغيل حلقة السكون للتعبير المحدد. يرمش Default ويلقي نظرات جانبية، ويرفع Happy عينيه، ويغلق Wink عينًا واحدة، ويوسّع Surprised عينيه، ويُظهر Sleepy علامة نوم عائمة، وتنبض عينا Love على شكل قلب. يبقى الجسم ثابتًا.
 
@@ -75,7 +75,7 @@ export const AnimatedAssistant = () => (
 
 يتحكم التطبيق في مفتاح تبديل الرسوم المتحركة. تتحكم هذه الخاصية في العرض في وضع السكون ولا تمثل الاستماع أو التحدث أو التفكير أو أي نشاط آخر للمساعد.
 
-## إمكانية الوصول
+## إمكانية الوصول {#accessibility}
 
 تكون الشخصية زخرفية عندما لا يكون لها اسم متاح، كما في مثال الاستخدام المسمى. بالنسبة إلى شخصية مستقلة، وفّر `aria-label` أو `aria-labelledby`؛ وعندها يكشف الجذر عن دور الصورة. يبقى الجسم والوجه مخفيين عن التقنية المساعدة كي يُعلن عن الشخصية مرة واحدة.
 
@@ -83,7 +83,7 @@ export const AnimatedAssistant = () => (
 
 ضع الشخصية داخل زر أو رابط مسمى عندما ترافق إجراءً ما. يتولى التطبيق عنصر التحكم وتسميته وسلوكه.
 
-## الإزاحة
+## الإزاحة {#props}
 
 <AssistantAvatarReference />
 
