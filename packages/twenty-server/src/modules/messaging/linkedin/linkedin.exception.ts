@@ -50,6 +50,7 @@ export class LinkedInChannelException extends CustomException<
   keyof typeof LinkedInChannelExceptionCode
 > {
   readonly shouldTripCircuitBreaker: boolean;
+  readonly retryAfterMs?: number;
 
   constructor(
     message: string,
@@ -57,6 +58,7 @@ export class LinkedInChannelException extends CustomException<
     options: {
       userFriendlyMessage?: MessageDescriptor;
       shouldTripCircuitBreaker?: boolean;
+      retryAfterMs?: number;
     } = {},
   ) {
     super(message, code, {
@@ -64,5 +66,6 @@ export class LinkedInChannelException extends CustomException<
         options.userFriendlyMessage ?? getDefaultUserFriendlyMessage(code),
     });
     this.shouldTripCircuitBreaker = options.shouldTripCircuitBreaker ?? false;
+    this.retryAfterMs = options.retryAfterMs;
   }
 }

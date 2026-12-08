@@ -329,12 +329,17 @@ export class LinkedInConnectionService {
         })
       ) {
         if (currentRescheduleCount < MAX_QUEUED_CONNECTION_RESCHEDULES) {
-          const delayMs = computeNextActiveHoursDelayMs({
+          const minDelayMs = computeNextActiveHoursDelayMs({
             activeHoursEnabled: config.activeHoursEnabled,
             activeHoursStart: config.activeHoursStart,
             activeHoursEnd: config.activeHoursEnd,
             timezone: config.timezone,
           });
+          const { delayMs } =
+            await this.safetyGuard.rescheduleQueuedConnectionSlot(
+              connectedAccount.id,
+              minDelayMs,
+            );
 
           await this.messageQueueService.add<LinkedInConnectionRequestJobData>(
             LINKEDIN_CONNECTION_JOB_NAME,
@@ -400,7 +405,12 @@ export class LinkedInConnectionService {
             error.code === LinkedInChannelExceptionCode.PROXY_ERROR ||
             error.code === LinkedInChannelExceptionCode.API_ERROR)
         ) {
-          const retryDelayMs = 120_000 * 2 ** currentRescheduleCount;
+          const minRetryDelayMs = 120_000 * 2 ** currentRescheduleCount;
+          const { delayMs: retryDelayMs } =
+            await this.safetyGuard.rescheduleQueuedConnectionSlot(
+              connectedAccount.id,
+              minRetryDelayMs,
+            );
 
           await this.messageQueueService.add<LinkedInConnectionRequestJobData>(
             LINKEDIN_CONNECTION_JOB_NAME,

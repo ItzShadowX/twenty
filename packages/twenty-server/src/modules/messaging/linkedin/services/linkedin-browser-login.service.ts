@@ -86,7 +86,7 @@ export const resolveChromiumExecutablePath = (
     env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?.trim() ||
     env.CHROMIUM_PATH?.trim();
 
-  if (isNonEmptyString(configuredPath)) {
+  if (isNonEmptyString(configuredPath) && fileExists(configuredPath)) {
     return configuredPath;
   }
 
@@ -110,7 +110,7 @@ export const resolveChromiumExecutablePath = (
     }
   }
 
-  return undefined;
+  return isNonEmptyString(configuredPath) ? configuredPath : undefined;
 };
 
 export const deriveClientHintsFromUserAgent = (

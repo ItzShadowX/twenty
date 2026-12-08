@@ -254,6 +254,9 @@ describe('LinkedIn Campaigns', () => {
 
     expect(settleParams.states).toEqual([CAMPAIGN_DELIVERY_STATE.QUEUED]);
     expect(queueAdd).toHaveBeenCalledTimes(1);
+    expect(queueAdd.mock.invocationCallOrder[0]).toBeLessThan(
+      executeRaw.mock.invocationCallOrder[0],
+    );
     expect(queueAdd).toHaveBeenCalledWith(
       expect.any(String),
       expect.objectContaining({
@@ -264,5 +267,87 @@ describe('LinkedIn Campaigns', () => {
         delay: expect.any(Number),
       }),
     );
+  });
+
+  it('defers overnight active-hours LinkedIn campaign recipients using retryAfterMs', async () => {
+    const executeRaw = jest.fn().mockResolvedValue([{ id: 'del-1' }]);
+    const updateDelivery = jest.fn().mockResolvedValue({
+      generatedMaps: [{ id: 'del-1' }],
+    });
+    const findPeople = jest
+      .fn()
+      .mockResolvedValue([
+        { id: 'person-1', name: { firstName: 'Ada', lastName: 'Lovelace' } },
+      ]);
+    const queueAdd = jest.fn().mockResolvedValue(undefined);
+
+    const workspaceOrmManager = {
+      executeInWorkspaceContext: jest.fn((fn: () => Promise<unknown>) => fn()),
+      getRepositoryWithoutPermissionChecks: jest.fn(
+        (entity: { name?: string }) =>
+          entity?.name === 'PersonWorkspaceEntity'
+            ? { find: findPeople }
+            : { update: updateDelivery, executeRaw },
+      ),
+    };
+
+    const eightHoursMs = 8 * 60 * 60 * 1000;
+    const startConversation = jest
+      .fn()
+      .mockRejectedValueOnce(
+        new LinkedInChannelException(
+          'LinkedIn account is outside configured active hours (8:00-20:00 UTC)',
+          LinkedInChannelExceptionCode.RATE_LIMITED,
+          { retryAfterMs: eightHoursMs },
+        ),
+      );
+
+    const service = new MessageCampaignBatchDeliveryService(
+      { add: queueAdd } as never,
+      workspaceOrmManager as never,
+      {} as never,
+      {} as never,
+      {
+        buildVariablesForPerson: jest
+          .fn()
+          .mockResolvedValue({ 'name.firstName': 'Ada' }),
+      } as never,
+      {} as never,
+      {} as never,
+      {
+        findRunningCampaign: jest.fn().mockResolvedValue({
+          id: 'camp-1',
+          fromAddress: {
+            primaryEmail: encodeLinkedInCampaignFromAddress(channelId),
+          },
+          bodyTemplate: 'Hey {{name.firstName}}!',
+        }),
+        finalizeCampaignIfComplete: jest.fn().mockResolvedValue(undefined),
+      } as never,
+      { scheduleRefresh: jest.fn().mockResolvedValue(undefined) } as never,
+      {} as never,
+      { startConversation } as never,
+    );
+
+    await service.processSendBatchJob({
+      workspaceId: '20202020-1c25-4d02-bf25-6aeccf7ea419',
+      campaignId: 'camp-1',
+      messageChannelId: channelId,
+      userWorkspaceId: 'uw-1',
+      channelType: 'linkedin',
+      recipients: [
+        {
+          messageId: 'del-1',
+          personId: 'person-1',
+          email: 'https://www.linkedin.com/in/ada',
+        },
+      ],
+    });
+
+    expect(queueAdd).toHaveBeenCalledTimes(1);
+    const delay = (queueAdd.mock.calls[0][2] as { delay: number }).delay;
+
+    expect(delay).toBeGreaterThanOrEqual(eightHoursMs);
+    expect(delay).toBeLessThanOrEqual(eightHoursMs + 180_000);
   });
 });

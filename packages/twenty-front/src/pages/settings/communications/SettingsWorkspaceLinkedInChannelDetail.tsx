@@ -42,6 +42,8 @@ import { SETTINGS_COMMUNICATION_TABS } from '@/settings/workspace/constants/Sett
 import { SettingsTextInput } from '@/ui/input/components/SettingsTextInput';
 import { ConfirmationDialog } from '@/ui/layout/dialog/components/ConfirmationDialog';
 import { useDialog } from '@/ui/layout/dialog/hooks/useDialog';
+import { activeTabIdComponentState } from '@/ui/layout/tab-list/states/activeTabIdComponentState';
+import { useSetAtomComponentState } from '@/ui/utilities/state/jotai/hooks/useSetAtomComponentState';
 import { useNavigateSettings } from '~/hooks/useNavigateSettings';
 import { NotFound } from '~/pages/not-found/NotFound';
 
@@ -129,8 +131,13 @@ export const SettingsWorkspaceLinkedInChannelDetail = () => {
   const [loadedChannelId, setLoadedChannelId] = useState<string | null>(null);
   const [formResetVersion, setFormResetVersion] = useState(0);
   const [syncRefreshCount, setSyncRefreshCount] = useState(0);
+  const [shouldFocusProxySection, setShouldFocusProxySection] = useState(false);
 
   const tabListComponentInstanceId = `${LINKEDIN_CHANNEL_TAB_LIST_ID}-${messageChannelId}`;
+  const setActiveTabId = useSetAtomComponentState(
+    activeTabIdComponentState,
+    tabListComponentInstanceId,
+  );
   const tabs = [
     {
       id: LINKEDIN_CHANNEL_TAB_IDS.CONNECTION,
@@ -173,6 +180,27 @@ export const SettingsWorkspaceLinkedInChannelDetail = () => {
     };
   }, [refetch, syncRefreshCount]);
 
+  useEffect(() => {
+    if (
+      !shouldFocusProxySection ||
+      activeTabId !== LINKEDIN_CHANNEL_TAB_IDS.CONNECTION
+    ) {
+      return;
+    }
+
+    setShouldFocusProxySection(false);
+    const sectionElement = document.getElementById(
+      LINKEDIN_DETAIL_PROXY_SECTION_ID,
+    );
+
+    sectionElement?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const proxyInput = document.querySelector<HTMLInputElement>(
+      '[data-testid="linkedin-proxy-url-input"]',
+    );
+
+    proxyInput?.focus();
+  }, [activeTabId, shouldFocusProxySection]);
+
   const initialFormState = useMemo(
     () => (isDefined(channel) ? createInitialLinkedInFormState(channel) : null),
     [channel],
@@ -186,6 +214,19 @@ export const SettingsWorkspaceLinkedInChannelDetail = () => {
     }
 
     const trimmedProxy = effectiveFormState.proxyUrl.trim();
+    const proxyOptions = effectiveFormState.clearProxy
+      ? { clearProxy: true }
+      : isNonEmptyString(trimmedProxy) && isLinkedInProxyUrlValid(trimmedProxy)
+        ? { proxyUrl: trimmedProxy }
+        : {};
+
+    if (!isLinkedInFormValid(effectiveFormState)) {
+      return {
+        existingChannelId: channel.id,
+        ...proxyOptions,
+      };
+    }
+
     const trimmedTimezone = effectiveFormState.timezone.trim();
     const dailySendLimit = Number.parseInt(
       effectiveFormState.dailySendLimit,
@@ -214,11 +255,7 @@ export const SettingsWorkspaceLinkedInChannelDetail = () => {
 
     return {
       existingChannelId: channel.id,
-      ...(effectiveFormState.clearProxy
-        ? { clearProxy: true }
-        : isNonEmptyString(trimmedProxy)
-          ? { proxyUrl: trimmedProxy }
-          : {}),
+      ...proxyOptions,
       ...(Number.isInteger(dailySendLimit) ? { dailySendLimit } : {}),
       ...(Number.isInteger(hourlySendLimit) ? { hourlySendLimit } : {}),
       ...(Number.isInteger(dailyNewConversationLimit)
@@ -254,7 +291,7 @@ export const SettingsWorkspaceLinkedInChannelDetail = () => {
   const canSaveConnection =
     isFormDirty && isLinkedInFormValid(effectiveFormState) && !updating;
   const canLaunchReconnect =
-    !updating && isLinkedInProxyUrlValid(effectiveFormState.proxyUrl);
+    !updating && isLinkedInFormValid(effectiveFormState);
   const willUseProxyOnReconnect =
     !effectiveFormState.clearProxy &&
     (isNonEmptyString(effectiveFormState.proxyUrl.trim()) || channel.hasProxy);
@@ -270,6 +307,20 @@ export const SettingsWorkspaceLinkedInChannelDetail = () => {
   };
 
   const focusDetailProxySection = () => {
+    if (activeTabId !== LINKEDIN_CHANNEL_TAB_IDS.CONNECTION) {
+      setActiveTabId(LINKEDIN_CHANNEL_TAB_IDS.CONNECTION);
+      navigateSettings(
+        SettingsPath.LinkedInChannelDetail,
+        { messageChannelId: channel.id },
+        undefined,
+        undefined,
+        LINKEDIN_CHANNEL_TAB_IDS.CONNECTION,
+      );
+      setShouldFocusProxySection(true);
+
+      return;
+    }
+
     const sectionElement = document.getElementById(
       LINKEDIN_DETAIL_PROXY_SECTION_ID,
     );

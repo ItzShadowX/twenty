@@ -714,27 +714,19 @@ export class MessageCampaignBatchDeliveryService {
           rateLimitedAttemptCount < LINKEDIN_CAMPAIGN_RATE_LIMIT_MAX_RETRIES &&
           typeof this.messageQueueService?.add === 'function'
         ) {
+          const isActiveHours = /active hours/i.test(error.message ?? '');
           const isCooldown = /cooldown/i.test(error.message ?? '');
-          const deferDelayMs = isCooldown
-            ? LINKEDIN_CAMPAIGN_COOLDOWN_DEFER_BASE_MS +
-              Math.round(Math.random() * 30_000)
-            : LINKEDIN_CAMPAIGN_HOURLY_DEFER_MS;
+          const deferDelayMs =
+            isActiveHours &&
+            typeof error.retryAfterMs === 'number' &&
+            error.retryAfterMs > 0
+              ? error.retryAfterMs + Math.round(Math.random() * 180_000)
+              : isCooldown
+                ? LINKEDIN_CAMPAIGN_COOLDOWN_DEFER_BASE_MS +
+                  Math.round(Math.random() * 30_000)
+                : LINKEDIN_CAMPAIGN_HOURLY_DEFER_MS;
 
-          await this.settleClaimedBatch({
-            workspaceId,
-            claimToken,
-            settlements: [
-              {
-                deliveryId: recipient.messageId,
-                state: CAMPAIGN_DELIVERY_STATE.QUEUED,
-                skipReason: null,
-                failureReason: null,
-                providerMessageId: null,
-                sentAt: null,
-              },
-            ],
-          });
-
+          // Enqueue the delayed retry before releasing the claim so a queue failure never strands the delivery in QUEUED
           await this.messageQueueService.add<SendCampaignEmailBatchJobData>(
             SEND_CAMPAIGN_EMAIL_BATCH_JOB,
             {
@@ -750,6 +742,21 @@ export class MessageCampaignBatchDeliveryService {
               retryLimit: 0,
             },
           );
+
+          await this.settleClaimedBatch({
+            workspaceId,
+            claimToken,
+            settlements: [
+              {
+                deliveryId: recipient.messageId,
+                state: CAMPAIGN_DELIVERY_STATE.QUEUED,
+                skipReason: null,
+                failureReason: null,
+                providerMessageId: null,
+                sentAt: null,
+              },
+            ],
+          });
 
           this.logger.log(
             `Deferred LinkedIn campaign ${campaign.id} recipient ${recipient.personId} by ${Math.round(deferDelayMs / 1000)}s (attempt ${rateLimitedAttemptCount + 1}/${LINKEDIN_CAMPAIGN_RATE_LIMIT_MAX_RETRIES})`,

@@ -4,7 +4,7 @@ import * as https from 'node:https';
 import { type Duplex } from 'node:stream';
 import * as tls from 'node:tls';
 
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
 
 import { msg } from '@lingui/core/macro';
 import { isNonEmptyString } from '@sniptt/guards';
@@ -171,20 +171,35 @@ class HttpConnectHttpsAgent extends https.Agent {
 
     return undefined as unknown as Duplex;
   }
+  override destroy(): void {
+    this.proxyTransportAgent.destroy();
+    super.destroy();
+  }
 }
 
 const MAX_CACHED_PROXY_AGENTS = 64;
 
 @Injectable()
-export class LinkedInVoyagerClientService {
+export class LinkedInVoyagerClientService implements OnModuleDestroy {
   private readonly logger = new Logger(LinkedInVoyagerClientService.name);
   private readonly proxyAgents = new Map<string, HttpConnectHttpsAgent>();
+
+  onModuleDestroy(): void {
+    for (const agent of this.proxyAgents.values()) {
+      agent.destroy();
+    }
+    this.proxyAgents.clear();
+  }
 
   private getOrCreateProxyAgent(proxyUrl: string): HttpConnectHttpsAgent {
     const trimmed = proxyUrl.trim();
     const cached = this.proxyAgents.get(trimmed);
 
     if (isDefined(cached)) {
+      // Refresh LRU order so frequently used proxies are not evicted first
+      this.proxyAgents.delete(trimmed);
+      this.proxyAgents.set(trimmed, cached);
+
       return cached;
     }
 
@@ -194,8 +209,16 @@ export class LinkedInVoyagerClientService {
       const oldestKey = this.proxyAgents.keys().next().value;
 
       if (isDefined(oldestKey)) {
-        this.proxyAgents.get(oldestKey)?.destroy();
+        const oldestAgent = this.proxyAgents.get(oldestKey);
+
         this.proxyAgents.delete(oldestKey);
+        if (
+          isDefined(oldestAgent) &&
+          Object.keys(oldestAgent.sockets).length === 0 &&
+          Object.keys(oldestAgent.requests).length === 0
+        ) {
+          oldestAgent.destroy();
+        }
       }
     }
 

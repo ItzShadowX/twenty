@@ -410,11 +410,20 @@ export class LinkedInSafetyGuardService {
         now,
       })
     ) {
+      const retryAfterMs = computeNextActiveHoursDelayMs({
+        activeHoursEnabled,
+        activeHoursStart,
+        activeHoursEnd,
+        timezone,
+        now,
+      });
+
       throw new LinkedInChannelException(
         `LinkedIn account is outside configured active hours (${activeHoursStart}:00-${activeHoursEnd}:00 ${timezone})`,
         LinkedInChannelExceptionCode.RATE_LIMITED,
         {
           userFriendlyMessage: msg`This LinkedIn account is currently outside its configured active hours (${activeHoursStart}:00–${activeHoursEnd}:00 ${timezone}).`,
+          retryAfterMs,
         },
       );
     }
@@ -663,16 +672,82 @@ export class LinkedInSafetyGuardService {
     );
   }
 
+  async rescheduleQueuedConnectionSlot(
+    connectedAccountId: string,
+    minDelayMs: number,
+    random: () => number = Math.random,
+    nowMs: number = Date.now(),
+  ): Promise<{ delayMs: number; scheduledAtMs: number }> {
+    return this.withAccountLock(connectedAccountId, async () => {
+      const [cooldownUntilMs, queuedTailUntilMs, currentQueuedCount] =
+        await Promise.all([
+          this.cacheStorage.get<number>(
+            this.getConnectionCooldownKey(connectedAccountId),
+          ),
+          this.cacheStorage.get<number>(
+            this.getQueuedConnectionTailKey(connectedAccountId),
+          ),
+          this.readCounter(
+            this.getQueuedConnectionCountKey(connectedAccountId),
+          ),
+        ]);
+
+      const earliestStartMs = nowMs + Math.max(1_000, minDelayMs);
+      const scheduledAtMs = Math.max(
+        earliestStartMs,
+        typeof cooldownUntilMs === 'number' ? cooldownUntilMs : 0,
+        typeof queuedTailUntilMs === 'number' ? queuedTailUntilMs : 0,
+      );
+      const spacingMs = Math.round(
+        LINKEDIN_SEND_COOLDOWN_MIN_MS +
+          random() *
+            (LINKEDIN_SEND_COOLDOWN_MAX_MS - LINKEDIN_SEND_COOLDOWN_MIN_MS),
+      );
+      const nextTailMs = scheduledAtMs + spacingMs;
+      const tailTtlMs = Math.max(
+        TWO_HOURS_MS,
+        nextTailMs - nowMs + TWO_HOURS_MS,
+      );
+
+      await Promise.all([
+        this.cacheStorage.set(
+          this.getQueuedConnectionTailKey(connectedAccountId),
+          nextTailMs,
+          tailTtlMs,
+        ),
+        this.cacheStorage.set(
+          this.getQueuedConnectionCountKey(connectedAccountId),
+          Math.max(1, currentQueuedCount),
+          tailTtlMs,
+        ),
+      ]);
+
+      return {
+        delayMs: Math.max(1_000, scheduledAtMs - nowMs),
+        scheduledAtMs,
+      };
+    });
+  }
+
   async releaseQueuedConnectionSlot(connectedAccountId: string): Promise<void> {
     await this.withAccountLock(connectedAccountId, async () => {
-      const currentQueuedCount = await this.readCounter(
-        this.getQueuedConnectionCountKey(connectedAccountId),
+      const [currentQueuedCount, queuedTailUntilMs] = await Promise.all([
+        this.readCounter(this.getQueuedConnectionCountKey(connectedAccountId)),
+        this.cacheStorage.get<number>(
+          this.getQueuedConnectionTailKey(connectedAccountId),
+        ),
+      ]);
+      const counterTtlMs = Math.max(
+        TWO_HOURS_MS,
+        typeof queuedTailUntilMs === 'number'
+          ? queuedTailUntilMs - Date.now() + TWO_HOURS_MS
+          : 0,
       );
 
       await this.cacheStorage.set(
         this.getQueuedConnectionCountKey(connectedAccountId),
         Math.max(0, currentQueuedCount - 1),
-        TWO_HOURS_MS,
+        counterTtlMs,
       );
     });
   }
@@ -826,22 +901,101 @@ export class LinkedInSafetyGuardService {
     );
   }
 
+  async rescheduleQueuedSendSlot(
+    connectedAccountId: string,
+    minDelayMs: number,
+    random: () => number = Math.random,
+    nowMs: number = Date.now(),
+    options?: { isNewConversation?: boolean },
+  ): Promise<{ delayMs: number; scheduledAtMs: number }> {
+    return this.withAccountLock(connectedAccountId, async () => {
+      const [
+        cooldownUntilMs,
+        queuedTailUntilMs,
+        currentQueuedCount,
+        currentQueuedNewConvCount,
+      ] = await Promise.all([
+        this.cacheStorage.get<number>(this.getCooldownKey(connectedAccountId)),
+        this.cacheStorage.get<number>(
+          this.getQueuedTailKey(connectedAccountId),
+        ),
+        this.getQueuedSendCount(connectedAccountId),
+        this.getQueuedNewConversationCount(connectedAccountId),
+      ]);
+
+      const earliestStartMs = nowMs + Math.max(1_000, minDelayMs);
+      const scheduledAtMs = Math.max(
+        earliestStartMs,
+        typeof cooldownUntilMs === 'number' ? cooldownUntilMs : 0,
+        typeof queuedTailUntilMs === 'number' ? queuedTailUntilMs : 0,
+      );
+      const spacingMs = Math.round(
+        LINKEDIN_SEND_COOLDOWN_MIN_MS +
+          random() *
+            (LINKEDIN_SEND_COOLDOWN_MAX_MS - LINKEDIN_SEND_COOLDOWN_MIN_MS),
+      );
+      const nextTailMs = scheduledAtMs + spacingMs;
+      const tailTtlMs = Math.max(
+        TWO_HOURS_MS,
+        nextTailMs - nowMs + TWO_HOURS_MS,
+      );
+
+      const writes: Promise<unknown>[] = [
+        this.cacheStorage.set(
+          this.getQueuedTailKey(connectedAccountId),
+          nextTailMs,
+          tailTtlMs,
+        ),
+        this.cacheStorage.set(
+          this.getQueuedCountKey(connectedAccountId),
+          Math.max(1, currentQueuedCount),
+          tailTtlMs,
+        ),
+      ];
+
+      if (options?.isNewConversation === true) {
+        writes.push(
+          this.cacheStorage.set(
+            this.getQueuedNewConversationCountKey(connectedAccountId),
+            Math.max(1, currentQueuedNewConvCount),
+            tailTtlMs,
+          ),
+        );
+      }
+
+      await Promise.all(writes);
+
+      return {
+        delayMs: Math.max(1_000, scheduledAtMs - nowMs),
+        scheduledAtMs,
+      };
+    });
+  }
+
   async releaseQueuedSendSlot(
     connectedAccountId: string,
     options?: { isNewConversation?: boolean },
   ): Promise<void> {
     await this.withAccountLock(connectedAccountId, async () => {
-      const [currentQueuedCount, currentQueuedNewConvCount] = await Promise.all(
-        [
+      const [currentQueuedCount, currentQueuedNewConvCount, queuedTailUntilMs] =
+        await Promise.all([
           this.getQueuedSendCount(connectedAccountId),
           this.getQueuedNewConversationCount(connectedAccountId),
-        ],
+          this.cacheStorage.get<number>(
+            this.getQueuedTailKey(connectedAccountId),
+          ),
+        ]);
+      const counterTtlMs = Math.max(
+        TWO_HOURS_MS,
+        typeof queuedTailUntilMs === 'number'
+          ? queuedTailUntilMs - Date.now() + TWO_HOURS_MS
+          : 0,
       );
       const writes: Promise<unknown>[] = [
         this.cacheStorage.set(
           this.getQueuedCountKey(connectedAccountId),
           Math.max(0, currentQueuedCount - 1),
-          TWO_HOURS_MS,
+          counterTtlMs,
         ),
       ];
 
@@ -850,7 +1004,7 @@ export class LinkedInSafetyGuardService {
           this.cacheStorage.set(
             this.getQueuedNewConversationCountKey(connectedAccountId),
             Math.max(0, currentQueuedNewConvCount - 1),
-            TWO_HOURS_MS,
+            counterTtlMs,
           ),
         );
       }
@@ -983,6 +1137,7 @@ export class LinkedInSafetyGuardService {
         isNewConversation,
         timezone,
         includeQueued: true,
+        nowMs,
       });
 
       const reservationUntilMs = nowMs + IN_FLIGHT_COOLDOWN_MS;
@@ -1160,6 +1315,7 @@ export class LinkedInSafetyGuardService {
     isNewConversation = false,
     timezone,
     includeQueued = true,
+    nowMs = Date.now(),
   }: {
     connectedAccountId: string;
     dailySendLimit: number;
@@ -1170,6 +1326,7 @@ export class LinkedInSafetyGuardService {
     isNewConversation?: boolean;
     timezone?: string;
     includeQueued?: boolean;
+    nowMs?: number;
   }): Promise<void> {
     await this.assertWithinHardLimitsOrThrow({
       connectedAccountId,
@@ -1187,8 +1344,8 @@ export class LinkedInSafetyGuardService {
       this.getCooldownKey(connectedAccountId),
     );
 
-    if (typeof cooldownUntilMs === 'number' && cooldownUntilMs > Date.now()) {
-      const remainingSeconds = Math.ceil((cooldownUntilMs - Date.now()) / 1000);
+    if (typeof cooldownUntilMs === 'number' && cooldownUntilMs > nowMs) {
+      const remainingSeconds = Math.ceil((cooldownUntilMs - nowMs) / 1000);
 
       throw new LinkedInChannelException(
         `LinkedIn send cooldown active (${remainingSeconds}s remaining)`,

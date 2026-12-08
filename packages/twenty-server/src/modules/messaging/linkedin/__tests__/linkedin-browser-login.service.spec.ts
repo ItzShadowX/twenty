@@ -82,7 +82,22 @@ describe('LinkedInBrowserLoginService', () => {
   });
 
   describe('resolveChromiumExecutablePath', () => {
-    it('prefers PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH and falls back to system Chromium', () => {
+    it('prefers existing PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH and falls back cleanly when missing', () => {
+      expect(
+        resolveChromiumExecutablePath(
+          { PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH: '/custom/chrome' },
+          (path) => path === '/custom/chrome',
+        ),
+      ).toBe('/custom/chrome');
+
+      expect(
+        resolveChromiumExecutablePath(
+          { PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH: '/stale/chrome' },
+          (path) => path === '/usr/bin/chromium',
+          () => '/missing/playwright/chrome',
+        ),
+      ).toBe('/usr/bin/chromium');
+
       expect(
         resolveChromiumExecutablePath(
           { PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH: '/custom/chrome' },

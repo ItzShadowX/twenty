@@ -341,11 +341,11 @@ const SettingsWorkspaceLinkedInLoginSessionContent = ({
       !controller.hasCompleted &&
       !controller.hasCancelled
     ) {
+      controller.hasCancelled = true;
       void cancelSession(sessionId);
     }
 
     controller.latestFrameSeq = 0;
-    controller.hasCancelled = false;
     controller.consecutivePollErrors = 0;
     controller.pointerState = null;
     setSession(null);
@@ -390,6 +390,8 @@ const SettingsWorkspaceLinkedInLoginSessionContent = ({
   useEffect(() => {
     let cancelled = false;
     let launchedSessionId: string | null = null;
+
+    controller.hasCancelled = false;
 
     const launchTimer = setTimeout(() => {
       void startSession(sessionOptions).then(
@@ -584,6 +586,7 @@ const SettingsWorkspaceLinkedInLoginSessionContent = ({
   const mapClientToViewport = (
     clientX: number,
     clientY: number,
+    options?: { clamp?: boolean },
   ): { x: number; y: number } | null => {
     const imgElement = imageRef.current;
 
@@ -593,20 +596,26 @@ const SettingsWorkspaceLinkedInLoginSessionContent = ({
 
     const rect = imgElement.getBoundingClientRect();
 
+    if (rect.width === 0 || rect.height === 0) {
+      return null;
+    }
+
     if (
-      rect.width === 0 ||
-      rect.height === 0 ||
-      clientX < rect.left ||
-      clientX > rect.right ||
-      clientY < rect.top ||
-      clientY > rect.bottom
+      options?.clamp !== true &&
+      (clientX < rect.left ||
+        clientX > rect.right ||
+        clientY < rect.top ||
+        clientY > rect.bottom)
     ) {
       return null;
     }
 
+    const clampedClientX = Math.max(rect.left, Math.min(rect.right, clientX));
+    const clampedClientY = Math.max(rect.top, Math.min(rect.bottom, clientY));
+
     return {
-      x: ((clientX - rect.left) / rect.width) * session.viewportWidth,
-      y: ((clientY - rect.top) / rect.height) * session.viewportHeight,
+      x: ((clampedClientX - rect.left) / rect.width) * session.viewportWidth,
+      y: ((clampedClientY - rect.top) / rect.height) * session.viewportHeight,
     };
   };
 
@@ -647,7 +656,9 @@ const SettingsWorkspaceLinkedInLoginSessionContent = ({
       return;
     }
 
-    const mapped = mapClientToViewport(event.clientX, event.clientY);
+    const mapped = mapClientToViewport(event.clientX, event.clientY, {
+      clamp: true,
+    });
 
     if (!isDefined(mapped)) {
       return;
@@ -720,22 +731,26 @@ const SettingsWorkspaceLinkedInLoginSessionContent = ({
       return;
     }
 
-    const mapped = mapClientToViewport(event.clientX, event.clientY);
-
     if (pointerState.dragging) {
+      const clampedEnd = mapClientToViewport(event.clientX, event.clientY, {
+        clamp: true,
+      });
+
       await enqueueSerializedInput(
         () =>
           sendInput({
             sessionId,
             type: 'MOUSE_UP',
-            x: mapped?.x ?? pointerState.startX,
-            y: mapped?.y ?? pointerState.startY,
+            x: clampedEnd?.x ?? pointerState.startX,
+            y: clampedEnd?.y ?? pointerState.startY,
           }),
         { checkAuth: true },
       );
 
       return;
     }
+
+    const mapped = mapClientToViewport(event.clientX, event.clientY);
 
     if (!isDefined(mapped)) {
       return;
@@ -752,6 +767,40 @@ const SettingsWorkspaceLinkedInLoginSessionContent = ({
         }),
       { checkAuth: true },
     );
+  };
+
+  const handleViewportPointerCancel = async (
+    event: PointerEvent<HTMLDivElement>,
+  ) => {
+    const pointerState = controller.pointerState;
+
+    if (
+      !isDefined(pointerState) ||
+      pointerState.pointerId !== event.pointerId
+    ) {
+      return;
+    }
+
+    controller.pointerState = null;
+
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+
+    if (pointerState.dragging && isInteractive && isDefined(sessionId)) {
+      const clampedEnd = mapClientToViewport(event.clientX, event.clientY, {
+        clamp: true,
+      });
+
+      await enqueueSerializedInput(() =>
+        sendInput({
+          sessionId,
+          type: 'MOUSE_UP',
+          x: clampedEnd?.x ?? pointerState.startX,
+          y: clampedEnd?.y ?? pointerState.startY,
+        }),
+      );
+    }
   };
 
   const handleViewportWheel = (event: WheelEvent<HTMLDivElement>) => {
@@ -1011,6 +1060,7 @@ const SettingsWorkspaceLinkedInLoginSessionContent = ({
         onPointerDown={handleViewportPointerDown}
         onPointerMove={handleViewportPointerMove}
         onPointerUp={handleViewportPointerUp}
+        onPointerCancel={handleViewportPointerCancel}
         onWheel={handleViewportWheel}
         onCompositionStart={handleViewportCompositionStart}
         onCompositionEnd={handleViewportCompositionEnd}

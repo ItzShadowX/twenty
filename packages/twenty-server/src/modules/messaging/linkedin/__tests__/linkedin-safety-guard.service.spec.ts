@@ -473,4 +473,46 @@ describe('LinkedInSafetyGuardService', () => {
       }),
     ).resolves.toMatchObject({ mode: 'immediate' });
   });
+
+  it('staggers overnight rescheduled send slots and attaches retryAfterMs on active-hours errors', async () => {
+    const nowMs = Date.UTC(2026, 5, 10, 2, 0, 0);
+    const sixHoursMs = 6 * 60 * 60 * 1000;
+
+    await service.reserveQueuedSendSlot('acc-overnight', () => 0, nowMs);
+    await service.reserveQueuedSendSlot('acc-overnight', () => 0, nowMs);
+    expect(await service.getQueuedSendCount('acc-overnight')).toBe(2);
+
+    const firstRescheduled = await service.rescheduleQueuedSendSlot(
+      'acc-overnight',
+      sixHoursMs,
+      () => 0,
+      nowMs,
+    );
+    const secondRescheduled = await service.rescheduleQueuedSendSlot(
+      'acc-overnight',
+      sixHoursMs,
+      () => 0,
+      nowMs,
+    );
+
+    expect(firstRescheduled.delayMs).toBe(sixHoursMs);
+    expect(secondRescheduled.delayMs).toBe(sixHoursMs + 60_000);
+    expect(await service.getQueuedSendCount('acc-overnight')).toBe(2);
+
+    try {
+      service.assertWithinActiveHoursOrThrow({
+        activeHoursEnabled: true,
+        activeHoursStart: 8,
+        activeHoursEnd: 20,
+        timezone: 'UTC',
+        now: new Date(nowMs),
+      });
+      fail('Expected active-hours check to throw');
+    } catch (error) {
+      expect(error).toMatchObject({
+        code: LinkedInChannelExceptionCode.RATE_LIMITED,
+        retryAfterMs: sixHoursMs,
+      });
+    }
+  });
 });

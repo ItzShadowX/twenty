@@ -983,12 +983,19 @@ export class LinkedInMessageSendService {
         })
       ) {
         if (currentRescheduleCount < MAX_QUEUED_SEND_RESCHEDULES) {
-          const delayMs = computeNextActiveHoursDelayMs({
+          const minDelayMs = computeNextActiveHoursDelayMs({
             activeHoursEnabled: config.activeHoursEnabled,
             activeHoursStart: config.activeHoursStart,
             activeHoursEnd: config.activeHoursEnd,
             timezone: config.timezone,
           });
+          const { delayMs } = await this.safetyGuard.rescheduleQueuedSendSlot(
+            connectedAccount.id,
+            minDelayMs,
+            Math.random,
+            Date.now(),
+            { isNewConversation: data.kind === 'start' },
+          );
 
           await this.messageQueueService.add<LinkedInMessageSendJobData>(
             LINKEDIN_MESSAGE_SEND_JOB_NAME,
@@ -1094,7 +1101,15 @@ export class LinkedInMessageSendService {
           currentRescheduleCount < MAX_QUEUED_SEND_RESCHEDULES &&
           this.isRetryableQueuedError(error)
         ) {
-          const retryDelayMs = 120_000 * 2 ** currentRescheduleCount;
+          const minRetryDelayMs = 120_000 * 2 ** currentRescheduleCount;
+          const { delayMs: retryDelayMs } =
+            await this.safetyGuard.rescheduleQueuedSendSlot(
+              connectedAccount.id,
+              minRetryDelayMs,
+              Math.random,
+              Date.now(),
+              { isNewConversation: data.kind === 'start' },
+            );
 
           await this.messageQueueService.add<LinkedInMessageSendJobData>(
             LINKEDIN_MESSAGE_SEND_JOB_NAME,
