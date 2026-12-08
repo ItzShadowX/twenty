@@ -12,6 +12,7 @@ export type LinkedInConnectionRequestJobData = {
   recipientProfileUrn: string;
   recipientLinkedInUrl: string;
   note?: string;
+  rescheduleCount?: number;
 };
 
 @Processor({

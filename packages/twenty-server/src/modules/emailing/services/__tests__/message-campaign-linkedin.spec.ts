@@ -173,4 +173,96 @@ describe('LinkedIn Campaigns', () => {
     ]);
     expect(secondParams.providerMessageIds).toEqual([null]);
   });
+
+  it('defers cooldown-rate-limited LinkedIn campaign recipients instead of failing them permanently', async () => {
+    const executeRaw = jest.fn().mockResolvedValue([{ id: 'del-1' }]);
+    const updateDelivery = jest.fn().mockResolvedValue({
+      generatedMaps: [{ id: 'del-1' }],
+    });
+    const findPeople = jest
+      .fn()
+      .mockResolvedValue([
+        { id: 'person-1', name: { firstName: 'Ada', lastName: 'Lovelace' } },
+      ]);
+    const queueAdd = jest.fn().mockResolvedValue(undefined);
+
+    const workspaceOrmManager = {
+      executeInWorkspaceContext: jest.fn((fn: () => Promise<unknown>) => fn()),
+      getRepositoryWithoutPermissionChecks: jest.fn(
+        (entity: { name?: string }) =>
+          entity?.name === 'PersonWorkspaceEntity'
+            ? { find: findPeople }
+            : { update: updateDelivery, executeRaw },
+      ),
+    };
+
+    const startConversation = jest
+      .fn()
+      .mockRejectedValueOnce(
+        new LinkedInChannelException(
+          'LinkedIn send cooldown active (95s remaining)',
+          LinkedInChannelExceptionCode.RATE_LIMITED,
+        ),
+      );
+
+    const service = new MessageCampaignBatchDeliveryService(
+      { add: queueAdd } as never,
+      workspaceOrmManager as never,
+      {} as never,
+      {} as never,
+      {
+        buildVariablesForPerson: jest
+          .fn()
+          .mockResolvedValue({ 'name.firstName': 'Ada' }),
+      } as never,
+      {} as never,
+      {} as never,
+      {
+        findRunningCampaign: jest.fn().mockResolvedValue({
+          id: 'camp-1',
+          fromAddress: {
+            primaryEmail: encodeLinkedInCampaignFromAddress(channelId),
+          },
+          bodyTemplate: 'Hey {{name.firstName}}!',
+        }),
+        finalizeCampaignIfComplete: jest.fn().mockResolvedValue(undefined),
+      } as never,
+      { scheduleRefresh: jest.fn().mockResolvedValue(undefined) } as never,
+      {} as never,
+      { startConversation } as never,
+    );
+
+    await service.processSendBatchJob({
+      workspaceId: '20202020-1c25-4d02-bf25-6aeccf7ea419',
+      campaignId: 'camp-1',
+      messageChannelId: channelId,
+      userWorkspaceId: 'uw-1',
+      channelType: 'linkedin',
+      recipients: [
+        {
+          messageId: 'del-1',
+          personId: 'person-1',
+          email: 'https://www.linkedin.com/in/ada',
+        },
+      ],
+    });
+
+    const [, settleParams] = executeRaw.mock.calls[0] as [
+      string,
+      { states: string[] },
+    ];
+
+    expect(settleParams.states).toEqual([CAMPAIGN_DELIVERY_STATE.QUEUED]);
+    expect(queueAdd).toHaveBeenCalledTimes(1);
+    expect(queueAdd).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({
+        rateLimitedAttemptCount: 1,
+        channelType: 'linkedin',
+      }),
+      expect.objectContaining({
+        delay: expect.any(Number),
+      }),
+    );
+  });
 });

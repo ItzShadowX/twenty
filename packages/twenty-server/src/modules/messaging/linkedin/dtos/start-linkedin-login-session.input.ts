@@ -42,6 +42,11 @@ export class StartLinkedInLoginSessionInput {
   @IsOptional()
   proxyUrl?: string;
 
+  @Field(() => Boolean, { nullable: true })
+  @IsBoolean()
+  @IsOptional()
+  clearProxy?: boolean;
+
   @Field(() => String, { nullable: true })
   @IsString()
   @MaxLength(512)

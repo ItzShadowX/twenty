@@ -426,6 +426,16 @@ export class MessageCampaignService {
       );
     }
 
+    if (isLinkedInCampaignFromAddress(campaign.fromAddress?.primaryEmail)) {
+      throw new EmailingDomainException(
+        `Campaign ${campaignId} is a LinkedIn campaign and does not support email test sends`,
+        EmailingDomainExceptionCode.MESSAGE_CAMPAIGN_NOT_SENDABLE,
+        {
+          userFriendlyMessage: msg`Test sends are only supported for email campaigns. LinkedIn campaigns send directly to contacts in your selected list.`,
+        },
+      );
+    }
+
     if (
       !isNonEmptyString(campaign.fromAddress?.primaryEmail) ||
       !isNonEmptyString(campaign.subject) ||

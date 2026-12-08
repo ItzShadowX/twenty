@@ -86,6 +86,7 @@ type ChatThreadComposerProps = {
   recipientName: string | null;
   isDisconnected: boolean;
   isSendDisabled?: boolean;
+  allowAttachments?: boolean;
   onSendMessage: (pendingMessage: PendingChatMessage) => Promise<unknown>;
   onMessageSent: () => Promise<unknown>;
   draftKey?: string;
@@ -96,6 +97,7 @@ export const ChatThreadComposer = ({
   recipientName,
   isDisconnected,
   isSendDisabled = false,
+  allowAttachments = true,
   onSendMessage,
   onMessageSent,
   draftKey,
@@ -273,6 +275,16 @@ export const ChatThreadComposer = ({
     }
 
     event.preventDefault();
+
+    if (!allowAttachments) {
+      enqueueToast({
+        status: 'info',
+        children: t`File attachments are not supported on this channel.`,
+      });
+
+      return;
+    }
+
     addFiles(pastedFiles);
   };
 
@@ -333,20 +345,24 @@ export const ChatThreadComposer = ({
         />
         <StyledActions>
           <StyledLeftActions>
-            <StyledFileInput
-              ref={fileInputRef}
-              type="file"
-              multiple
-              onChange={handleFileInputChange}
-            />
-            <LightIconButton
-              aria-label={t`Attach files`}
-              disabled={isDisconnected}
-              emphasis="subtle"
-              onClick={() => fileInputRef.current?.click()}
-            >
-              <IconPlus />
-            </LightIconButton>
+            {allowAttachments ? (
+              <>
+                <StyledFileInput
+                  ref={fileInputRef}
+                  type="file"
+                  multiple
+                  onChange={handleFileInputChange}
+                />
+                <LightIconButton
+                  aria-label={t`Attach files`}
+                  disabled={isDisconnected}
+                  emphasis="subtle"
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  <IconPlus />
+                </LightIconButton>
+              </>
+            ) : null}
           </StyledLeftActions>
           <IconButton
             variant="solid"

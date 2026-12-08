@@ -52,7 +52,11 @@ import {
   LinkedInChannelExceptionCode,
 } from 'src/modules/messaging/linkedin/linkedin.exception';
 import { LinkedInChannelCredentialsService } from 'src/modules/messaging/linkedin/services/linkedin-channel-credentials.service';
-import { LinkedInSafetyGuardService } from 'src/modules/messaging/linkedin/services/linkedin-safety-guard.service';
+import {
+  computeNextActiveHoursDelayMs,
+  isWithinLinkedInActiveHours,
+  LinkedInSafetyGuardService,
+} from 'src/modules/messaging/linkedin/services/linkedin-safety-guard.service';
 import { LinkedInVoyagerClientService } from 'src/modules/messaging/linkedin/services/linkedin-voyager-client.service';
 import {
   canonicalizeLinkedInParticipantHandle,
@@ -64,6 +68,7 @@ import {
 const LINKEDIN_VANITY_MAP_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 const LINKEDIN_IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
 const LINKEDIN_MESSAGE_SEND_JOB_NAME = 'LinkedInMessageSendJob';
+const MAX_QUEUED_SEND_RESCHEDULES = 3;
 
 const escapeSqlLikePattern = (value: string): string =>
   value.replace(/[\\%_]/g, (match) => `\\${match}`);
@@ -293,20 +298,31 @@ export class LinkedInMessageSendService {
     );
     await this.schedulePostSendFollowUpSync({ workspaceId, messageChannelId });
 
-    const persisted = await this.persistSentMessage({
-      workspaceId,
-      messageChannel,
-      externalId: sentResult.externalId,
-      conversationUrn,
-      text: trimmedText,
-      sentAt: sentResult.sentAt,
-      recipients: recipientParticipants,
-    });
+    try {
+      const persisted = await this.persistSentMessage({
+        workspaceId,
+        messageChannel,
+        externalId: sentResult.externalId,
+        conversationUrn,
+        text: trimmedText,
+        sentAt: sentResult.sentAt,
+        recipients: recipientParticipants,
+      });
 
-    return {
-      messageId: persisted.messageId,
-      messageThreadId: persisted.messageThreadId || messageThreadId,
-    };
+      return {
+        messageId: persisted.messageId,
+        messageThreadId: persisted.messageThreadId || messageThreadId,
+      };
+    } catch (persistError) {
+      this.logger.error(
+        `LinkedIn reply ${sentResult.externalId} was delivered but local persistence failed (follow-up sync will reconcile): ${persistError instanceof Error ? persistError.message : String(persistError)}`,
+      );
+
+      return {
+        messageId: '',
+        messageThreadId,
+      };
+    }
   }
 
   async startConversation({
@@ -605,34 +621,45 @@ export class LinkedInMessageSendService {
     );
     await this.schedulePostSendFollowUpSync({ workspaceId, messageChannelId });
 
-    const persisted = await this.persistSentMessage({
-      workspaceId,
-      messageChannel,
-      externalId: started.externalId,
-      conversationUrn: started.conversationUrn,
-      text: trimmedText,
-      sentAt: started.sentAt,
-      recipients: [
-        {
-          handle: recipientHandle,
-          displayName: recipientName || vanitySlug,
-          personId: person.id,
-        },
-      ],
-    });
+    try {
+      const persisted = await this.persistSentMessage({
+        workspaceId,
+        messageChannel,
+        externalId: started.externalId,
+        conversationUrn: started.conversationUrn,
+        text: trimmedText,
+        sentAt: started.sentAt,
+        recipients: [
+          {
+            handle: recipientHandle,
+            displayName: recipientName || vanitySlug,
+            personId: person.id,
+          },
+        ],
+      });
 
-    await this.backfillThreadPersonLink({
-      workspaceId,
-      messageThreadId: persisted.messageThreadId,
-      personId: person.id,
-      profileUrn: resolvedProfileUrn,
-      recipientHandle,
-    });
+      await this.backfillThreadPersonLink({
+        workspaceId,
+        messageThreadId: persisted.messageThreadId,
+        personId: person.id,
+        profileUrn: resolvedProfileUrn,
+        recipientHandle,
+      });
 
-    return {
-      messageId: persisted.messageId,
-      messageThreadId: persisted.messageThreadId,
-    };
+      return {
+        messageId: persisted.messageId,
+        messageThreadId: persisted.messageThreadId,
+      };
+    } catch (persistError) {
+      this.logger.error(
+        `LinkedIn conversation start ${started.externalId} was delivered but local persistence failed (follow-up sync will reconcile): ${persistError instanceof Error ? persistError.message : String(persistError)}`,
+      );
+
+      return {
+        messageId: '',
+        messageThreadId: '',
+      };
+    }
   }
 
   async sendToLinkedInUrl({
@@ -899,30 +926,43 @@ export class LinkedInMessageSendService {
     );
     await this.schedulePostSendFollowUpSync({ workspaceId, messageChannelId });
 
-    const persisted = await this.persistSentMessage({
-      workspaceId,
-      messageChannel,
-      externalId: started.externalId,
-      conversationUrn: started.conversationUrn,
-      text: trimmedText,
-      sentAt: started.sentAt,
-      recipients: [
-        {
-          handle: recipientHandle,
-          displayName: resolved.fullName || vanitySlug,
-        },
-      ],
-    });
+    try {
+      const persisted = await this.persistSentMessage({
+        workspaceId,
+        messageChannel,
+        externalId: started.externalId,
+        conversationUrn: started.conversationUrn,
+        text: trimmedText,
+        sentAt: started.sentAt,
+        recipients: [
+          {
+            handle: recipientHandle,
+            displayName: resolved.fullName || vanitySlug,
+          },
+        ],
+      });
 
-    return {
-      messageId: persisted.messageId,
-      messageThreadId: persisted.messageThreadId,
-    };
+      return {
+        messageId: persisted.messageId,
+        messageThreadId: persisted.messageThreadId,
+      };
+    } catch (persistError) {
+      this.logger.error(
+        `LinkedIn DM ${started.externalId} was delivered but local persistence failed (follow-up sync will reconcile): ${persistError instanceof Error ? persistError.message : String(persistError)}`,
+      );
+
+      return {
+        messageId: '',
+        messageThreadId: '',
+      };
+    }
   }
 
   async executeQueuedSend(data: LinkedInMessageSendJobData): Promise<void> {
     let resolvedConnectedAccountId = data.connectedAccountId;
     let voyagerDelivered = false;
+    let rescheduled = false;
+    const currentRescheduleCount = data.rescheduleCount ?? 0;
 
     try {
       const messageChannel = await this.loadActiveLinkedInChannelOrThrow({
@@ -934,12 +974,47 @@ export class LinkedInMessageSendService {
       resolvedConnectedAccountId = connectedAccount.id;
       const config = this.credentialsService.readConfig(connectedAccount);
 
-      this.safetyGuard.assertWithinActiveHoursOrThrow({
-        activeHoursEnabled: config.activeHoursEnabled,
-        activeHoursStart: config.activeHoursStart,
-        activeHoursEnd: config.activeHoursEnd,
-        timezone: config.timezone,
-      });
+      if (
+        !isWithinLinkedInActiveHours({
+          activeHoursEnabled: config.activeHoursEnabled,
+          activeHoursStart: config.activeHoursStart,
+          activeHoursEnd: config.activeHoursEnd,
+          timezone: config.timezone,
+        })
+      ) {
+        if (currentRescheduleCount < MAX_QUEUED_SEND_RESCHEDULES) {
+          const delayMs = computeNextActiveHoursDelayMs({
+            activeHoursEnabled: config.activeHoursEnabled,
+            activeHoursStart: config.activeHoursStart,
+            activeHoursEnd: config.activeHoursEnd,
+            timezone: config.timezone,
+          });
+
+          await this.messageQueueService.add<LinkedInMessageSendJobData>(
+            LINKEDIN_MESSAGE_SEND_JOB_NAME,
+            { ...data, rescheduleCount: currentRescheduleCount + 1 },
+            {
+              workspaceId: data.workspaceId,
+              isWorkspaceJob: true,
+              delay: delayMs,
+              retryLimit: 0,
+            },
+          );
+          rescheduled = true;
+          this.logger.log(
+            `Rescheduled queued LinkedIn send for channel ${data.messageChannelId} until next active hours window (${Math.round(delayMs / 60_000)}m)`,
+          );
+
+          return;
+        }
+
+        this.safetyGuard.assertWithinActiveHoursOrThrow({
+          activeHoursEnabled: config.activeHoursEnabled,
+          activeHoursStart: config.activeHoursStart,
+          activeHoursEnd: config.activeHoursEnd,
+          timezone: config.timezone,
+        });
+      }
 
       await this.safetyGuard.assertWithinHardLimitsOrThrow({
         connectedAccountId: connectedAccount.id,
@@ -1015,6 +1090,28 @@ export class LinkedInMessageSendService {
             messageChannelId: messageChannel.id,
             reason: error.message,
           });
+        } else if (
+          currentRescheduleCount < MAX_QUEUED_SEND_RESCHEDULES &&
+          this.isRetryableQueuedError(error)
+        ) {
+          const retryDelayMs = 120_000 * 2 ** currentRescheduleCount;
+
+          await this.messageQueueService.add<LinkedInMessageSendJobData>(
+            LINKEDIN_MESSAGE_SEND_JOB_NAME,
+            { ...data, rescheduleCount: currentRescheduleCount + 1 },
+            {
+              workspaceId: data.workspaceId,
+              isWorkspaceJob: true,
+              delay: retryDelayMs,
+              retryLimit: 0,
+            },
+          );
+          rescheduled = true;
+          this.logger.warn(
+            `Rescheduling queued LinkedIn send (attempt ${currentRescheduleCount + 1}/${MAX_QUEUED_SEND_RESCHEDULES}) after transient error: ${error instanceof Error ? error.message : String(error)}`,
+          );
+
+          return;
         }
 
         throw error;
@@ -1055,7 +1152,11 @@ export class LinkedInMessageSendService {
         messageChannelId: data.messageChannelId,
       });
     } catch (error) {
-      if (!voyagerDelivered && isNonEmptyString(data.persistedMessageId)) {
+      if (
+        !voyagerDelivered &&
+        !rescheduled &&
+        isNonEmptyString(data.persistedMessageId)
+      ) {
         await this.deleteProvisionalMessage({
           workspaceId: data.workspaceId,
           messageId: data.persistedMessageId,
@@ -1066,7 +1167,7 @@ export class LinkedInMessageSendService {
 
       throw error;
     } finally {
-      if (isNonEmptyString(resolvedConnectedAccountId)) {
+      if (!rescheduled && isNonEmptyString(resolvedConnectedAccountId)) {
         await this.safetyGuard
           .releaseQueuedSendSlot(resolvedConnectedAccountId, {
             isNewConversation: data.kind === 'start',
@@ -1074,6 +1175,22 @@ export class LinkedInMessageSendService {
           .catch(() => undefined);
       }
     }
+  }
+
+  private isRetryableQueuedError(error: unknown): boolean {
+    if (!(error instanceof LinkedInChannelException)) {
+      return true;
+    }
+
+    if (error.shouldTripCircuitBreaker) {
+      return false;
+    }
+
+    return (
+      error.code === LinkedInChannelExceptionCode.RATE_LIMITED ||
+      error.code === LinkedInChannelExceptionCode.PROXY_ERROR ||
+      error.code === LinkedInChannelExceptionCode.API_ERROR
+    );
   }
 
   private async schedulePostSendFollowUpSync({
@@ -1197,14 +1314,7 @@ export class LinkedInMessageSendService {
     config: ReturnType<LinkedInChannelCredentialsService['readConfig']>;
     isNewConversation: boolean;
   }): Promise<{ mode: 'immediate'; reservationUntilMs: number }> {
-    this.safetyGuard.assertWithinActiveHoursOrThrow({
-      activeHoursEnabled: config.activeHoursEnabled,
-      activeHoursStart: config.activeHoursStart,
-      activeHoursEnd: config.activeHoursEnd,
-      timezone: config.timezone,
-    });
-
-    await this.safetyGuard.assertCanSendOrThrow({
+    return this.safetyGuard.admitImmediateSendOrThrow({
       connectedAccountId: connectedAccount.id,
       dailySendLimit: config.dailySendLimit,
       hourlySendLimit: config.hourlySendLimit,
@@ -1212,11 +1322,11 @@ export class LinkedInMessageSendService {
       isWarmupEnabled: config.isWarmupEnabled,
       accountCreatedAt: connectedAccount.createdAt,
       isNewConversation,
+      activeHoursEnabled: config.activeHoursEnabled,
+      activeHoursStart: config.activeHoursStart,
+      activeHoursEnd: config.activeHoursEnd,
       timezone: config.timezone,
-      includeQueued: true,
     });
-
-    return { mode: 'immediate', reservationUntilMs: 0 };
   }
 
   private async releaseAdmissionOnFailure({
@@ -1622,9 +1732,41 @@ export class LinkedInMessageSendService {
         !isNonEmptyString(latestMessageId) ||
         !isNonEmptyString(conversationUrn)
       ) {
+        const queuedRow = await messageRepository
+          .createQueryBuilder('message')
+          .innerJoin(
+            'messageChannelMessageAssociation',
+            'assoc',
+            'assoc."messageId" = message.id',
+          )
+          .where('message."messageThreadId" = :messageThreadId', {
+            messageThreadId,
+          })
+          .andWhere('assoc."messageChannelId" = :messageChannelId', {
+            messageChannelId,
+          })
+          .andWhere(
+            `assoc."messageThreadExternalId" LIKE 'urn:li:msg_conversation:queued:%'`,
+          )
+          .select(['message.id AS "messageId"'])
+          .getRawOne<{ messageId?: string }>();
+
+        if (isNonEmptyString(queuedRow?.messageId)) {
+          throw new LinkedInChannelException(
+            `Thread ${messageThreadId} is waiting for its initial queued LinkedIn message to finish sending`,
+            LinkedInChannelExceptionCode.RATE_LIMITED,
+            {
+              userFriendlyMessage: msg`The first message in this LinkedIn conversation is still queued. Please wait a moment before sending another reply.`,
+            },
+          );
+        }
+
         throw new LinkedInChannelException(
           `Thread ${messageThreadId} has no LinkedIn conversation URN`,
           LinkedInChannelExceptionCode.INVALID_INPUT,
+          {
+            userFriendlyMessage: msg`Could not locate the LinkedIn conversation for this thread. Sync your LinkedIn channel and try again.`,
+          },
         );
       }
 

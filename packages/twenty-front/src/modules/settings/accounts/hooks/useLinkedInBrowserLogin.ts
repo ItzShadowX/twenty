@@ -1,8 +1,10 @@
 import { useApolloClient, useMutation } from '@apollo/client/react';
+import { useLingui } from '@lingui/react/macro';
 import { useCallback } from 'react';
 import { useToast } from 'twenty-ui/components/feedback';
 
 import { getToastOptionsFromError } from '@/error-handler/utils/getToastOptionsFromError';
+import { getErrorMessageFromApolloError } from '~/utils/get-error-message-from-apollo-error.util';
 import {
   CANCEL_LINKEDIN_LOGIN_SESSION,
   COMPLETE_LINKEDIN_LOGIN_SESSION,
@@ -22,6 +24,7 @@ export type StartLinkedInLoginSessionVariablesInput = {
   existingChannelId?: string;
   displayName?: string;
   proxyUrl?: string;
+  clearProxy?: boolean;
   userAgent?: string;
   dailySendLimit?: number;
   hourlySendLimit?: number;
@@ -46,6 +49,7 @@ export type SendLinkedInLoginInputVariablesInput = {
 };
 
 export const useLinkedInBrowserLogin = () => {
+  const { t } = useLingui();
   const client = useApolloClient();
   const { enqueueToast } = useToast();
 
@@ -80,20 +84,36 @@ export const useLinkedInBrowserLogin = () => {
   }, [client]);
 
   const startSession = useCallback(
-    async (input?: StartLinkedInLoginSessionVariablesInput) => {
+    async (
+      input?: StartLinkedInLoginSessionVariablesInput,
+    ): Promise<{
+      session: LinkedInLoginSession | null;
+      errorMessage: string | null;
+    }> => {
       try {
         const result = await startMutation({
           variables: { input },
         });
 
-        return result.data?.startLinkedInLoginSession ?? null;
+        return {
+          session: result.data?.startLinkedInLoginSession ?? null,
+          errorMessage: null,
+        };
       } catch (error) {
+        const errorMessage =
+          error instanceof Error
+            ? getErrorMessageFromApolloError(error)
+            : t`Could not start the LinkedIn browser login session.`;
+
         enqueueToast(getToastOptionsFromError({ error }));
 
-        return null;
+        return {
+          session: null,
+          errorMessage,
+        };
       }
     },
-    [enqueueToast, startMutation],
+    [enqueueToast, startMutation, t],
   );
 
   const fetchSessionState = useCallback(

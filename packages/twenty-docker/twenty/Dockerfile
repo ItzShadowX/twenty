@@ -110,7 +110,13 @@ RUN apk add --no-cache \
     'libssl3>=3.5.8-r0' \
     'postgresql18-client>=18.7-r0' \
     'zlib>=1.4-r0' \
-    'jq>=1.8.2-r0'
+    'jq>=1.8.2-r0' \
+    chromium \
+    nss \
+    freetype \
+    harfbuzz \
+    ca-certificates \
+    ttf-freefont
 
 COPY ./packages/twenty-docker/twenty/entrypoint.sh /app/entrypoint.sh
 RUN chmod +x /app/entrypoint.sh
@@ -119,6 +125,7 @@ WORKDIR /app/packages/twenty-server
 ARG APP_VERSION
 ENV APP_VERSION=$APP_VERSION
 ENV NODE_ENV=production
+ENV PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium-browser
 
 # Workspace root config
 COPY --chown=1000 --from=twenty-server-build /app/package.json /app/yarn.lock /app/.yarnrc.yml /app/
@@ -250,7 +257,13 @@ RUN apk add --no-cache \
     'libcrypto3>=3.5.8-r0' \
     'libssl3>=3.5.8-r0' \
     'libexpat>=2.8.5-r0' \
-    'curl>=8.22.0-r0' 'jq>=1.8.2-r0' su-exec
+    'curl>=8.22.0-r0' 'jq>=1.8.2-r0' su-exec \
+    chromium \
+    nss \
+    freetype \
+    harfbuzz \
+    ca-certificates \
+    ttf-freefont
 
 # ClickHouse binaries are linked against glibc: reuse the glibc runtime its
 # official alpine image ships alongside musl, and expose the loader at the path
@@ -318,7 +331,8 @@ ENV PG_DATABASE_URL=postgres://twenty:twenty@localhost:5432/default \
     DISABLE_CRON_JOBS_REGISTRATION=true \
     IS_BILLING_ENABLED=false \
     SIGN_IN_PREFILLED=true \
-    APPLICATION_LOG_DRIVER=CONSOLE
+    APPLICATION_LOG_DRIVER=CONSOLE \
+    PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium-browser
 
 EXPOSE 2020
 VOLUME ["/data/postgres", "/data/clickhouse", "/app/packages/twenty-server/.local-storage"]

@@ -412,4 +412,53 @@ describe('LinkedInVoyagerClientService', () => {
       shouldTripCircuitBreaker: false,
     });
   });
+
+  it('throws API_ERROR on HTTP 200 GraphQL errors instead of silently returning empty results', async () => {
+    requestSpy.mockResolvedValueOnce({
+      status: 200,
+      headers: {},
+      data: {
+        data: null,
+        errors: [{ message: 'Invalid queryId' }],
+      },
+    });
+
+    await expect(
+      service.fetchConversations(credentials, 'urn:li:fsd_profile:ACoAAA'),
+    ).rejects.toMatchObject({
+      code: LinkedInChannelExceptionCode.API_ERROR,
+      shouldTripCircuitBreaker: false,
+    });
+  });
+
+  it('does not trip permanent auth circuit breaker on HTTP 429 and omits Content-Type on GET', async () => {
+    requestSpy.mockRejectedValueOnce(
+      new AxiosError(
+        'Too Many Requests',
+        'ERR_BAD_REQUEST',
+        undefined,
+        undefined,
+        {
+          status: 429,
+          statusText: 'Too Many Requests',
+          headers: {},
+          config: {} as never,
+          data: {},
+        },
+      ),
+    );
+
+    await expect(
+      service.fetchConversations(credentials, 'urn:li:fsd_profile:ACoAAA'),
+    ).rejects.toMatchObject({
+      code: LinkedInChannelExceptionCode.RATE_LIMITED,
+      shouldTripCircuitBreaker: false,
+    });
+
+    const calledConfig = requestSpy.mock.calls[0]?.[0] as {
+      headers?: Record<string, string>;
+    };
+
+    expect(calledConfig.headers?.['Content-Type']).toBeUndefined();
+  });
 });

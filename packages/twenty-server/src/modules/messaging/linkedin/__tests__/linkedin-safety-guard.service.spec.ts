@@ -14,6 +14,7 @@ import {
 import {
   computeEffectiveLinkedInConnectionLimits,
   computeEffectiveLinkedInLimits,
+  computeNextActiveHoursDelayMs,
   computeTransientBackoffDate,
   getMondayAlignedEpochWeek,
   isWithinLinkedInActiveHours,
@@ -427,5 +428,49 @@ describe('LinkedInSafetyGuardService', () => {
         now: new Date('2026-06-10T03:00:00Z'),
       }),
     ).toThrow(/outside configured active hours/);
+  });
+
+  it('computes delay to next active hours window and reserves immediate sends atomically', async () => {
+    const delayMs = computeNextActiveHoursDelayMs({
+      activeHoursEnabled: true,
+      activeHoursStart: 9,
+      activeHoursEnd: 17,
+      timezone: 'UTC',
+      now: new Date('2026-06-10T07:00:00Z'),
+    });
+
+    expect(delayMs).toBe(2 * 60 * 60 * 1000);
+
+    const nowMs = Date.now();
+    const reservation = await service.admitImmediateSendOrThrow({
+      connectedAccountId: 'acc-immediate',
+      dailySendLimit: 10,
+      nowMs,
+    });
+
+    expect(reservation.mode).toBe('immediate');
+    expect(reservation.reservationUntilMs).toBeGreaterThan(nowMs);
+
+    await expect(
+      service.admitImmediateSendOrThrow({
+        connectedAccountId: 'acc-immediate',
+        dailySendLimit: 10,
+        nowMs: nowMs + 1_000,
+      }),
+    ).rejects.toMatchObject({
+      code: LinkedInChannelExceptionCode.RATE_LIMITED,
+    });
+
+    await service.releaseImmediateSendReservation(
+      'acc-immediate',
+      reservation.reservationUntilMs,
+    );
+    await expect(
+      service.admitImmediateSendOrThrow({
+        connectedAccountId: 'acc-immediate',
+        dailySendLimit: 10,
+        nowMs: nowMs + 2_000,
+      }),
+    ).resolves.toMatchObject({ mode: 'immediate' });
   });
 });

@@ -645,6 +645,7 @@ export const parseVoyagerEventsResponse = (
       recipients,
       text,
       createdAtMs: createdAtMs > 0 ? createdAtMs : Date.now(),
+      ...(createdAtMs <= 0 ? { hasSyntheticTimestamp: true } : {}),
       ...(attachments.length > 0 ? { attachments } : {}),
     });
   }

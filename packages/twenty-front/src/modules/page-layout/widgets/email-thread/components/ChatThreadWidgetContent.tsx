@@ -23,12 +23,17 @@ import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomState
 import { isNonEmptyString } from '@sniptt/guards';
 import { styled } from '@linaria/react';
 import { useApolloClient } from '@apollo/client/react';
+import { useLingui } from '@lingui/react/macro';
+import { ConnectedAccountProvider, SettingsPath } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
+import { Callout } from 'twenty-ui/components/feedback';
+import { Button } from 'twenty-ui/primitives/input';
 import { themeCssVariables } from 'twenty-ui/theme';
 import {
   MyConnectedAccountsDocument,
   PermissionFlagType,
 } from '~/generated-metadata/graphql';
+import { useNavigateSettings } from '~/hooks/useNavigateSettings';
 
 const StyledChatThreadBody = styled.div`
   display: flex;
@@ -43,6 +48,51 @@ const StyledChatThreadScrollContent = styled.div`
   flex: 1 0 auto;
   flex-direction: column;
 `;
+
+const StyledLinkedInBannerSlot = styled.div`
+  padding: ${themeCssVariables.spacing[2]} ${themeCssVariables.spacing[4]} 0;
+`;
+
+type LinkedInDisconnectedBannerProps = {
+  messageChannelId: string;
+  isAuthFailed: boolean;
+};
+
+const LinkedInDisconnectedBanner = ({
+  messageChannelId,
+  isAuthFailed,
+}: LinkedInDisconnectedBannerProps) => {
+  const { t } = useLingui();
+  const navigateSettings = useNavigateSettings();
+
+  return (
+    <StyledLinkedInBannerSlot>
+      <Callout
+        status="warning"
+        fullWidth
+        title={
+          isAuthFailed
+            ? t`LinkedIn session expired or paused`
+            : t`LinkedIn sync is paused`
+        }
+        description={t`Reconnect or enable sync in LinkedIn channel settings to send messages.`}
+        action={
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              navigateSettings(SettingsPath.LinkedInChannelDetail, {
+                messageChannelId,
+              })
+            }
+          >
+            {t`Open settings`}
+          </Button>
+        }
+      />
+    </StyledLinkedInBannerSlot>
+  );
+};
 
 type ChatThreadWidgetContentProps = {
   messageThreadId: string;
@@ -61,6 +111,7 @@ export const ChatThreadWidgetContent = ({
   messageChannelId,
   onMessageSent,
 }: ChatThreadWidgetContentProps) => {
+  const { t } = useLingui();
   const { messageChannel, connectedAccount } =
     useReplyConnectedAccount(messageChannelId);
   const { sendPendingChatMessage } = useSendPendingChatMessage();
@@ -78,9 +129,19 @@ export const ChatThreadWidgetContent = ({
     .flatMap(({ connectionProviders }) => connectionProviders)
     .find(({ id }) => id === connectedAccount?.connectionProviderId);
 
-  const isDisconnected =
-    isDefined(connectedAccount) &&
-    isApplicationConnectionReconnectNeeded(connectedAccount);
+  const isLinkedInChannel =
+    connectedAccount?.provider === ConnectedAccountProvider.LINKEDIN;
+
+  const isLinkedInDisconnected =
+    isLinkedInChannel &&
+    (isDefined(connectedAccount.authFailedAt) ||
+      !isDefined(messageChannel) ||
+      !messageChannel.isSyncEnabled);
+
+  const isDisconnected = isLinkedInChannel
+    ? isLinkedInDisconnected
+    : isDefined(connectedAccount) &&
+      isApplicationConnectionReconnectNeeded(connectedAccount);
 
   const userWorkspaceId = currentWorkspaceMember?.userWorkspaceId;
 
@@ -96,12 +157,26 @@ export const ChatThreadWidgetContent = ({
 
   const canChannelSend =
     isDefined(messageChannel) &&
-    isNonEmptyString(messageChannel.messagingProviderUniversalIdentifier) &&
-    messageChannel.isSyncEnabled;
+    (isLinkedInChannel
+      ? true
+      : isNonEmptyString(messageChannel.messagingProviderUniversalIdentifier) &&
+        messageChannel.isSyncEnabled);
+
+  const composerChannelName = isLinkedInChannel
+    ? (messageChannel?.displayName ?? t`LinkedIn`)
+    : connectionProvider?.displayName;
 
   return (
     <StyledWidgetContentContainer>
-      {isDisconnected &&
+      {isLinkedInDisconnected && isDefined(messageChannel) && (
+        <LinkedInDisconnectedBanner
+          messageChannelId={messageChannel.id}
+          isAuthFailed={isDefined(connectedAccount?.authFailedAt)}
+        />
+      )}
+      {!isLinkedInChannel &&
+        isDisconnected &&
+        isDefined(connectedAccount) &&
         isDefined(connectionProvider) &&
         isDefined(connectedAccount.applicationId) && (
           <ChatThreadDisconnectedBanner
@@ -126,10 +201,11 @@ export const ChatThreadWidgetContent = ({
         </StyledWidgetScrollContainer>
         {hasSendPermission &&
           canChannelSend &&
-          isDefined(connectionProvider) && (
+          isNonEmptyString(composerChannelName) && (
             <ChatThreadComposer
               key={messageThreadId}
-              channelName={connectionProvider.displayName}
+              channelName={composerChannelName}
+              allowAttachments={!isLinkedInChannel}
               recipientName={
                 isDefined(soleCounterpart)
                   ? getDisplayNameFromParticipant({

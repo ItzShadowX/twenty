@@ -9,7 +9,7 @@ import {
 } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
 import { useToast } from 'twenty-ui/components/feedback';
-import { IconBrandLinkedin, IconUserPlus } from 'twenty-ui/icon';
+import { IconUserPlus } from 'twenty-ui/icon';
 import { Button } from 'twenty-ui/primitives/input';
 import { Dialog } from 'twenty-ui/primitives/surfaces';
 import { themeCssVariables } from 'twenty-ui/theme';
@@ -38,34 +38,17 @@ const StyledPreviewWrapper = styled.div`
   }
 `;
 
-const StyledModalBody = styled.div`
+const StyledBodyStack = styled.div`
   display: flex;
   flex-direction: column;
   gap: ${themeCssVariables.spacing[3]};
-  padding: ${themeCssVariables.spacing[4]};
-`;
-
-const StyledHeader = styled.div`
-  align-items: center;
-  display: flex;
-  gap: ${themeCssVariables.spacing[2]};
-`;
-
-const StyledTitle = styled.div`
-  color: ${themeCssVariables.font.color.primary};
-  font-size: ${themeCssVariables.font.size.lg};
-  font-weight: ${themeCssVariables.font.weight.semiBold};
-`;
-
-const StyledSubtitle = styled.div`
-  color: ${themeCssVariables.font.color.secondary};
-  font-size: ${themeCssVariables.font.size.sm};
 `;
 
 const StyledNoteLabelRow = styled.div`
   align-items: center;
   display: flex;
   justify-content: space-between;
+  margin-bottom: ${themeCssVariables.spacing[1]};
 `;
 
 const StyledLabel = styled.label`
@@ -82,7 +65,7 @@ const StyledCharCount = styled.span`
 const StyledTextarea = styled.textarea`
   background: ${themeCssVariables.background.transparent.lighter};
   border: 1px solid ${themeCssVariables.border.color.medium};
-  border-radius: ${themeCssVariables.border.radius.sm};
+  border-radius: ${themeCssVariables.border.radius.md};
   box-sizing: border-box;
   color: ${themeCssVariables.font.color.primary};
   font-family: inherit;
@@ -96,13 +79,6 @@ const StyledTextarea = styled.textarea`
   &:focus {
     border-color: ${themeCssVariables.color.blue};
   }
-`;
-
-const StyledFooter = styled.div`
-  display: flex;
-  gap: ${themeCssVariables.spacing[2]};
-  justify-content: flex-end;
-  padding-top: ${themeCssVariables.spacing[1]};
 `;
 
 type SendLinkedInConnectionCommandButtonProps = {
@@ -197,6 +173,10 @@ export const SendLinkedInConnectionCommandButton = ({
     }
 
     if (activeLinkedInChannels.length === 0) {
+      enqueueToast({
+        status: 'info',
+        children: t`Connect an active LinkedIn account in Settings to send connection requests.`,
+      });
       navigateSettings(
         SettingsPath.WorkspaceCommunications,
         undefined,
@@ -288,75 +268,80 @@ export const SendLinkedInConnectionCommandButton = ({
         renderInDocumentBody={true}
         dismissible={!loading}
       >
-        {(popupProps) => (
-          <Dialog.Popup onKeyDown={popupProps.onKeyDown} size="md">
-            <StyledModalBody>
-              <StyledHeader>
-                <IconBrandLinkedin />
-                <StyledTitle>{t`Send LinkedIn Connection`}</StyledTitle>
-              </StyledHeader>
-              <StyledSubtitle>
+        {({ onKeyDown }) => (
+          <Dialog.Popup
+            onKeyDown={onKeyDown}
+            data-globally-prevent-click-outside
+            size="md"
+          >
+            <Dialog.Header>
+              <Dialog.Title>{t`Send LinkedIn Connection`}</Dialog.Title>
+              <Dialog.Description>
                 {t`Invite ${recipientFullName} to connect on LinkedIn.`}
-              </StyledSubtitle>
-              {activeLinkedInChannels.length > 1 ? (
-                <Select
-                  dropdownId={`send-linkedin-connection-account-${instanceId}-${selectedPersonId}`}
-                  label={t`From LinkedIn account`}
-                  fullWidth
-                  value={effectiveChannelId}
-                  options={activeLinkedInChannels.map((channel) => ({
-                    label:
-                      channel.displayName ??
-                      channel.connectedAccount?.handle ??
-                      t`LinkedIn`,
-                    value: channel.id,
-                  }))}
-                  onChange={setSelectedChannelId}
-                  dropdownWidth={GenericDropdownContentWidth.ExtraLarge}
-                />
-              ) : null}
-              <div>
-                <StyledNoteLabelRow>
-                  <StyledLabel
-                    htmlFor={`linkedin-conn-note-${instanceId}-${selectedPersonId}`}
-                  >
-                    {t`Personal note (optional)`}
-                  </StyledLabel>
-                  <StyledCharCount>
-                    {`${note.length} / ${LINKEDIN_CONNECTION_NOTE_MAX_LENGTH}`}
-                  </StyledCharCount>
-                </StyledNoteLabelRow>
-                <StyledTextarea
-                  id={`linkedin-conn-note-${instanceId}-${selectedPersonId}`}
-                  maxLength={LINKEDIN_CONNECTION_NOTE_MAX_LENGTH}
-                  placeholder={t`Add an optional note to your connection request...`}
-                  value={note}
-                  disabled={loading}
-                  onChange={(event) => setNote(event.target.value)}
-                />
-              </div>
-              <StyledFooter>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={loading}
-                  onClick={() => closeDialog(modalId)}
-                >
-                  {t`Cancel`}
-                </Button>
-                <Button
-                  variant="solid"
-                  color="accent"
-                  size="sm"
-                  startIcon={<IconUserPlus />}
-                  loading={loading}
-                  disabled={loading || !isNonEmptyString(effectiveChannelId)}
-                  onClick={handleSubmit}
-                >
-                  {t`Send invitation`}
-                </Button>
-              </StyledFooter>
-            </StyledModalBody>
+              </Dialog.Description>
+            </Dialog.Header>
+            <Dialog.Body>
+              <StyledBodyStack>
+                {activeLinkedInChannels.length > 1 ? (
+                  <Select
+                    dropdownId={`send-linkedin-connection-account-${instanceId}-${selectedPersonId}`}
+                    label={t`From LinkedIn account`}
+                    fullWidth
+                    value={effectiveChannelId}
+                    options={activeLinkedInChannels.map((channel) => ({
+                      label:
+                        channel.displayName ??
+                        channel.connectedAccount?.handle ??
+                        t`LinkedIn`,
+                      value: channel.id,
+                    }))}
+                    onChange={setSelectedChannelId}
+                    dropdownWidth={GenericDropdownContentWidth.ExtraLarge}
+                  />
+                ) : null}
+                <div>
+                  <StyledNoteLabelRow>
+                    <StyledLabel
+                      htmlFor={`linkedin-conn-note-${instanceId}-${selectedPersonId}`}
+                    >
+                      {t`Personal note (optional)`}
+                    </StyledLabel>
+                    <StyledCharCount>
+                      {`${note.length} / ${LINKEDIN_CONNECTION_NOTE_MAX_LENGTH}`}
+                    </StyledCharCount>
+                  </StyledNoteLabelRow>
+                  <StyledTextarea
+                    id={`linkedin-conn-note-${instanceId}-${selectedPersonId}`}
+                    maxLength={LINKEDIN_CONNECTION_NOTE_MAX_LENGTH}
+                    placeholder={t`Add an optional note to your connection request...`}
+                    value={note}
+                    disabled={loading}
+                    onChange={(event) => setNote(event.target.value)}
+                  />
+                </div>
+              </StyledBodyStack>
+            </Dialog.Body>
+            <Dialog.Footer>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={loading}
+                onClick={() => closeDialog(modalId)}
+              >
+                {t`Cancel`}
+              </Button>
+              <Button
+                variant="solid"
+                color="accent"
+                size="sm"
+                startIcon={<IconUserPlus />}
+                loading={loading}
+                disabled={loading || !isNonEmptyString(effectiveChannelId)}
+                onClick={handleSubmit}
+              >
+                {t`Send invitation`}
+              </Button>
+            </Dialog.Footer>
           </Dialog.Popup>
         )}
       </DialogInstance>

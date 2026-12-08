@@ -18,6 +18,7 @@ export type LinkedInMessageSendJobData = {
   recipientProfileUrn?: string;
   recipientHandle?: string;
   personId?: string;
+  rescheduleCount?: number;
 };
 
 @Processor({

@@ -1,5 +1,6 @@
 import { styled } from '@linaria/react';
 import { useLingui } from '@lingui/react/macro';
+import { isNonEmptyString } from '@sniptt/guards';
 import { useCallback, useMemo, useState } from 'react';
 import { SettingsPath } from 'twenty-shared/types';
 import { getSettingsPath } from 'twenty-shared/utils';
@@ -21,10 +22,13 @@ import { SettingsWorkspaceLinkedInLoginModal } from '@/settings/workspace/compon
 import { SETTINGS_COMMUNICATION_PAGE } from '@/settings/workspace/constants/SettingsCommunicationPage';
 import { SETTINGS_COMMUNICATION_TABS } from '@/settings/workspace/constants/SettingsCommunicationTabs';
 import { SettingsTextInput } from '@/ui/input/components/SettingsTextInput';
+import { ConfirmationDialog } from '@/ui/layout/dialog/components/ConfirmationDialog';
 import { useDialog } from '@/ui/layout/dialog/hooks/useDialog';
 import { useNavigateSettings } from '~/hooks/useNavigateSettings';
 
 const NEW_LINKEDIN_BROWSER_LOGIN_MODAL_ID = 'new-linkedin-browser-login-modal';
+const NEW_LINKEDIN_PROXY_WARNING_MODAL_ID = 'new-linkedin-proxy-warning-modal';
+const LINKEDIN_PROXY_SECTION_ID = 'linkedin-new-proxy-section';
 
 const StyledQuickConnectRow = styled.div`
   align-items: center;
@@ -51,6 +55,7 @@ export const SettingsWorkspaceNewLinkedInChannel = () => {
   );
 
   const canSignIn = isLinkedInFormValid(formState);
+  const hasConfiguredProxy = isNonEmptyString(formState.proxyUrl.trim());
 
   const navigateBackToLinkedInTab = useCallback(() => {
     navigate(
@@ -107,6 +112,27 @@ export const SettingsWorkspaceNewLinkedInChannel = () => {
     [navigate],
   );
 
+  const focusProxyInput = () => {
+    const sectionElement = document.getElementById(LINKEDIN_PROXY_SECTION_ID);
+
+    sectionElement?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const proxyInput = document.querySelector<HTMLInputElement>(
+      '[data-testid="linkedin-proxy-url-input"]',
+    );
+
+    proxyInput?.focus();
+  };
+
+  const handleSignInClick = () => {
+    if (!hasConfiguredProxy) {
+      openDialog(NEW_LINKEDIN_PROXY_WARNING_MODAL_ID);
+
+      return;
+    }
+
+    openDialog(NEW_LINKEDIN_BROWSER_LOGIN_MODAL_ID);
+  };
+
   return (
     <SettingsPageLayout
       title={t`New LinkedIn Account`}
@@ -128,15 +154,24 @@ export const SettingsWorkspaceNewLinkedInChannel = () => {
       }
     >
       <SettingsPageContainer>
+        <SettingsWorkspaceLinkedInForm
+          value={formState}
+          onChange={setFormState}
+          sections="proxy"
+          proxySectionId={LINKEDIN_PROXY_SECTION_ID}
+        />
+
         <Section.Root>
           <Section.Header
             title={t`Sign in with LinkedIn`}
-            description={t`Sign in directly inside an isolated browser window—including 2FA and verification. Configure an optional proxy or custom limits below before signing in.`}
+            description={t`Sign in inside an isolated browser window—including 2FA and verification. Configure and test your Network Proxy above before signing in to avoid logging in from your server's IP.`}
           />
           <Card.Root>
             <StyledQuickConnectRow>
               <StyledQuickConnectCopy>
-                {t`Opens a secure, temporary LinkedIn login browser. Once your feed loads, your session is encrypted and saved automatically.`}
+                {hasConfiguredProxy
+                  ? t`Opens a temporary LinkedIn login browser routed through your configured proxy. Once your feed loads, your encrypted session is saved automatically.`
+                  : t`No Network Proxy configured yet. Add a residential proxy above first, or click Sign in with LinkedIn to review the server IP warning.`}
               </StyledQuickConnectCopy>
               <Button
                 startIcon={<IconBrandLinkedin />}
@@ -144,7 +179,7 @@ export const SettingsWorkspaceNewLinkedInChannel = () => {
                 color="accent"
                 size="sm"
                 disabled={!canSignIn}
-                onClick={() => openDialog(NEW_LINKEDIN_BROWSER_LOGIN_MODAL_ID)}
+                onClick={handleSignInClick}
               >
                 {t`Sign in with LinkedIn`}
               </Button>
@@ -171,8 +206,20 @@ export const SettingsWorkspaceNewLinkedInChannel = () => {
         <SettingsWorkspaceLinkedInForm
           value={formState}
           onChange={setFormState}
+          sections="guardrails"
         />
       </SettingsPageContainer>
+
+      <ConfirmationDialog
+        dialogId={NEW_LINKEDIN_PROXY_WARNING_MODAL_ID}
+        title={t`Set up a Network Proxy first?`}
+        subtitle={t`No residential proxy is configured. Signing in without a proxy will connect directly from your server's datacenter IP, which often triggers LinkedIn security checkpoints or account restrictions.`}
+        onConfirmClick={() => openDialog(NEW_LINKEDIN_BROWSER_LOGIN_MODAL_ID)}
+        onClose={focusProxyInput}
+        confirmButtonText={t`Sign in on server IP anyway`}
+        confirmButtonColor="danger"
+      />
+
       <SettingsWorkspaceLinkedInLoginModal
         dialogId={NEW_LINKEDIN_BROWSER_LOGIN_MODAL_ID}
         sessionOptions={browserLoginSessionOptions}

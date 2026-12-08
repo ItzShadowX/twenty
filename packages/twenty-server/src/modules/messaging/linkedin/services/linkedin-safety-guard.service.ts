@@ -241,6 +241,51 @@ export const isWithinLinkedInActiveHours = ({
   return currentHour >= activeHoursStart || currentHour < activeHoursEnd;
 };
 
+export const computeNextActiveHoursDelayMs = ({
+  activeHoursEnabled,
+  activeHoursStart,
+  activeHoursEnd,
+  timezone,
+  now = new Date(),
+}: {
+  activeHoursEnabled: boolean;
+  activeHoursStart: number;
+  activeHoursEnd: number;
+  timezone: string;
+  now?: Date;
+}): number => {
+  if (
+    isWithinLinkedInActiveHours({
+      activeHoursEnabled,
+      activeHoursStart,
+      activeHoursEnd,
+      timezone,
+      now,
+    })
+  ) {
+    return 0;
+  }
+
+  // Probe forward in 15-minute increments (max 24h) to find the next active window cleanly across DST
+  const stepMs = 15 * 60_000;
+
+  for (let offsetMs = stepMs; offsetMs <= ONE_DAY_MS; offsetMs += stepMs) {
+    if (
+      isWithinLinkedInActiveHours({
+        activeHoursEnabled,
+        activeHoursStart,
+        activeHoursEnd,
+        timezone,
+        now: new Date(now.getTime() + offsetMs),
+      })
+    ) {
+      return offsetMs;
+    }
+  }
+
+  return 60 * 60_000;
+};
+
 export const computeTransientBackoffDate = (
   nextFailureCount: number,
   nowMs: number = Date.now(),
@@ -890,6 +935,79 @@ export class LinkedInSafetyGuardService {
 
       return { mode: 'queued', ...slot };
     });
+  }
+
+  async admitImmediateSendOrThrow({
+    connectedAccountId,
+    dailySendLimit,
+    hourlySendLimit = LINKEDIN_DEFAULT_HOURLY_SEND_LIMIT,
+    dailyNewConversationLimit = LINKEDIN_DEFAULT_DAILY_NEW_CONVERSATION_LIMIT,
+    isWarmupEnabled = false,
+    accountCreatedAt,
+    isNewConversation = false,
+    activeHoursEnabled = false,
+    activeHoursStart = 8,
+    activeHoursEnd = 20,
+    timezone = 'UTC',
+    nowMs = Date.now(),
+  }: {
+    connectedAccountId: string;
+    dailySendLimit: number;
+    hourlySendLimit?: number;
+    dailyNewConversationLimit?: number;
+    isWarmupEnabled?: boolean;
+    accountCreatedAt?: Date | null;
+    isNewConversation?: boolean;
+    activeHoursEnabled?: boolean;
+    activeHoursStart?: number;
+    activeHoursEnd?: number;
+    timezone?: string;
+    nowMs?: number;
+  }): Promise<{ mode: 'immediate'; reservationUntilMs: number }> {
+    return this.withAccountLock(connectedAccountId, async () => {
+      this.assertWithinActiveHoursOrThrow({
+        activeHoursEnabled,
+        activeHoursStart,
+        activeHoursEnd,
+        timezone,
+        now: new Date(nowMs),
+      });
+
+      await this.assertCanSendOrThrow({
+        connectedAccountId,
+        dailySendLimit,
+        hourlySendLimit,
+        dailyNewConversationLimit,
+        isWarmupEnabled,
+        accountCreatedAt,
+        isNewConversation,
+        timezone,
+        includeQueued: true,
+      });
+
+      const reservationUntilMs = nowMs + IN_FLIGHT_COOLDOWN_MS;
+
+      await this.cacheStorage.set(
+        this.getCooldownKey(connectedAccountId),
+        reservationUntilMs,
+        IN_FLIGHT_COOLDOWN_MS,
+      );
+
+      return { mode: 'immediate', reservationUntilMs };
+    });
+  }
+
+  async getRemainingCooldownMs(
+    connectedAccountId: string,
+    nowMs: number = Date.now(),
+  ): Promise<number> {
+    const cooldownUntilMs = await this.cacheStorage.get<number>(
+      this.getCooldownKey(connectedAccountId),
+    );
+
+    return typeof cooldownUntilMs === 'number' && cooldownUntilMs > nowMs
+      ? cooldownUntilMs - nowMs
+      : 0;
   }
 
   async releaseImmediateSendReservation(

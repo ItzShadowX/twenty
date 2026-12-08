@@ -5,11 +5,14 @@ import { type MessageChannelEntity } from 'src/engine/metadata-modules/message-c
 import { type LinkedInChannelDTO } from 'src/modules/messaging/linkedin/dtos/linkedin-channel.dto';
 import { LinkedInChannelExceptionCode } from 'src/modules/messaging/linkedin/linkedin.exception';
 import {
+  classifyBrowserLaunchError,
+  deriveClientHintsFromUserAgent,
   extractLinkedInQueryIdsFromUrl,
   isAllowedBrowserLoginRequestUrl,
   isAuthenticatedLinkedInUrl,
   LinkedInBrowserLoginService,
   parsePlaywrightProxyConfig,
+  resolveChromiumExecutablePath,
 } from 'src/modules/messaging/linkedin/services/linkedin-browser-login.service';
 import { type LinkedInChannelCredentialsService } from 'src/modules/messaging/linkedin/services/linkedin-channel-credentials.service';
 import { type LinkedInChannelMetadataService } from 'src/modules/messaging/linkedin/services/linkedin-channel-metadata.service';
@@ -70,6 +73,71 @@ describe('LinkedInBrowserLoginService', () => {
       expect(
         isAllowedBrowserLoginRequestUrl('https://evil.example.com/phish'),
       ).toBe(false);
+      expect(
+        isAllowedBrowserLoginRequestUrl(
+          'https://challenges.cloudflare.com/turnstile/v0/api.js',
+        ),
+      ).toBe(true);
+    });
+  });
+
+  describe('resolveChromiumExecutablePath', () => {
+    it('prefers PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH and falls back to system Chromium', () => {
+      expect(
+        resolveChromiumExecutablePath(
+          { PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH: '/custom/chrome' },
+          () => false,
+        ),
+      ).toBe('/custom/chrome');
+
+      expect(
+        resolveChromiumExecutablePath(
+          {},
+          (path) => path === '/usr/bin/chromium-browser',
+          () => '/missing/playwright/chrome',
+        ),
+      ).toBe('/usr/bin/chromium-browser');
+
+      expect(
+        resolveChromiumExecutablePath(
+          {},
+          (path) => path === '/playwright/chrome',
+          () => '/playwright/chrome',
+        ),
+      ).toBeUndefined();
+    });
+  });
+
+  describe('deriveClientHintsFromUserAgent', () => {
+    it('derives matching Chrome brand and platform hints without HeadlessChrome', () => {
+      const hints = deriveClientHintsFromUserAgent(
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Safari/537.36',
+      );
+
+      expect(hints.secChUa).toContain('"Google Chrome";v="135"');
+      expect(hints.secChUa).not.toContain('Headless');
+      expect(hints.secChUaPlatform).toBe('"Windows"');
+    });
+  });
+
+  describe('classifyBrowserLaunchError', () => {
+    it('classifies missing Chromium vs proxy connection errors separately', () => {
+      const missingChromium = classifyBrowserLaunchError(
+        "browserType.launch: Executable doesn't exist at /ms-playwright/chromium",
+        false,
+      );
+
+      expect(missingChromium.code).toBe(LinkedInChannelExceptionCode.API_ERROR);
+      expect(missingChromium.message).toContain(
+        'Chromium binary is unavailable',
+      );
+
+      const proxyFailure = classifyBrowserLaunchError(
+        'page.goto: net::ERR_PROXY_CONNECTION_FAILED at https://www.linkedin.com/login',
+        true,
+      );
+
+      expect(proxyFailure.code).toBe(LinkedInChannelExceptionCode.PROXY_ERROR);
     });
   });
 
@@ -152,6 +220,9 @@ describe('LinkedInBrowserLoginService', () => {
         screenshot: jest.fn().mockResolvedValue(Buffer.from('fake-jpeg')),
         mouse: {
           click: jest.fn().mockResolvedValue(undefined),
+          move: jest.fn().mockResolvedValue(undefined),
+          down: jest.fn().mockResolvedValue(undefined),
+          up: jest.fn().mockResolvedValue(undefined),
           wheel: jest.fn().mockResolvedValue(undefined),
         },
         keyboard: {
@@ -274,6 +345,37 @@ describe('LinkedInBrowserLoginService', () => {
       });
 
       expect(afterInput.status).toBe(LinkedInLoginSessionStatus.ACTIVE);
+
+      await service.sendInput({
+        workspaceId: 'ws-1',
+        userWorkspaceId: 'uw-1',
+        input: {
+          sessionId: started.sessionId,
+          type: LinkedInLoginInputType.MOUSE_DOWN,
+          x: 100,
+          y: 120,
+        },
+      });
+      await service.sendInput({
+        workspaceId: 'ws-1',
+        userWorkspaceId: 'uw-1',
+        input: {
+          sessionId: started.sessionId,
+          type: LinkedInLoginInputType.MOUSE_MOVE,
+          x: 180,
+          y: 120,
+        },
+      });
+      await service.sendInput({
+        workspaceId: 'ws-1',
+        userWorkspaceId: 'uw-1',
+        input: {
+          sessionId: started.sessionId,
+          type: LinkedInLoginInputType.MOUSE_UP,
+          x: 180,
+          y: 120,
+        },
+      });
 
       await service.cancelSession({
         sessionId: started.sessionId,

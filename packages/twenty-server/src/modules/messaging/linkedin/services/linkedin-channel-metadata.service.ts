@@ -25,6 +25,7 @@ import { ConnectedAccountEntity } from 'src/engine/metadata-modules/connected-ac
 import { MessageChannelEntity } from 'src/engine/metadata-modules/message-channel/entities/message-channel.entity';
 import { MessageChannelMetadataService } from 'src/engine/metadata-modules/message-channel/message-channel-metadata.service';
 import { type LinkedInChannelDTO } from 'src/modules/messaging/linkedin/dtos/linkedin-channel.dto';
+import { type TestLinkedInProxyOutput } from 'src/modules/messaging/linkedin/dtos/test-linkedin-proxy.output';
 import {
   LinkedInMessagesFetchJob,
   type LinkedInMessagesFetchJobData,
@@ -690,6 +691,32 @@ export class LinkedInChannelMetadataService {
     });
 
     return true;
+  }
+
+  async testProxy(rawProxyUrl: string): Promise<TestLinkedInProxyOutput> {
+    const trimmed = rawProxyUrl.trim();
+    const proxyHostDisplay =
+      await this.validateAndFormatProxyDisplayOrThrow(trimmed);
+    const ipInfo = await this.voyagerClient.checkProxyExitIp(trimmed);
+
+    if (!isDefined(ipInfo)) {
+      return {
+        ok: false,
+        ip: null,
+        country: null,
+        proxyHostDisplay,
+        errorMessage:
+          'Could not connect through this proxy. Verify the host, port, and username/password.',
+      };
+    }
+
+    return {
+      ok: true,
+      ip: ipInfo.ip,
+      country: ipInfo.country,
+      proxyHostDisplay,
+      errorMessage: null,
+    };
   }
 
   private async enqueueSync(data: LinkedInMessagesFetchJobData): Promise<void> {

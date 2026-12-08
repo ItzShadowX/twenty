@@ -12,6 +12,9 @@ export enum LinkedInLoginSessionStatus {
 
 export enum LinkedInLoginInputType {
   CLICK = 'CLICK',
+  MOUSE_DOWN = 'MOUSE_DOWN',
+  MOUSE_MOVE = 'MOUSE_MOVE',
+  MOUSE_UP = 'MOUSE_UP',
   WHEEL = 'WHEEL',
   TYPE = 'TYPE',
   KEY_PRESS = 'KEY_PRESS',

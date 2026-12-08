@@ -77,7 +77,9 @@ export const ChatThreadMessage = ({
       {isDefined(message.receivedAt) && (
         <ChatMessageTime date={message.receivedAt} />
       )}
-      {isOutgoing && <ChatMessageReceipt status="sent" />}
+      {isOutgoing && (
+        <ChatMessageReceipt status={message.isDraft ? 'sending' : 'sent'} />
+      )}
     </>
   ) : undefined;
 
