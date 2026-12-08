@@ -88,7 +88,7 @@ export class LinkedInMessageImportService {
             force,
           }),
         `linkedin:channel-sync:${workspaceId}:${messageChannelId}`,
-        { ttl: 60_000, maxRetries: 1, ms: 50 },
+        { ttl: 180_000, maxRetries: 1, ms: 50 },
       );
     } catch (error) {
       if (error instanceof CacheLockException) {

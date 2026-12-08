@@ -20,6 +20,7 @@ import { LinkedInLoginSessionDTO } from 'src/modules/messaging/linkedin/dtos/lin
 import { SendLinkedInConnectionRequestInput } from 'src/modules/messaging/linkedin/dtos/send-linkedin-connection-request.input';
 import { SendLinkedInConnectionRequestOutput } from 'src/modules/messaging/linkedin/dtos/send-linkedin-connection-request.output';
 import { StartLinkedInLoginSessionInput } from 'src/modules/messaging/linkedin/dtos/start-linkedin-login-session.input';
+import { TestLinkedInProxyOutput } from 'src/modules/messaging/linkedin/dtos/test-linkedin-proxy.output';
 import { UpdateLinkedInChannelInput } from 'src/modules/messaging/linkedin/dtos/update-linkedin-channel.input';
 import { LinkedInChannelGraphqlApiExceptionFilter } from 'src/modules/messaging/linkedin/filters/linkedin-channel-graphql-api-exception.filter';
 import { LinkedInBrowserLoginService } from 'src/modules/messaging/linkedin/services/linkedin-browser-login.service';
@@ -188,6 +189,14 @@ export class LinkedInChannelResolver {
     });
   }
 
+  @Mutation(() => TestLinkedInProxyOutput)
+  @UseGuards(AccessPolicyGuard(LINKEDIN_CHANNEL_ADMIN_ACCESS_POLICY))
+  async testLinkedInProxy(
+    @Args('proxyUrl', { type: () => String }) proxyUrl: string,
+  ): Promise<TestLinkedInProxyOutput> {
+    return this.linkedInChannelMetadataService.testProxy(proxyUrl);
+  }
+
   @Mutation(() => LinkedInLoginSessionDTO)
   @UseGuards(AccessPolicyGuard(LINKEDIN_USER_SESSION_ADMIN_ACCESS_POLICY))
   async startLinkedInLoginSession(
@@ -201,6 +210,7 @@ export class LinkedInChannelResolver {
       existingChannelId: input?.existingChannelId,
       displayName: input?.displayName,
       proxyUrl: input?.proxyUrl,
+      clearProxy: input?.clearProxy,
       userAgent: input?.userAgent,
       dailySendLimit: input?.dailySendLimit,
       hourlySendLimit: input?.hourlySendLimit,

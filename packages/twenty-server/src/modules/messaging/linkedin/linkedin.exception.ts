@@ -24,9 +24,9 @@ const getDefaultUserFriendlyMessage = (
 ): MessageDescriptor => {
   switch (code) {
     case LinkedInChannelExceptionCode.INVALID_COOKIES:
-      return msg`Your LinkedIn session cookies are invalid or expired. Copy fresh li_at and JSESSIONID cookies from Chrome and try again.`;
+      return msg`Your LinkedIn session has expired or is invalid. Sign in with LinkedIn again to reconnect.`;
     case LinkedInChannelExceptionCode.CHECKPOINT_REQUIRED:
-      return msg`LinkedIn requested a security check on this account. The channel has been paused automatically — sign in to LinkedIn in your browser, then reconnect with fresh cookies.`;
+      return msg`LinkedIn requested a security check on this account. The channel has been paused automatically — sign in with LinkedIn again to complete verification and resume.`;
     case LinkedInChannelExceptionCode.RATE_LIMITED:
       return msg`LinkedIn rate limit reached for this account. Please wait before sending more messages.`;
     case LinkedInChannelExceptionCode.PROXY_ERROR:
@@ -50,6 +50,7 @@ export class LinkedInChannelException extends CustomException<
   keyof typeof LinkedInChannelExceptionCode
 > {
   readonly shouldTripCircuitBreaker: boolean;
+  readonly retryAfterMs?: number;
 
   constructor(
     message: string,
@@ -57,6 +58,7 @@ export class LinkedInChannelException extends CustomException<
     options: {
       userFriendlyMessage?: MessageDescriptor;
       shouldTripCircuitBreaker?: boolean;
+      retryAfterMs?: number;
     } = {},
   ) {
     super(message, code, {
@@ -64,5 +66,6 @@ export class LinkedInChannelException extends CustomException<
         options.userFriendlyMessage ?? getDefaultUserFriendlyMessage(code),
     });
     this.shouldTripCircuitBreaker = options.shouldTripCircuitBreaker ?? false;
+    this.retryAfterMs = options.retryAfterMs;
   }
 }

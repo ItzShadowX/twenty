@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
 
 import { Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -53,15 +54,136 @@ const ALLOWED_BROWSER_LOGIN_HOST_SUFFIXES = [
   'licdn.com',
   'arkoselabs.com',
   'funcaptcha.com',
+  'hcaptcha.com',
+  'cloudflare.com',
   'recaptcha.net',
   'gstatic.com',
+  'googleapis.com',
   'google.com',
   'googleusercontent.com',
   'apple.com',
+  'cdn-apple.com',
   'microsoftonline.com',
+  'live.com',
+  'msftidentity.com',
   'msauth.net',
   'msftauth.net',
 ];
+
+const SYSTEM_CHROMIUM_CANDIDATE_PATHS = [
+  '/usr/bin/chromium-browser',
+  '/usr/bin/chromium',
+  '/usr/bin/google-chrome',
+  '/usr/bin/google-chrome-stable',
+];
+
+export const resolveChromiumExecutablePath = (
+  env: NodeJS.ProcessEnv = process.env,
+  fileExists: (path: string) => boolean = existsSync,
+  playwrightExecutablePath?: () => string,
+): string | undefined => {
+  const configuredPath =
+    env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?.trim() ||
+    env.CHROMIUM_PATH?.trim();
+
+  if (isNonEmptyString(configuredPath) && fileExists(configuredPath)) {
+    return configuredPath;
+  }
+
+  try {
+    const defaultPath =
+      playwrightExecutablePath?.() ??
+      (typeof chromium.executablePath === 'function'
+        ? chromium.executablePath()
+        : '');
+
+    if (isNonEmptyString(defaultPath) && fileExists(defaultPath)) {
+      return undefined;
+    }
+  } catch {
+    // Fall through to system Chromium detection
+  }
+
+  for (const candidatePath of SYSTEM_CHROMIUM_CANDIDATE_PATHS) {
+    if (fileExists(candidatePath)) {
+      return candidatePath;
+    }
+  }
+
+  return isNonEmptyString(configuredPath) ? configuredPath : undefined;
+};
+
+export const deriveClientHintsFromUserAgent = (
+  userAgent: string,
+): { secChUa: string; secChUaPlatform: string } => {
+  const chromeMatch = userAgent.match(/Chrome\/(\d+)/i);
+  const chromeMajor = chromeMatch?.[1] ?? '135';
+  const secChUa = `"Google Chrome";v="${chromeMajor}", "Not-A.Brand";v="8", "Chromium";v="${chromeMajor}"`;
+
+  const secChUaPlatform = /Macintosh|Mac OS X/i.test(userAgent)
+    ? '"macOS"'
+    : /Linux/i.test(userAgent) && !/Android/i.test(userAgent)
+      ? '"Linux"'
+      : '"Windows"';
+
+  return { secChUa, secChUaPlatform };
+};
+
+export const classifyBrowserLaunchError = (
+  rawMessage: string,
+  hasProxy: boolean,
+): LinkedInChannelException => {
+  if (
+    /Executable doesn't exist|ENOENT|cannot open shared object|error while loading shared libraries|Failed to launch|browserType\.launch/i.test(
+      rawMessage,
+    )
+  ) {
+    return new LinkedInChannelException(
+      `Chromium binary is unavailable on server: ${rawMessage}`,
+      LinkedInChannelExceptionCode.API_ERROR,
+      {
+        userFriendlyMessage: msg`Chromium is not installed or could not be launched on the server. Install Chromium (or set PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH) and try again.`,
+      },
+    );
+  }
+
+  if (
+    hasProxy &&
+    /ERR_PROXY_CONNECTION_FAILED|ERR_TUNNEL_CONNECTION_FAILED|ERR_PROXY_AUTH_UNSUPPORTED|ERR_INVALID_AUTH_CREDENTIALS|407|ERR_TIMED_OUT|ERR_CONNECTION_RESET|ERR_CONNECTION_CLOSED/i.test(
+      rawMessage,
+    )
+  ) {
+    return new LinkedInChannelException(
+      `Proxy connection failed during LinkedIn browser launch: ${rawMessage}`,
+      LinkedInChannelExceptionCode.PROXY_ERROR,
+      {
+        userFriendlyMessage: msg`Could not reach LinkedIn through your configured proxy. Verify the proxy host, port, and credentials using Test Proxy, then try again.`,
+      },
+    );
+  }
+
+  if (
+    /Timeout|ERR_NAME_NOT_RESOLVED|ERR_CONNECTION_REFUSED|ERR_INTERNET_DISCONNECTED/i.test(
+      rawMessage,
+    )
+  ) {
+    return new LinkedInChannelException(
+      `Timed out loading LinkedIn login page: ${rawMessage}`,
+      LinkedInChannelExceptionCode.API_ERROR,
+      {
+        userFriendlyMessage: msg`Timed out loading the LinkedIn login page. Check server network connectivity (or proxy speed) and try again.`,
+      },
+    );
+  }
+
+  return new LinkedInChannelException(
+    `Failed to launch remote browser session: ${rawMessage}`,
+    LinkedInChannelExceptionCode.API_ERROR,
+    {
+      userFriendlyMessage: msg`Could not start the LinkedIn browser login session. Ensure Chromium is installed on the server and your proxy (if configured) is reachable.`,
+    },
+  );
+};
 
 export const isAllowedBrowserLoginRequestUrl = (rawUrl: string): boolean => {
   if (
@@ -102,6 +224,7 @@ type ActiveLoginSession = {
   existingChannelId?: string;
   displayName?: string;
   proxyUrl?: string;
+  clearProxy?: boolean;
   userAgent: string;
   secChUa?: string;
   secChUaPlatform?: string;
@@ -250,6 +373,7 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
     existingChannelId,
     displayName,
     proxyUrl,
+    clearProxy,
     userAgent,
     dailySendLimit,
     hourlySendLimit,
@@ -266,6 +390,7 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
     existingChannelId?: string;
     displayName?: string;
     proxyUrl?: string;
+    clearProxy?: boolean;
     userAgent?: string;
     dailySendLimit?: number;
     hourlySendLimit?: number;
@@ -282,12 +407,16 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
     const sessionId = randomUUID();
     const expiresAtMs = Date.now() + LINKEDIN_LOGIN_SESSION_TTL_MS;
 
-    let resolvedProxyUrl = isNonEmptyString(proxyUrl?.trim())
-      ? proxyUrl.trim()
-      : undefined;
+    let resolvedProxyUrl =
+      clearProxy === true
+        ? undefined
+        : isNonEmptyString(proxyUrl?.trim())
+          ? proxyUrl.trim()
+          : undefined;
     let resolvedUserAgent = isNonEmptyString(userAgent?.trim())
       ? userAgent.trim()
       : LINKEDIN_DEFAULT_USER_AGENT;
+    const derivedHints = deriveClientHintsFromUserAgent(resolvedUserAgent);
 
     const session: ActiveLoginSession = {
       sessionId,
@@ -298,7 +427,10 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
         ? displayName.trim()
         : undefined,
       proxyUrl: resolvedProxyUrl,
+      clearProxy: clearProxy === true ? true : undefined,
       userAgent: resolvedUserAgent,
+      secChUa: derivedHints.secChUa,
+      secChUaPlatform: derivedHints.secChUaPlatform,
       dailySendLimit,
       hourlySendLimit,
       dailyNewConversationLimit,
@@ -351,6 +483,7 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
         );
 
         if (
+          clearProxy !== true &&
           !isDefined(resolvedProxyUrl) &&
           isDefined(existingOptions.proxyUrl)
         ) {
@@ -364,6 +497,11 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
         ) {
           resolvedUserAgent = existingOptions.userAgent;
           session.userAgent = resolvedUserAgent;
+          const updatedHints =
+            deriveClientHintsFromUserAgent(resolvedUserAgent);
+
+          session.secChUa = updatedHints.secChUa;
+          session.secChUaPlatform = updatedHints.secChUaPlatform;
         }
       }
 
@@ -374,8 +512,11 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
         playwrightProxy = parsePlaywrightProxyConfig(resolvedProxyUrl);
       }
 
+      const executablePath = resolveChromiumExecutablePath();
+
       const browser = await chromium.launch({
         headless: true,
+        ...(isDefined(executablePath) ? { executablePath } : {}),
         args: [
           '--no-sandbox',
           '--disable-setuid-sandbox',
@@ -410,6 +551,17 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
           height: LINKEDIN_LOGIN_VIEWPORT_HEIGHT,
         },
         userAgent: resolvedUserAgent,
+        extraHTTPHeaders: {
+          ...(isNonEmptyString(session.secChUa)
+            ? {
+                'sec-ch-ua': session.secChUa,
+                'sec-ch-ua-mobile': '?0',
+              }
+            : {}),
+          ...(isNonEmptyString(session.secChUaPlatform)
+            ? { 'sec-ch-ua-platform': session.secChUaPlatform }
+            : {}),
+        },
         locale: 'en-US',
         ...(isDefined(playwrightProxy) ? { proxy: playwrightProxy } : {}),
       });
@@ -475,21 +627,6 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
           if (isDefined(detected.messagesQueryId)) {
             session.messagesQueryId = detected.messagesQueryId;
           }
-
-          if (
-            !isDefined(session.secChUa) &&
-            typeof request.headers === 'function'
-          ) {
-            const headers = request.headers();
-
-            if (isNonEmptyString(headers['sec-ch-ua'])) {
-              session.secChUa = headers['sec-ch-ua'];
-            }
-
-            if (isNonEmptyString(headers['sec-ch-ua-platform'])) {
-              session.secChUaPlatform = headers['sec-ch-ua-platform'];
-            }
-          }
         });
       }
 
@@ -523,13 +660,7 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
 
       this.logger.warn(`LinkedIn browser login launch failed: ${rawMessage}`);
 
-      throw new LinkedInChannelException(
-        'Failed to launch remote browser session',
-        LinkedInChannelExceptionCode.API_ERROR,
-        {
-          userFriendlyMessage: msg`Could not start the LinkedIn browser login session. Ensure Chromium is installed on the server and your proxy (if configured) is reachable.`,
-        },
-      );
+      throw classifyBrowserLaunchError(rawMessage, isDefined(resolvedProxyUrl));
     }
   }
 
@@ -601,6 +732,53 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
 
             await page.mouse.click(clampedX, clampedY);
           }
+          break;
+        }
+        case LinkedInLoginInputType.MOUSE_DOWN: {
+          if (isDefined(input.x) && isDefined(input.y)) {
+            const clampedX = Math.max(
+              0,
+              Math.min(LINKEDIN_LOGIN_VIEWPORT_WIDTH, input.x),
+            );
+            const clampedY = Math.max(
+              0,
+              Math.min(LINKEDIN_LOGIN_VIEWPORT_HEIGHT, input.y),
+            );
+
+            await page.mouse.move(clampedX, clampedY);
+            await page.mouse.down();
+          }
+          break;
+        }
+        case LinkedInLoginInputType.MOUSE_MOVE: {
+          if (isDefined(input.x) && isDefined(input.y)) {
+            const clampedX = Math.max(
+              0,
+              Math.min(LINKEDIN_LOGIN_VIEWPORT_WIDTH, input.x),
+            );
+            const clampedY = Math.max(
+              0,
+              Math.min(LINKEDIN_LOGIN_VIEWPORT_HEIGHT, input.y),
+            );
+
+            await page.mouse.move(clampedX, clampedY);
+          }
+          break;
+        }
+        case LinkedInLoginInputType.MOUSE_UP: {
+          if (isDefined(input.x) && isDefined(input.y)) {
+            const clampedX = Math.max(
+              0,
+              Math.min(LINKEDIN_LOGIN_VIEWPORT_WIDTH, input.x),
+            );
+            const clampedY = Math.max(
+              0,
+              Math.min(LINKEDIN_LOGIN_VIEWPORT_HEIGHT, input.y),
+            );
+
+            await page.mouse.move(clampedX, clampedY);
+          }
+          await page.mouse.up();
           break;
         }
         case LinkedInLoginInputType.WHEEL: {
@@ -846,9 +1024,11 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
               ...(isDefined(session.messagesQueryId)
                 ? { messagesQueryId: session.messagesQueryId }
                 : {}),
-              ...(isDefined(session.proxyUrl)
-                ? { proxyUrl: session.proxyUrl }
-                : {}),
+              ...(session.clearProxy === true
+                ? { clearProxy: true }
+                : isDefined(session.proxyUrl)
+                  ? { proxyUrl: session.proxyUrl }
+                  : {}),
               ...(isDefined(session.dailySendLimit)
                 ? { dailySendLimit: session.dailySendLimit }
                 : {}),

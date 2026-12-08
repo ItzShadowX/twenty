@@ -31,7 +31,11 @@ import {
   LinkedInChannelExceptionCode,
 } from 'src/modules/messaging/linkedin/linkedin.exception';
 import { LinkedInChannelCredentialsService } from 'src/modules/messaging/linkedin/services/linkedin-channel-credentials.service';
-import { LinkedInSafetyGuardService } from 'src/modules/messaging/linkedin/services/linkedin-safety-guard.service';
+import {
+  computeNextActiveHoursDelayMs,
+  isWithinLinkedInActiveHours,
+  LinkedInSafetyGuardService,
+} from 'src/modules/messaging/linkedin/services/linkedin-safety-guard.service';
 import { LinkedInVoyagerClientService } from 'src/modules/messaging/linkedin/services/linkedin-voyager-client.service';
 import {
   extractLinkedInVanitySlug,
@@ -41,6 +45,7 @@ import {
 
 const LINKEDIN_CONNECTION_JOB_NAME = 'LinkedInConnectionRequestJob';
 const LINKEDIN_VANITY_MAP_TTL_MS = 90 * 24 * 60 * 60 * 1000;
+const MAX_QUEUED_CONNECTION_RESCHEDULES = 3;
 
 @Injectable()
 export class LinkedInConnectionService {
@@ -302,6 +307,8 @@ export class LinkedInConnectionService {
     data: LinkedInConnectionRequestJobData,
   ): Promise<void> {
     let resolvedConnectedAccountId = data.connectedAccountId;
+    let rescheduled = false;
+    const currentRescheduleCount = data.rescheduleCount ?? 0;
 
     try {
       const messageChannel = await this.loadActiveLinkedInChannelOrThrow({
@@ -313,12 +320,52 @@ export class LinkedInConnectionService {
       resolvedConnectedAccountId = connectedAccount.id;
       const config = this.credentialsService.readConfig(connectedAccount);
 
-      this.safetyGuard.assertWithinActiveHoursOrThrow({
-        activeHoursEnabled: config.activeHoursEnabled,
-        activeHoursStart: config.activeHoursStart,
-        activeHoursEnd: config.activeHoursEnd,
-        timezone: config.timezone,
-      });
+      if (
+        !isWithinLinkedInActiveHours({
+          activeHoursEnabled: config.activeHoursEnabled,
+          activeHoursStart: config.activeHoursStart,
+          activeHoursEnd: config.activeHoursEnd,
+          timezone: config.timezone,
+        })
+      ) {
+        if (currentRescheduleCount < MAX_QUEUED_CONNECTION_RESCHEDULES) {
+          const minDelayMs = computeNextActiveHoursDelayMs({
+            activeHoursEnabled: config.activeHoursEnabled,
+            activeHoursStart: config.activeHoursStart,
+            activeHoursEnd: config.activeHoursEnd,
+            timezone: config.timezone,
+          });
+          const { delayMs } =
+            await this.safetyGuard.rescheduleQueuedConnectionSlot(
+              connectedAccount.id,
+              minDelayMs,
+            );
+
+          await this.messageQueueService.add<LinkedInConnectionRequestJobData>(
+            LINKEDIN_CONNECTION_JOB_NAME,
+            { ...data, rescheduleCount: currentRescheduleCount + 1 },
+            {
+              workspaceId: data.workspaceId,
+              isWorkspaceJob: true,
+              delay: delayMs,
+              retryLimit: 0,
+            },
+          );
+          rescheduled = true;
+          this.logger.log(
+            `Rescheduled queued LinkedIn connection request until next active hours window (${Math.round(delayMs / 60_000)}m)`,
+          );
+
+          return;
+        }
+
+        this.safetyGuard.assertWithinActiveHoursOrThrow({
+          activeHoursEnabled: config.activeHoursEnabled,
+          activeHoursStart: config.activeHoursStart,
+          activeHoursEnd: config.activeHoursEnd,
+          timezone: config.timezone,
+        });
+      }
 
       await this.safetyGuard.assertWithinConnectionLimitsOrThrow({
         connectedAccountId: connectedAccount.id,
@@ -351,6 +398,33 @@ export class LinkedInConnectionService {
             messageChannelId: messageChannel.id,
             reason: error.message,
           });
+        } else if (
+          currentRescheduleCount < MAX_QUEUED_CONNECTION_RESCHEDULES &&
+          (!(error instanceof LinkedInChannelException) ||
+            error.code === LinkedInChannelExceptionCode.RATE_LIMITED ||
+            error.code === LinkedInChannelExceptionCode.PROXY_ERROR ||
+            error.code === LinkedInChannelExceptionCode.API_ERROR)
+        ) {
+          const minRetryDelayMs = 120_000 * 2 ** currentRescheduleCount;
+          const { delayMs: retryDelayMs } =
+            await this.safetyGuard.rescheduleQueuedConnectionSlot(
+              connectedAccount.id,
+              minRetryDelayMs,
+            );
+
+          await this.messageQueueService.add<LinkedInConnectionRequestJobData>(
+            LINKEDIN_CONNECTION_JOB_NAME,
+            { ...data, rescheduleCount: currentRescheduleCount + 1 },
+            {
+              workspaceId: data.workspaceId,
+              isWorkspaceJob: true,
+              delay: retryDelayMs,
+              retryLimit: 0,
+            },
+          );
+          rescheduled = true;
+
+          return;
         }
 
         throw error;
@@ -362,7 +436,7 @@ export class LinkedInConnectionService {
         config.timezone,
       );
     } finally {
-      if (isNonEmptyString(resolvedConnectedAccountId)) {
+      if (!rescheduled && isNonEmptyString(resolvedConnectedAccountId)) {
         await this.safetyGuard
           .releaseQueuedConnectionSlot(resolvedConnectedAccountId)
           .catch(() => undefined);

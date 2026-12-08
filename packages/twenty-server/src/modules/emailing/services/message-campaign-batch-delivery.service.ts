@@ -60,6 +60,10 @@ import { PersonWorkspaceEntity } from 'src/modules/person/standard-objects/perso
 
 type BatchRecipient = SendCampaignEmailBatchJobData['recipients'][number];
 
+const LINKEDIN_CAMPAIGN_RATE_LIMIT_MAX_RETRIES = 6;
+const LINKEDIN_CAMPAIGN_COOLDOWN_DEFER_BASE_MS = 185_000;
+const LINKEDIN_CAMPAIGN_HOURLY_DEFER_MS = 15 * 60_000;
+
 @Injectable()
 export class MessageCampaignBatchDeliveryService {
   private readonly logger = new Logger(
@@ -170,6 +174,7 @@ export class MessageCampaignBatchDeliveryService {
 
     if (isLinkedInBatch) {
       await this.processClaimedLinkedInBatch({
+        data,
         workspaceId,
         campaign,
         linkedInChannelId: data.messageChannelId,
@@ -611,12 +616,14 @@ export class MessageCampaignBatchDeliveryService {
   }
 
   private async processClaimedLinkedInBatch({
+    data,
     workspaceId,
     campaign,
     linkedInChannelId,
     claimToken,
     claimedRecipients,
   }: {
+    data: SendCampaignEmailBatchJobData;
     workspaceId: string;
     campaign: MessageCampaignWorkspaceEntity;
     linkedInChannelId: string;
@@ -648,6 +655,8 @@ export class MessageCampaignBatchDeliveryService {
       },
     });
     const personById = new Map(people.map((person) => [person.id, person]));
+    const rateLimitedAttemptCount = data.rateLimitedAttemptCount ?? 0;
+
     for (const recipient of claimedRecipients) {
       const person = personById.get(recipient.personId) ?? null;
       let settlement: CampaignDeliverySettlement;
@@ -692,11 +701,73 @@ export class MessageCampaignBatchDeliveryService {
           };
         }
       } catch (error) {
-        const failureReason =
+        const isRateLimited =
           error instanceof LinkedInChannelException &&
-          error.code === LinkedInChannelExceptionCode.RATE_LIMITED
-            ? CAMPAIGN_FAILURE_REASON.RATE_LIMITED
-            : CAMPAIGN_FAILURE_REASON.UNKNOWN;
+          error.code === LinkedInChannelExceptionCode.RATE_LIMITED;
+
+        const isDailyLimit =
+          isRateLimited && /daily/i.test(error.message ?? '');
+
+        if (
+          isRateLimited &&
+          !isDailyLimit &&
+          rateLimitedAttemptCount < LINKEDIN_CAMPAIGN_RATE_LIMIT_MAX_RETRIES &&
+          typeof this.messageQueueService?.add === 'function'
+        ) {
+          const isActiveHours = /active hours/i.test(error.message ?? '');
+          const isCooldown = /cooldown/i.test(error.message ?? '');
+          const deferDelayMs =
+            isActiveHours &&
+            typeof error.retryAfterMs === 'number' &&
+            error.retryAfterMs > 0
+              ? error.retryAfterMs + Math.round(Math.random() * 180_000)
+              : isCooldown
+                ? LINKEDIN_CAMPAIGN_COOLDOWN_DEFER_BASE_MS +
+                  Math.round(Math.random() * 30_000)
+                : LINKEDIN_CAMPAIGN_HOURLY_DEFER_MS;
+
+          // Enqueue the delayed retry before releasing the claim so a queue failure never strands the delivery in QUEUED
+          await this.messageQueueService.add<SendCampaignEmailBatchJobData>(
+            SEND_CAMPAIGN_EMAIL_BATCH_JOB,
+            {
+              ...data,
+              channelType: 'linkedin',
+              recipients: [recipient],
+              rateLimitedAttemptCount: rateLimitedAttemptCount + 1,
+            },
+            {
+              workspaceId,
+              isWorkspaceJob: true,
+              delay: deferDelayMs,
+              retryLimit: 0,
+            },
+          );
+
+          await this.settleClaimedBatch({
+            workspaceId,
+            claimToken,
+            settlements: [
+              {
+                deliveryId: recipient.messageId,
+                state: CAMPAIGN_DELIVERY_STATE.QUEUED,
+                skipReason: null,
+                failureReason: null,
+                providerMessageId: null,
+                sentAt: null,
+              },
+            ],
+          });
+
+          this.logger.log(
+            `Deferred LinkedIn campaign ${campaign.id} recipient ${recipient.personId} by ${Math.round(deferDelayMs / 1000)}s (attempt ${rateLimitedAttemptCount + 1}/${LINKEDIN_CAMPAIGN_RATE_LIMIT_MAX_RETRIES})`,
+          );
+
+          continue;
+        }
+
+        const failureReason = isRateLimited
+          ? CAMPAIGN_FAILURE_REASON.RATE_LIMITED
+          : CAMPAIGN_FAILURE_REASON.UNKNOWN;
 
         this.logger.warn(
           `LinkedIn campaign ${campaign.id} delivery for person ${recipient.personId} failed: ${

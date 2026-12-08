@@ -48,6 +48,9 @@ import {
 import { isDefined, isLinkedInCampaignFromAddress } from 'twenty-shared/utils';
 
 const MATERIALIZATION_CHUNK_SIZE = 500;
+const LINKEDIN_CAMPAIGN_STAGGER_MIN_MS = 185_000;
+const LINKEDIN_CAMPAIGN_STAGGER_JITTER_MS = 45_000;
+const LINKEDIN_CAMPAIGN_AVERAGE_STAGGER_MS = 210_000;
 
 type CampaignMessageRow = {
   recipient: CampaignMessageRecipient;
@@ -164,7 +167,7 @@ export class MessageCampaignMaterializationService {
   }): Promise<number> {
     const receivedAtIso = new Date().toISOString();
 
-    const chunks: MaterializeCampaignChunkJobData[] = [
+    const rawChunks = [
       ...chunk(recipientsToCreate, MATERIALIZATION_CHUNK_SIZE).map(
         (recipients) => ({ recipients, shouldCreateMessages: true }),
       ),
@@ -172,15 +175,28 @@ export class MessageCampaignMaterializationService {
         recipientsStrandedByAnEarlierAttempt,
         MATERIALIZATION_CHUNK_SIZE,
       ).map((recipients) => ({ recipients, shouldCreateMessages: false })),
-    ].map(({ recipients, shouldCreateMessages }) => ({
-      workspaceId,
-      campaignId,
-      messageChannelId,
-      userWorkspaceId,
-      receivedAtIso,
-      shouldCreateMessages,
-      recipients,
-    }));
+    ];
+
+    let recipientOffset = 0;
+    const chunks: MaterializeCampaignChunkJobData[] = rawChunks.map(
+      ({ recipients, shouldCreateMessages }) => {
+        const linkedInInitialDelayOffsetMs =
+          recipientOffset * LINKEDIN_CAMPAIGN_AVERAGE_STAGGER_MS;
+
+        recipientOffset += recipients.length;
+
+        return {
+          workspaceId,
+          campaignId,
+          messageChannelId,
+          userWorkspaceId,
+          receivedAtIso,
+          shouldCreateMessages,
+          recipients,
+          linkedInInitialDelayOffsetMs,
+        };
+      },
+    );
 
     if (chunks.length === 0) {
       return 0;
@@ -207,6 +223,7 @@ export class MessageCampaignMaterializationService {
     receivedAtIso,
     shouldCreateMessages,
     recipients,
+    linkedInInitialDelayOffsetMs = 0,
   }: MaterializeCampaignChunkJobData): Promise<void> {
     await this.workspaceOrmManager.executeInWorkspaceContext(async () => {
       const campaignRepository =
@@ -269,6 +286,7 @@ export class MessageCampaignMaterializationService {
         userWorkspaceId,
         recipients,
         isLinkedIn,
+        linkedInInitialDelayOffsetMs,
       });
 
       await this.messageCampaignLifecycleService.finalizeCampaignIfComplete({
@@ -348,6 +366,7 @@ export class MessageCampaignMaterializationService {
     userWorkspaceId,
     recipients,
     isLinkedIn,
+    linkedInInitialDelayOffsetMs = 0,
   }: {
     workspaceId: string;
     campaignId: string;
@@ -355,20 +374,24 @@ export class MessageCampaignMaterializationService {
     userWorkspaceId: string;
     recipients: CampaignMessageRecipient[];
     isLinkedIn: boolean;
+    linkedInInitialDelayOffsetMs?: number;
   }): Promise<void> {
     if (recipients.length === 0) {
       return;
     }
 
     if (isLinkedIn) {
-      let cumulativeDelayMs = 0;
+      let cumulativeDelayMs = linkedInInitialDelayOffsetMs;
 
       for (let index = 0; index < recipients.length; index++) {
         const recipient = recipients[index];
 
         if (index > 0) {
-          // Stagger each LinkedIn campaign DM by 75-120s to respect human-like pacing and cancellation
-          cumulativeDelayMs += Math.round(75_000 + Math.random() * 45_000);
+          // Stagger strictly above the 180s max send cooldown so consecutive DMs do not collide
+          cumulativeDelayMs += Math.round(
+            LINKEDIN_CAMPAIGN_STAGGER_MIN_MS +
+              Math.random() * LINKEDIN_CAMPAIGN_STAGGER_JITTER_MS,
+          );
         }
 
         await this.campaignSendQueueService.add<SendCampaignEmailBatchJobData>(

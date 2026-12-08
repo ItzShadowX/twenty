@@ -64,3 +64,15 @@ export const CANCEL_LINKEDIN_LOGIN_SESSION = gql`
     cancelLinkedInLoginSession(sessionId: $sessionId)
   }
 `;
+
+export const TEST_LINKEDIN_PROXY = gql`
+  mutation TestLinkedInProxy($proxyUrl: String!) {
+    testLinkedInProxy(proxyUrl: $proxyUrl) {
+      ok
+      ip
+      country
+      proxyHostDisplay
+      errorMessage
+    }
+  }
+`;

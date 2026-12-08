@@ -65,6 +65,10 @@ import { type MessageParticipantWorkspaceEntity } from 'src/modules/messaging/co
 import { type MessageWorkspaceEntity } from 'src/modules/messaging/common/standard-objects/message.workspace-entity';
 import { type PersonWorkspaceEntity } from 'src/modules/person/standard-objects/person.workspace-entity';
 import { ApplicationThreadLatestMessagesService } from 'src/engine/metadata-modules/message-channel/services/application-thread-latest-messages.service';
+import {
+  LinkedInChannelException,
+  LinkedInChannelExceptionCode,
+} from 'src/modules/messaging/linkedin/linkedin.exception';
 import { LinkedInMessageSendService } from 'src/modules/messaging/linkedin/services/linkedin-message-send.service';
 
 const APP_MESSAGE_DELIVERY_TTL_MS = 24 * 60 * 60 * 1000;
@@ -282,6 +286,16 @@ export class ApplicationMessageSendService {
         messageChannelId,
       }))
     ) {
+      if (isNonEmptyArray(attachments)) {
+        throw new LinkedInChannelException(
+          'LinkedIn messages do not support file attachments yet',
+          LinkedInChannelExceptionCode.INVALID_INPUT,
+          {
+            userFriendlyMessage: msg`LinkedIn messages currently support text only. Remove file attachments to send.`,
+          },
+        );
+      }
+
       return this.linkedInMessageSendService.sendReply({
         workspaceId,
         messageChannelId,
@@ -693,7 +707,6 @@ export class ApplicationMessageSendService {
     idempotencyKey,
     reply,
     attachments,
-    deliveryKey,
     attachmentsToSend,
   }: DeliveryArguments & {
     attachmentsToSend: SendAppMessageAttachment[];

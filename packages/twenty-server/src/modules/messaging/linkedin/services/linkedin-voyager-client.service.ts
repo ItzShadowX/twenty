@@ -4,7 +4,7 @@ import * as https from 'node:https';
 import { type Duplex } from 'node:stream';
 import * as tls from 'node:tls';
 
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
 
 import { msg } from '@lingui/core/macro';
 import { isNonEmptyString } from '@sniptt/guards';
@@ -130,7 +130,9 @@ class HttpConnectHttpsAgent extends https.Agent {
       timeout: LINKEDIN_REQUEST_TIMEOUT_MS,
     });
 
-    connectReq.on('connect', (res, socket) => {
+    connectReq.on('connect', (res, socket, head) => {
+      connectReq.setTimeout(0);
+
       if (res.statusCode !== 200) {
         socket.destroy();
         settle(
@@ -140,9 +142,17 @@ class HttpConnectHttpsAgent extends https.Agent {
         return;
       }
 
+      if (head.length > 0) {
+        socket.unshift(head);
+      }
+
       const tlsSocket = tls.connect({
         socket,
         servername: targetHost,
+      });
+
+      tlsSocket.once('error', () => {
+        socket.destroy();
       });
 
       settle(null, tlsSocket);
@@ -161,11 +171,102 @@ class HttpConnectHttpsAgent extends https.Agent {
 
     return undefined as unknown as Duplex;
   }
+  override destroy(): void {
+    this.proxyTransportAgent.destroy();
+    super.destroy();
+  }
 }
 
+const MAX_CACHED_PROXY_AGENTS = 64;
+
 @Injectable()
-export class LinkedInVoyagerClientService {
+export class LinkedInVoyagerClientService implements OnModuleDestroy {
   private readonly logger = new Logger(LinkedInVoyagerClientService.name);
+  private readonly proxyAgents = new Map<string, HttpConnectHttpsAgent>();
+
+  onModuleDestroy(): void {
+    for (const agent of this.proxyAgents.values()) {
+      agent.destroy();
+    }
+    this.proxyAgents.clear();
+  }
+
+  private getOrCreateProxyAgent(proxyUrl: string): HttpConnectHttpsAgent {
+    const trimmed = proxyUrl.trim();
+    const cached = this.proxyAgents.get(trimmed);
+
+    if (isDefined(cached)) {
+      // Refresh LRU order so frequently used proxies are not evicted first
+      this.proxyAgents.delete(trimmed);
+      this.proxyAgents.set(trimmed, cached);
+
+      return cached;
+    }
+
+    const agent = new HttpConnectHttpsAgent(trimmed);
+
+    if (this.proxyAgents.size >= MAX_CACHED_PROXY_AGENTS) {
+      const oldestKey = this.proxyAgents.keys().next().value;
+
+      if (isDefined(oldestKey)) {
+        const oldestAgent = this.proxyAgents.get(oldestKey);
+
+        this.proxyAgents.delete(oldestKey);
+        if (
+          isDefined(oldestAgent) &&
+          Object.keys(oldestAgent.sockets).length === 0 &&
+          Object.keys(oldestAgent.requests).length === 0
+        ) {
+          oldestAgent.destroy();
+        }
+      }
+    }
+
+    this.proxyAgents.set(trimmed, agent);
+
+    return agent;
+  }
+
+  private assertNoGraphqlErrors(
+    data: unknown,
+    expectedField:
+      | 'messengerConversationsBySyncToken'
+      | 'messengerMessagesBySyncToken',
+  ): void {
+    if (!isPlainObject(data)) {
+      return;
+    }
+
+    const errors = Array.isArray(data.errors) ? data.errors : [];
+
+    if (errors.length === 0) {
+      return;
+    }
+
+    const graphData = isPlainObject(data.data) ? data.data : null;
+    const hasExpectedPayload =
+      isDefined(graphData) &&
+      (isPlainObject(graphData[expectedField]) ||
+        (expectedField === 'messengerConversationsBySyncToken' &&
+          isPlainObject(graphData.messengerConversationsByCategoryQuery)));
+
+    if (hasExpectedPayload) {
+      return;
+    }
+
+    const firstMessage =
+      isPlainObject(errors[0]) && typeof errors[0].message === 'string'
+        ? errors[0].message
+        : 'LinkedIn GraphQL query returned errors';
+
+    throw new LinkedInChannelException(
+      `LinkedIn Voyager GraphQL error (${expectedField}): ${firstMessage}`,
+      LinkedInChannelExceptionCode.API_ERROR,
+      {
+        userFriendlyMessage: msg`LinkedIn rejected the sync query (query schema may have rotated). Reconnect your LinkedIn account or try again later.`,
+      },
+    );
+  }
 
   async verifySession(
     credentials: LinkedInCredentials,
@@ -205,6 +306,8 @@ export class LinkedInVoyagerClientService {
       acceptHeader: 'application/graphql',
     });
 
+    this.assertNoGraphqlErrors(data, 'messengerConversationsBySyncToken');
+
     return parseVoyagerConversationsResponse(data).slice(
       0,
       LINKEDIN_MAX_CONVERSATIONS_PER_SYNC,
@@ -225,6 +328,8 @@ export class LinkedInVoyagerClientService {
       options,
       acceptHeader: 'application/graphql',
     });
+
+    this.assertNoGraphqlErrors(data, 'messengerMessagesBySyncToken');
 
     return parseVoyagerEventsResponse(data, conversationUrn, participants);
   }
@@ -291,7 +396,7 @@ export class LinkedInVoyagerClientService {
     let httpsAgent: HttpConnectHttpsAgent;
 
     try {
-      httpsAgent = new HttpConnectHttpsAgent(proxyUrl.trim());
+      httpsAgent = this.getOrCreateProxyAgent(proxyUrl);
     } catch {
       return null;
     }
@@ -688,7 +793,7 @@ export class LinkedInVoyagerClientService {
       headers: {
         Accept: acceptHeader,
         'Accept-Language': 'en-US,en;q=0.9',
-        'Content-Type': 'application/json',
+        ...(isDefined(body) ? { 'Content-Type': 'application/json' } : {}),
         Cookie: cookieHeader,
         'csrf-token': csrfToken,
         Referer: 'https://www.linkedin.com/messaging/',
@@ -710,7 +815,7 @@ export class LinkedInVoyagerClientService {
 
     if (isNonEmptyString(options?.proxyUrl)) {
       try {
-        config.httpsAgent = new HttpConnectHttpsAgent(options.proxyUrl.trim());
+        config.httpsAgent = this.getOrCreateProxyAgent(options.proxyUrl);
         config.proxy = false;
       } catch (error) {
         if (error instanceof LinkedInChannelException) {
@@ -811,7 +916,7 @@ export class LinkedInVoyagerClientService {
         return new LinkedInChannelException(
           'LinkedIn returned HTTP 429 rate limit',
           LinkedInChannelExceptionCode.RATE_LIMITED,
-          { shouldTripCircuitBreaker: true },
+          { shouldTripCircuitBreaker: false },
         );
       }
 

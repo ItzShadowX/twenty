@@ -2,8 +2,9 @@ import { styled } from '@linaria/react';
 import { useLingui } from '@lingui/react/macro';
 import {
   type ClipboardEvent,
+  type CompositionEvent,
   type KeyboardEvent,
-  type MouseEvent,
+  type PointerEvent,
   useCallback,
   useEffect,
   useRef,
@@ -12,8 +13,9 @@ import {
 } from 'react';
 import { doNotTranslate } from 'twenty-shared/i18n';
 import { isDefined } from 'twenty-shared/utils';
-import { useToast } from 'twenty-ui/components/feedback';
+import { Callout, useToast } from 'twenty-ui/components/feedback';
 import {
+  IconAlertTriangle,
   IconArrowLeft,
   IconBrandLinkedin,
   IconCheck,
@@ -38,6 +40,8 @@ import { useAtomComponentStateValue } from '@/ui/utilities/state/jotai/hooks/use
 
 const POLL_INTERVAL_MS = 250;
 const TYPE_FLUSH_DELAY_MS = 60;
+const DRAG_THRESHOLD_PX = 4;
+const POINTER_MOVE_THROTTLE_MS = 60;
 
 const FORWARDED_SPECIAL_KEYS = new Set(
   doNotTranslate([
@@ -56,6 +60,14 @@ const FORWARDED_SPECIAL_KEYS = new Set(
     'PageDown',
   ]),
 );
+
+const formatRemainingTime = (remainingSeconds: number): string => {
+  const clamped = Math.max(0, Math.floor(remainingSeconds));
+  const minutes = Math.floor(clamped / 60);
+  const seconds = clamped % 60;
+
+  return `${minutes}:${String(seconds).padStart(2, '0')}`;
+};
 
 const StyledPopupShell = styled.div`
   background: ${themeCssVariables.background.primary};
@@ -112,6 +124,11 @@ const StyledUrlBar = styled.div`
   white-space: nowrap;
 `;
 
+const StyledBannerSlot = styled.div`
+  border-bottom: 1px solid ${themeCssVariables.border.color.light};
+  padding: ${themeCssVariables.spacing[2]} ${themeCssVariables.spacing[4]};
+`;
+
 const StyledViewportContainer = styled.div`
   align-items: center;
   aspect-ratio: 1024 / 680;
@@ -123,6 +140,7 @@ const StyledViewportContainer = styled.div`
   outline: none;
   overflow: hidden;
   position: relative;
+  touch-action: none;
   user-select: none;
   width: 100%;
 
@@ -146,9 +164,15 @@ const StyledCenterState = styled.div`
   flex-direction: column;
   font-size: ${themeCssVariables.font.size.sm};
   gap: ${themeCssVariables.spacing[3]};
-  max-width: 440px;
+  line-height: 1.5;
+  max-width: 480px;
   padding: ${themeCssVariables.spacing[6]};
   text-align: center;
+`;
+
+const StyledCenterActions = styled.div`
+  display: flex;
+  gap: ${themeCssVariables.spacing[2]};
 `;
 
 const StyledFooter = styled.div`
@@ -160,14 +184,6 @@ const StyledFooter = styled.div`
   gap: ${themeCssVariables.spacing[3]};
   justify-content: space-between;
   padding: ${themeCssVariables.spacing[3]} ${themeCssVariables.spacing[4]};
-`;
-
-const StyledErrorBanner = styled.div`
-  background: ${themeCssVariables.background.danger};
-  border-bottom: 1px solid ${themeCssVariables.border.color.danger};
-  color: ${themeCssVariables.font.color.danger};
-  font-size: ${themeCssVariables.font.size.xs};
-  padding: ${themeCssVariables.spacing[2]} ${themeCssVariables.spacing[4]};
 `;
 
 type SettingsWorkspaceLinkedInLoginSessionContentProps = {
@@ -198,9 +214,14 @@ const SettingsWorkspaceLinkedInLoginSessionContent = ({
   const [session, setSession] = useState<LinkedInLoginSession | null>(null);
   const [frameDataUrl, setFrameDataUrl] = useState<string | null>(null);
   const [launching, setLaunching] = useState(true);
+  const [launchErrorMessage, setLaunchErrorMessage] = useState<string | null>(
+    null,
+  );
+  const [launchAttempt, setLaunchAttempt] = useState(0);
   const [hasCompleted, setHasCompleted] = useState(false);
   const [pollTick, setPollTick] = useState(0);
   const [pollErrorMessage, setPollErrorMessage] = useState<string | null>(null);
+  const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
 
   const imageRef = useRef<HTMLImageElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -209,16 +230,27 @@ const SettingsWorkspaceLinkedInLoginSessionContent = ({
     hasCompleted: false,
     hasCancelled: false,
     consecutivePollErrors: 0,
+    isComposing: false,
     pendingTypedText: '',
     typeFlushTimer: null as ReturnType<typeof setTimeout> | null,
     pendingWheelDelta: { deltaX: 0, deltaY: 0 },
     wheelFlushTimer: null as ReturnType<typeof setTimeout> | null,
+    pointerState: null as {
+      pointerId: number;
+      startClientX: number;
+      startClientY: number;
+      startX: number;
+      startY: number;
+      dragging: boolean;
+      lastMoveSentAt: number;
+    } | null,
     inputQueue: Promise.resolve() as Promise<void>,
   }));
 
   const sessionId = session?.sessionId ?? null;
   const sessionStatus = session?.status ?? null;
   const sessionFrameSeq = session?.frameSeq ?? 0;
+  const sessionExpiresAt = session?.expiresAt ?? null;
 
   const isTerminalStatus = (status: LinkedInLoginSession['status'] | null) =>
     status === 'AUTHENTICATED' ||
@@ -303,6 +335,27 @@ const SettingsWorkspaceLinkedInLoginSessionContent = ({
     closeDialog(dialogId);
   }, [cancelSession, closeDialog, controller, dialogId, sessionId]);
 
+  const handleRetryLaunch = useCallback(() => {
+    if (
+      isDefined(sessionId) &&
+      !controller.hasCompleted &&
+      !controller.hasCancelled
+    ) {
+      controller.hasCancelled = true;
+      void cancelSession(sessionId);
+    }
+
+    controller.latestFrameSeq = 0;
+    controller.consecutivePollErrors = 0;
+    controller.pointerState = null;
+    setSession(null);
+    setFrameDataUrl(null);
+    setPollErrorMessage(null);
+    setLaunchErrorMessage(null);
+    setLaunching(true);
+    setLaunchAttempt((attempt) => attempt + 1);
+  }, [cancelSession, controller, sessionId]);
+
   const enqueueSerializedInput = useCallback(
     (
       task: () => Promise<LinkedInLoginSession | null>,
@@ -333,36 +386,47 @@ const SettingsWorkspaceLinkedInLoginSessionContent = ({
     [applySessionUpdate, controller, handleAuthenticatedSuccess],
   );
 
-  // Launch a fresh isolated Playwright session when the modal mounts
+  // Launch a fresh isolated Playwright session; defer by 0ms so React StrictMode double-mount cancels before spawning two browsers
   useEffect(() => {
     let cancelled = false;
     let launchedSessionId: string | null = null;
 
-    void startSession(sessionOptions).then((created) => {
-      if (cancelled) {
-        if (isDefined(created) && !controller.hasCancelled) {
-          controller.hasCancelled = true;
-          void cancelSession(created.sessionId);
-        }
+    controller.hasCancelled = false;
 
-        return;
-      }
+    const launchTimer = setTimeout(() => {
+      void startSession(sessionOptions).then(
+        ({ session: created, errorMessage }) => {
+          if (cancelled) {
+            if (isDefined(created) && !controller.hasCancelled) {
+              controller.hasCancelled = true;
+              void cancelSession(created.sessionId);
+            }
 
-      setLaunching(false);
+            return;
+          }
 
-      if (!isDefined(created)) {
-        closeDialog(dialogId);
+          setLaunching(false);
 
-        return;
-      }
+          if (!isDefined(created)) {
+            setLaunchErrorMessage(
+              errorMessage ??
+                t`Could not start the LinkedIn browser login session. Ensure Chromium is installed on the server and your proxy (if configured) is reachable.`,
+            );
 
-      launchedSessionId = created.sessionId;
-      applySessionUpdate(created);
-      viewportRef.current?.focus();
-    });
+            return;
+          }
+
+          launchedSessionId = created.sessionId;
+          setLaunchErrorMessage(null);
+          applySessionUpdate(created);
+          viewportRef.current?.focus();
+        },
+      );
+    }, 0);
 
     return () => {
       cancelled = true;
+      clearTimeout(launchTimer);
       if (controller.typeFlushTimer !== null) {
         clearTimeout(controller.typeFlushTimer);
       }
@@ -378,9 +442,34 @@ const SettingsWorkspaceLinkedInLoginSessionContent = ({
         void cancelSession(launchedSessionId);
       }
     };
-    // Session options are captured once when the login modal opens
+    // Session options are captured when the modal opens or retries
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [launchAttempt]);
+
+  // Live countdown timer from session.expiresAt
+  useEffect(() => {
+    if (
+      !isDefined(sessionExpiresAt) ||
+      (sessionStatus !== 'ACTIVE' && sessionStatus !== 'VERIFYING')
+    ) {
+      setRemainingSeconds(null);
+
+      return;
+    }
+
+    const updateRemaining = () => {
+      const diffMs = Date.parse(sessionExpiresAt) - Date.now();
+
+      setRemainingSeconds(
+        Number.isFinite(diffMs) ? Math.max(0, Math.ceil(diffMs / 1000)) : null,
+      );
+    };
+
+    updateRemaining();
+    const interval = setInterval(updateRemaining, 1_000);
+
+    return () => clearInterval(interval);
+  }, [sessionExpiresAt, sessionStatus]);
 
   // Poll live screencast frames sequentially with exponential backoff on transient errors
   useEffect(() => {
@@ -431,7 +520,7 @@ const SettingsWorkspaceLinkedInLoginSessionContent = ({
 
           if (controller.consecutivePollErrors >= 8) {
             setPollErrorMessage(
-              t`Lost connection to the remote LinkedIn login session. Please close and try again.`,
+              t`Lost connection to the remote LinkedIn login session. Click Retry to start a new session.`,
             );
 
             return;
@@ -494,37 +583,178 @@ const SettingsWorkspaceLinkedInLoginSessionContent = ({
 
   const isInteractive = sessionStatus === 'ACTIVE';
 
-  const handleViewportClick = async (event: MouseEvent<HTMLDivElement>) => {
-    viewportRef.current?.focus();
-
+  const mapClientToViewport = (
+    clientX: number,
+    clientY: number,
+    options?: { clamp?: boolean },
+  ): { x: number; y: number } | null => {
     const imgElement = imageRef.current;
 
-    if (
-      !isInteractive ||
-      !isDefined(sessionId) ||
-      !isDefined(imgElement) ||
-      !isDefined(session)
-    ) {
-      return;
+    if (!isDefined(imgElement) || !isDefined(session)) {
+      return null;
     }
 
     const rect = imgElement.getBoundingClientRect();
 
+    if (rect.width === 0 || rect.height === 0) {
+      return null;
+    }
+
     if (
-      rect.width === 0 ||
-      rect.height === 0 ||
-      event.clientX < rect.left ||
-      event.clientX > rect.right ||
-      event.clientY < rect.top ||
-      event.clientY > rect.bottom
+      options?.clamp !== true &&
+      (clientX < rect.left ||
+        clientX > rect.right ||
+        clientY < rect.top ||
+        clientY > rect.bottom)
+    ) {
+      return null;
+    }
+
+    const clampedClientX = Math.max(rect.left, Math.min(rect.right, clientX));
+    const clampedClientY = Math.max(rect.top, Math.min(rect.bottom, clientY));
+
+    return {
+      x: ((clampedClientX - rect.left) / rect.width) * session.viewportWidth,
+      y: ((clampedClientY - rect.top) / rect.height) * session.viewportHeight,
+    };
+  };
+
+  const handleViewportPointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    viewportRef.current?.focus();
+
+    if (!isInteractive || !isDefined(sessionId) || event.button !== 0) {
+      return;
+    }
+
+    const mapped = mapClientToViewport(event.clientX, event.clientY);
+
+    if (!isDefined(mapped)) {
+      return;
+    }
+
+    event.currentTarget.setPointerCapture(event.pointerId);
+    controller.pointerState = {
+      pointerId: event.pointerId,
+      startClientX: event.clientX,
+      startClientY: event.clientY,
+      startX: mapped.x,
+      startY: mapped.y,
+      dragging: false,
+      lastMoveSentAt: 0,
+    };
+  };
+
+  const handleViewportPointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    const pointerState = controller.pointerState;
+
+    if (
+      !isInteractive ||
+      !isDefined(sessionId) ||
+      !isDefined(pointerState) ||
+      pointerState.pointerId !== event.pointerId
     ) {
       return;
     }
 
-    const x =
-      ((event.clientX - rect.left) / rect.width) * session.viewportWidth;
-    const y =
-      ((event.clientY - rect.top) / rect.height) * session.viewportHeight;
+    const mapped = mapClientToViewport(event.clientX, event.clientY, {
+      clamp: true,
+    });
+
+    if (!isDefined(mapped)) {
+      return;
+    }
+
+    const distance = Math.hypot(
+      event.clientX - pointerState.startClientX,
+      event.clientY - pointerState.startClientY,
+    );
+
+    if (!pointerState.dragging && distance >= DRAG_THRESHOLD_PX) {
+      pointerState.dragging = true;
+      pointerState.lastMoveSentAt = Date.now();
+      void flushPendingTextNow();
+      void enqueueSerializedInput(() =>
+        sendInput({
+          sessionId,
+          type: 'MOUSE_DOWN',
+          x: pointerState.startX,
+          y: pointerState.startY,
+        }),
+      );
+      void enqueueSerializedInput(() =>
+        sendInput({
+          sessionId,
+          type: 'MOUSE_MOVE',
+          x: mapped.x,
+          y: mapped.y,
+        }),
+      );
+
+      return;
+    }
+
+    if (
+      pointerState.dragging &&
+      Date.now() - pointerState.lastMoveSentAt >= POINTER_MOVE_THROTTLE_MS
+    ) {
+      pointerState.lastMoveSentAt = Date.now();
+      void enqueueSerializedInput(() =>
+        sendInput({
+          sessionId,
+          type: 'MOUSE_MOVE',
+          x: mapped.x,
+          y: mapped.y,
+        }),
+      );
+    }
+  };
+
+  const handleViewportPointerUp = async (
+    event: PointerEvent<HTMLDivElement>,
+  ) => {
+    const pointerState = controller.pointerState;
+
+    if (
+      !isDefined(pointerState) ||
+      pointerState.pointerId !== event.pointerId
+    ) {
+      return;
+    }
+
+    controller.pointerState = null;
+
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+
+    if (!isInteractive || !isDefined(sessionId)) {
+      return;
+    }
+
+    if (pointerState.dragging) {
+      const clampedEnd = mapClientToViewport(event.clientX, event.clientY, {
+        clamp: true,
+      });
+
+      await enqueueSerializedInput(
+        () =>
+          sendInput({
+            sessionId,
+            type: 'MOUSE_UP',
+            x: clampedEnd?.x ?? pointerState.startX,
+            y: clampedEnd?.y ?? pointerState.startY,
+          }),
+        { checkAuth: true },
+      );
+
+      return;
+    }
+
+    const mapped = mapClientToViewport(event.clientX, event.clientY);
+
+    if (!isDefined(mapped)) {
+      return;
+    }
 
     await flushPendingTextNow();
     await enqueueSerializedInput(
@@ -532,11 +762,45 @@ const SettingsWorkspaceLinkedInLoginSessionContent = ({
         sendInput({
           sessionId,
           type: 'CLICK',
-          x,
-          y,
+          x: mapped.x,
+          y: mapped.y,
         }),
       { checkAuth: true },
     );
+  };
+
+  const handleViewportPointerCancel = async (
+    event: PointerEvent<HTMLDivElement>,
+  ) => {
+    const pointerState = controller.pointerState;
+
+    if (
+      !isDefined(pointerState) ||
+      pointerState.pointerId !== event.pointerId
+    ) {
+      return;
+    }
+
+    controller.pointerState = null;
+
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+
+    if (pointerState.dragging && isInteractive && isDefined(sessionId)) {
+      const clampedEnd = mapClientToViewport(event.clientX, event.clientY, {
+        clamp: true,
+      });
+
+      await enqueueSerializedInput(() =>
+        sendInput({
+          sessionId,
+          type: 'MOUSE_UP',
+          x: clampedEnd?.x ?? pointerState.startX,
+          y: clampedEnd?.y ?? pointerState.startY,
+        }),
+      );
+    }
   };
 
   const handleViewportWheel = (event: WheelEvent<HTMLDivElement>) => {
@@ -574,10 +838,39 @@ const SettingsWorkspaceLinkedInLoginSessionContent = ({
     }, 120);
   };
 
+  const handleViewportCompositionStart = () => {
+    controller.isComposing = true;
+  };
+
+  const handleViewportCompositionEnd = async (
+    event: CompositionEvent<HTMLDivElement>,
+  ) => {
+    controller.isComposing = false;
+    const composedText = event.data;
+
+    if (!isInteractive || !isDefined(sessionId) || composedText.length === 0) {
+      return;
+    }
+
+    await flushPendingTextNow();
+    await enqueueSerializedInput(() =>
+      sendInput({
+        sessionId,
+        type: 'TYPE',
+        text: composedText,
+      }),
+    );
+  };
+
   const handleViewportKeyDown = async (
     event: KeyboardEvent<HTMLDivElement>,
   ) => {
-    if (!isInteractive || !isDefined(sessionId)) {
+    if (
+      !isInteractive ||
+      !isDefined(sessionId) ||
+      controller.isComposing ||
+      event.nativeEvent.isComposing
+    ) {
       return;
     }
 
@@ -671,111 +964,163 @@ const SettingsWorkspaceLinkedInLoginSessionContent = ({
     });
   };
 
+  const showEndedRetryState =
+    !launching &&
+    (isDefined(launchErrorMessage) ||
+      sessionStatus === 'FAILED' ||
+      sessionStatus === 'EXPIRED');
+  const activeErrorMessage =
+    launchErrorMessage ?? session?.errorMessage ?? pollErrorMessage;
+
   return (
-    <Dialog.Popup size="xl">
-      <StyledPopupShell>
-        <StyledHeader>
-          <StyledHeaderTitle>
-            <IconBrandLinkedin size={theme.icon.size.md} />
-            <span>{t`Sign in to LinkedIn`}</span>
-            {sessionStatus === 'ACTIVE' ? (
-              <Status color="green">{t`Live`}</Status>
-            ) : sessionStatus === 'VERIFYING' ? (
-              <Status color="blue">{t`Verifying...`}</Status>
-            ) : sessionStatus === 'FAILED' || sessionStatus === 'EXPIRED' ? (
-              <Status color="red">{t`Ended`}</Status>
-            ) : null}
-          </StyledHeaderTitle>
-          <StyledHeaderActions>
-            <Button
-              startIcon={<IconCheck />}
-              variant="solid"
-              color="accent"
-              size="sm"
-              loading={completing || sessionStatus === 'VERIFYING'}
-              disabled={!isInteractive || completing}
-              onClick={handleFinishNow}
-            >
-              {t`Finish & Save`}
-            </Button>
-            <Button
-              startIcon={<IconX />}
-              variant="outline"
-              size="sm"
-              onClick={handleCloseModal}
-            >
-              {t`Cancel`}
-            </Button>
-          </StyledHeaderActions>
-        </StyledHeader>
-
-        <StyledToolbar>
+    <StyledPopupShell>
+      <StyledHeader>
+        <StyledHeaderTitle>
+          <IconBrandLinkedin size={theme.icon.size.md} />
+          <span>{t`Sign in to LinkedIn`}</span>
+          {sessionStatus === 'ACTIVE' ? (
+            <Status color="green">{t`Live`}</Status>
+          ) : sessionStatus === 'VERIFYING' ? (
+            <Status color="blue">{t`Verifying...`}</Status>
+          ) : showEndedRetryState ? (
+            <Status color="red">{t`Ended`}</Status>
+          ) : null}
+        </StyledHeaderTitle>
+        <StyledHeaderActions>
           <Button
-            aria-label={t`Go back`}
-            title={t`Go back`}
-            startIcon={<IconArrowLeft />}
+            startIcon={<IconCheck />}
+            variant="solid"
+            color="accent"
+            size="sm"
+            loading={completing || sessionStatus === 'VERIFYING'}
+            disabled={!isInteractive || completing}
+            onClick={handleFinishNow}
+          >
+            {t`Finish & Save`}
+          </Button>
+          <Button
+            startIcon={<IconX />}
             variant="outline"
             size="sm"
-            disabled={!isInteractive}
-            onClick={() => handleNavigationAction('GO_BACK')}
-          />
-          <Button
-            aria-label={t`Reload page`}
-            title={t`Reload page`}
-            startIcon={<IconRefresh />}
-            variant="outline"
-            size="sm"
-            disabled={!isInteractive}
-            onClick={() => handleNavigationAction('RELOAD')}
-          />
-          <StyledUrlBar>
-            {session?.currentUrl ?? 'https://www.linkedin.com/login'}
-          </StyledUrlBar>
-        </StyledToolbar>
+            onClick={handleCloseModal}
+          >
+            {t`Close`}
+          </Button>
+        </StyledHeaderActions>
+      </StyledHeader>
 
-        {session?.errorMessage || pollErrorMessage ? (
-          <StyledErrorBanner>
-            {session?.errorMessage ?? pollErrorMessage}
-          </StyledErrorBanner>
-        ) : null}
+      <StyledToolbar>
+        <Button
+          aria-label={t`Go back`}
+          title={t`Go back`}
+          startIcon={<IconArrowLeft />}
+          variant="outline"
+          size="sm"
+          disabled={!isInteractive}
+          onClick={() => handleNavigationAction('GO_BACK')}
+        />
+        <Button
+          aria-label={t`Reload page`}
+          title={t`Reload page`}
+          startIcon={<IconRefresh />}
+          variant="outline"
+          size="sm"
+          disabled={!isInteractive}
+          onClick={() => handleNavigationAction('RELOAD')}
+        />
+        <StyledUrlBar>
+          {session?.currentUrl ?? 'https://www.linkedin.com/login'}
+        </StyledUrlBar>
+      </StyledToolbar>
 
-        <StyledViewportContainer
-          ref={viewportRef}
-          tabIndex={0}
-          onClick={handleViewportClick}
-          onWheel={handleViewportWheel}
-          onKeyDown={handleViewportKeyDown}
-          onPaste={handleViewportPaste}
-        >
-          {launching ? (
-            <StyledCenterState>
-              <div>{t`Launching isolated browser session...`}</div>
-            </StyledCenterState>
-          ) : isDefined(frameDataUrl) ? (
-            <StyledStreamImage
-              ref={imageRef}
-              src={frameDataUrl}
-              alt={t`LinkedIn login browser`}
-              draggable={false}
+      {isDefined(activeErrorMessage) && !showEndedRetryState ? (
+        <StyledBannerSlot>
+          <Callout
+            status="error"
+            title={activeErrorMessage}
+            action={
+              isDefined(pollErrorMessage) ? (
+                <Button
+                  startIcon={<IconRefresh />}
+                  variant="outline"
+                  size="sm"
+                  onClick={handleRetryLaunch}
+                >
+                  {t`Retry`}
+                </Button>
+              ) : undefined
+            }
+          />
+        </StyledBannerSlot>
+      ) : null}
+
+      <StyledViewportContainer
+        ref={viewportRef}
+        tabIndex={0}
+        onPointerDown={handleViewportPointerDown}
+        onPointerMove={handleViewportPointerMove}
+        onPointerUp={handleViewportPointerUp}
+        onPointerCancel={handleViewportPointerCancel}
+        onWheel={handleViewportWheel}
+        onCompositionStart={handleViewportCompositionStart}
+        onCompositionEnd={handleViewportCompositionEnd}
+        onKeyDown={handleViewportKeyDown}
+        onPaste={handleViewportPaste}
+      >
+        {launching ? (
+          <StyledCenterState>
+            <div>{t`Launching isolated browser session...`}</div>
+          </StyledCenterState>
+        ) : showEndedRetryState ? (
+          <StyledCenterState>
+            <IconAlertTriangle
+              size={theme.icon.size.lg}
+              color={theme.font.color.danger}
             />
-          ) : (
-            <StyledCenterState>
-              <div>
-                {session?.errorMessage ??
-                  t`Waiting for LinkedIn login page to render...`}
-              </div>
-            </StyledCenterState>
-          )}
-        </StyledViewportContainer>
+            <div>
+              {activeErrorMessage ??
+                t`The LinkedIn browser login session ended before sign-in completed.`}
+            </div>
+            <StyledCenterActions>
+              <Button
+                startIcon={<IconRefresh />}
+                variant="solid"
+                color="accent"
+                size="sm"
+                onClick={handleRetryLaunch}
+              >
+                {t`Retry`}
+              </Button>
+              <Button variant="outline" size="sm" onClick={handleCloseModal}>
+                {t`Close`}
+              </Button>
+            </StyledCenterActions>
+          </StyledCenterState>
+        ) : isDefined(frameDataUrl) ? (
+          <StyledStreamImage
+            ref={imageRef}
+            src={frameDataUrl}
+            alt={t`LinkedIn login browser`}
+            draggable={false}
+          />
+        ) : (
+          <StyledCenterState>
+            <div>{t`Waiting for LinkedIn login page to render...`}</div>
+          </StyledCenterState>
+        )}
+      </StyledViewportContainer>
 
-        <StyledFooter>
-          <span>
-            {t`Click inside the browser to type or paste (Ctrl+V / Cmd+V). Once your LinkedIn feed loads, your encrypted session is saved automatically.`}
-          </span>
-          <span>{t`Session auto-closes after 5 min`}</span>
-        </StyledFooter>
-      </StyledPopupShell>
-    </Dialog.Popup>
+      <StyledFooter>
+        <span>
+          {t`Click or drag inside the browser to interact, type, or paste (Ctrl+V / Cmd+V). Once your LinkedIn feed loads, your encrypted session is saved automatically.`}
+        </span>
+        <span>
+          {isDefined(remainingSeconds)
+            ? t`${formatRemainingTime(remainingSeconds)} remaining`
+            : t`Session auto-closes after 5 min`}
+        </span>
+      </StyledFooter>
+    </StyledPopupShell>
   );
 };
 
@@ -801,15 +1146,21 @@ export const SettingsWorkspaceLinkedInLoginModal = ({
       dismissible={false}
       renderInDocumentBody={true}
     >
-      {() =>
-        isDialogOpened ? (
-          <SettingsWorkspaceLinkedInLoginSessionContent
-            dialogId={dialogId}
-            sessionOptions={sessionOptions}
-            onAuthenticated={onAuthenticated}
-          />
-        ) : null
-      }
+      {({ onKeyDown }) => (
+        <Dialog.Popup
+          onKeyDown={onKeyDown}
+          data-globally-prevent-click-outside
+          size="xl"
+        >
+          {isDialogOpened ? (
+            <SettingsWorkspaceLinkedInLoginSessionContent
+              dialogId={dialogId}
+              sessionOptions={sessionOptions}
+              onAuthenticated={onAuthenticated}
+            />
+          ) : null}
+        </Dialog.Popup>
+      )}
     </DialogInstance>
   );
 };

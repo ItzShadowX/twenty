@@ -1,23 +1,21 @@
 import { styled } from '@linaria/react';
 import { useLingui } from '@lingui/react/macro';
 import { isNonEmptyString } from '@sniptt/guards';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { SettingsPath } from 'twenty-shared/types';
 import { getSettingsPath, isDefined } from 'twenty-shared/utils';
-import { useToast } from 'twenty-ui/components/feedback';
+import { Callout, useToast } from 'twenty-ui/components/feedback';
 import { Section } from 'twenty-ui/components/layout';
 import {
-  IconAlertTriangle,
   IconBrandLinkedin,
   IconPlug,
   IconRefresh,
   IconTrash,
-  IconUserPlus,
 } from 'twenty-ui/icon';
 import { Button } from 'twenty-ui/primitives/input';
 import { Card } from 'twenty-ui/primitives/surfaces';
-import { themeCssVariables, useTheme } from 'twenty-ui/theme';
+import { themeCssVariables } from 'twenty-ui/theme';
 
 import { useDeleteLinkedInChannel } from '@/settings/accounts/hooks/useDeleteLinkedInChannel';
 import { useLinkedInChannels } from '@/settings/accounts/hooks/useLinkedInChannels';
@@ -31,6 +29,7 @@ import { SettingsPageLayout } from '@/settings/components/layout/SettingsPageLay
 import { SettingsTabBar } from '@/settings/components/layout/SettingsTabBar';
 import { useSettingsActiveTabId } from '@/settings/components/layout/useSettingsActiveTabId';
 import {
+  areLinkedInFormStatesEqual,
   createInitialLinkedInFormState,
   isLinkedInFormValid,
   isLinkedInProxyUrlValid,
@@ -43,13 +42,18 @@ import { SETTINGS_COMMUNICATION_TABS } from '@/settings/workspace/constants/Sett
 import { SettingsTextInput } from '@/ui/input/components/SettingsTextInput';
 import { ConfirmationDialog } from '@/ui/layout/dialog/components/ConfirmationDialog';
 import { useDialog } from '@/ui/layout/dialog/hooks/useDialog';
+import { activeTabIdComponentState } from '@/ui/layout/tab-list/states/activeTabIdComponentState';
+import { useSetAtomComponentState } from '@/ui/utilities/state/jotai/hooks/useSetAtomComponentState';
 import { useNavigateSettings } from '~/hooks/useNavigateSettings';
 import { NotFound } from '~/pages/not-found/NotFound';
 
 const DELETE_LINKEDIN_CHANNEL_MODAL_ID = 'delete-linkedin-channel-modal';
 const RECONNECT_LINKEDIN_BROWSER_LOGIN_MODAL_ID =
   'reconnect-linkedin-browser-login-modal';
+const RECONNECT_LINKEDIN_PROXY_WARNING_MODAL_ID =
+  'reconnect-linkedin-proxy-warning-modal';
 const LINKEDIN_CHANNEL_TAB_LIST_ID = 'linkedin-channel-detail-tabs';
+const LINKEDIN_DETAIL_PROXY_SECTION_ID = 'linkedin-detail-proxy-section';
 
 const LINKEDIN_CHANNEL_TAB_IDS = {
   CONNECTION: 'connection',
@@ -63,34 +67,9 @@ const StyledSaveRow = styled.div`
   margin-top: ${themeCssVariables.spacing[2]};
 `;
 
-const StyledAlertBanner = styled.div`
-  align-items: center;
-  background: ${themeCssVariables.background.danger};
-  border: 1px solid ${themeCssVariables.border.color.danger};
-  border-radius: ${themeCssVariables.border.radius.md};
-  color: ${themeCssVariables.font.color.danger};
-  display: flex;
-  font-size: ${themeCssVariables.font.size.sm};
-  gap: ${themeCssVariables.spacing[3]};
-  justify-content: space-between;
-  line-height: 1.5;
-  padding: ${themeCssVariables.spacing[3]};
-`;
-
-const StyledAlertContent = styled.div`
-  align-items: flex-start;
-  display: flex;
-  gap: ${themeCssVariables.spacing[2]};
-`;
-
-const StyledSyncMetaRow = styled.div`
-  align-items: center;
+const StyledSyncMetaLabel = styled.span`
   color: ${themeCssVariables.font.color.secondary};
-  display: flex;
   font-size: ${themeCssVariables.font.size.sm};
-  gap: ${themeCssVariables.spacing[3]};
-  justify-content: space-between;
-  padding: ${themeCssVariables.spacing[3]};
 `;
 
 const StyledSyncMetaGrid = styled.div`
@@ -131,25 +110,11 @@ const StyledSyncButtonGroup = styled.div`
   gap: ${themeCssVariables.spacing[2]};
 `;
 
-const StyledWarningBanner = styled.div`
-  align-items: center;
-  background: ${themeCssVariables.background.transparent.orange};
-  border: 1px solid ${themeCssVariables.border.color.medium};
-  border-radius: ${themeCssVariables.border.radius.md};
-  color: ${themeCssVariables.font.color.primary};
-  display: flex;
-  font-size: ${themeCssVariables.font.size.sm};
-  gap: ${themeCssVariables.spacing[2]};
-  line-height: 1.5;
-  padding: ${themeCssVariables.spacing[3]};
-`;
-
 export const SettingsWorkspaceLinkedInChannelDetail = () => {
   const { t } = useLingui();
-  const theme = useTheme();
   const navigateSettings = useNavigateSettings();
   const { messageChannelId } = useParams<{ messageChannelId: string }>();
-  const { channels, loading } = useLinkedInChannels();
+  const { channels, loading, refetch } = useLinkedInChannels();
   const { openDialog } = useDialog();
   const { enqueueToast } = useToast();
   const { updateLinkedInChannel, loading: updating } =
@@ -165,8 +130,14 @@ export const SettingsWorkspaceLinkedInChannelDetail = () => {
   );
   const [loadedChannelId, setLoadedChannelId] = useState<string | null>(null);
   const [formResetVersion, setFormResetVersion] = useState(0);
+  const [syncRefreshCount, setSyncRefreshCount] = useState(0);
+  const [shouldFocusProxySection, setShouldFocusProxySection] = useState(false);
 
   const tabListComponentInstanceId = `${LINKEDIN_CHANNEL_TAB_LIST_ID}-${messageChannelId}`;
+  const setActiveTabId = useSetAtomComponentState(
+    activeTabIdComponentState,
+    tabListComponentInstanceId,
+  );
   const tabs = [
     {
       id: LINKEDIN_CHANNEL_TAB_IDS.CONNECTION,
@@ -195,20 +166,172 @@ export const SettingsWorkspaceLinkedInChannelDetail = () => {
     }
   }, [channel, loadedChannelId]);
 
+  useEffect(() => {
+    if (syncRefreshCount === 0) {
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      void refetch();
+    }, 4_000);
+
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [refetch, syncRefreshCount]);
+
+  useEffect(() => {
+    if (
+      !shouldFocusProxySection ||
+      activeTabId !== LINKEDIN_CHANNEL_TAB_IDS.CONNECTION
+    ) {
+      return;
+    }
+
+    setShouldFocusProxySection(false);
+    const sectionElement = document.getElementById(
+      LINKEDIN_DETAIL_PROXY_SECTION_ID,
+    );
+
+    sectionElement?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const proxyInput = document.querySelector<HTMLInputElement>(
+      '[data-testid="linkedin-proxy-url-input"]',
+    );
+
+    proxyInput?.focus();
+  }, [activeTabId, shouldFocusProxySection]);
+
+  const initialFormState = useMemo(
+    () => (isDefined(channel) ? createInitialLinkedInFormState(channel) : null),
+    [channel],
+  );
+
+  const effectiveFormState = formState ?? initialFormState;
+
+  const reconnectSessionOptions = useMemo(() => {
+    if (!isDefined(channel) || !isDefined(effectiveFormState)) {
+      return undefined;
+    }
+
+    const trimmedProxy = effectiveFormState.proxyUrl.trim();
+    const proxyOptions = effectiveFormState.clearProxy
+      ? { clearProxy: true }
+      : isNonEmptyString(trimmedProxy) && isLinkedInProxyUrlValid(trimmedProxy)
+        ? { proxyUrl: trimmedProxy }
+        : {};
+
+    if (!isLinkedInFormValid(effectiveFormState)) {
+      return {
+        existingChannelId: channel.id,
+        ...proxyOptions,
+      };
+    }
+
+    const trimmedTimezone = effectiveFormState.timezone.trim();
+    const dailySendLimit = Number.parseInt(
+      effectiveFormState.dailySendLimit,
+      10,
+    );
+    const hourlySendLimit = Number.parseInt(
+      effectiveFormState.hourlySendLimit,
+      10,
+    );
+    const dailyNewConversationLimit = Number.parseInt(
+      effectiveFormState.dailyNewConversationLimit,
+      10,
+    );
+    const pollIntervalMinutes = Number.parseInt(
+      effectiveFormState.pollIntervalMinutes,
+      10,
+    );
+    const activeHoursStart = Number.parseInt(
+      effectiveFormState.activeHoursStart,
+      10,
+    );
+    const activeHoursEnd = Number.parseInt(
+      effectiveFormState.activeHoursEnd,
+      10,
+    );
+
+    return {
+      existingChannelId: channel.id,
+      ...proxyOptions,
+      ...(Number.isInteger(dailySendLimit) ? { dailySendLimit } : {}),
+      ...(Number.isInteger(hourlySendLimit) ? { hourlySendLimit } : {}),
+      ...(Number.isInteger(dailyNewConversationLimit)
+        ? { dailyNewConversationLimit }
+        : {}),
+      isWarmupEnabled: effectiveFormState.isWarmupEnabled,
+      ...(Number.isInteger(pollIntervalMinutes) ? { pollIntervalMinutes } : {}),
+      activeHoursEnabled: effectiveFormState.activeHoursEnabled,
+      ...(Number.isInteger(activeHoursStart) ? { activeHoursStart } : {}),
+      ...(Number.isInteger(activeHoursEnd) ? { activeHoursEnd } : {}),
+      ...(isNonEmptyString(trimmedTimezone)
+        ? { timezone: trimmedTimezone }
+        : {}),
+    };
+  }, [channel, effectiveFormState]);
+
   if (loading) {
     return <SettingsSkeletonLoader />;
   }
 
-  if (!isDefined(channel)) {
+  if (
+    !isDefined(channel) ||
+    !isDefined(effectiveFormState) ||
+    !isDefined(initialFormState)
+  ) {
     return <NotFound />;
   }
 
-  const effectiveFormState =
-    formState ?? createInitialLinkedInFormState(channel);
+  const isFormDirty = !areLinkedInFormStatesEqual(
+    effectiveFormState,
+    initialFormState,
+  );
   const canSaveConnection =
-    isLinkedInFormValid(effectiveFormState) && !updating;
+    isFormDirty && isLinkedInFormValid(effectiveFormState) && !updating;
   const canLaunchReconnect =
-    !updating && isLinkedInProxyUrlValid(effectiveFormState.proxyUrl);
+    !updating && isLinkedInFormValid(effectiveFormState);
+  const willUseProxyOnReconnect =
+    !effectiveFormState.clearProxy &&
+    (isNonEmptyString(effectiveFormState.proxyUrl.trim()) || channel.hasProxy);
+
+  const handleRequestReconnect = () => {
+    if (!willUseProxyOnReconnect) {
+      openDialog(RECONNECT_LINKEDIN_PROXY_WARNING_MODAL_ID);
+
+      return;
+    }
+
+    openDialog(RECONNECT_LINKEDIN_BROWSER_LOGIN_MODAL_ID);
+  };
+
+  const focusDetailProxySection = () => {
+    if (activeTabId !== LINKEDIN_CHANNEL_TAB_IDS.CONNECTION) {
+      setActiveTabId(LINKEDIN_CHANNEL_TAB_IDS.CONNECTION);
+      navigateSettings(
+        SettingsPath.LinkedInChannelDetail,
+        { messageChannelId: channel.id },
+        undefined,
+        undefined,
+        LINKEDIN_CHANNEL_TAB_IDS.CONNECTION,
+      );
+      setShouldFocusProxySection(true);
+
+      return;
+    }
+
+    const sectionElement = document.getElementById(
+      LINKEDIN_DETAIL_PROXY_SECTION_ID,
+    );
+
+    sectionElement?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const proxyInput = document.querySelector<HTMLInputElement>(
+      '[data-testid="linkedin-proxy-url-input"]',
+    );
+
+    proxyInput?.focus();
+  };
 
   const commitDisplayName = async () => {
     const trimmed = (displayNameDraft ?? channel.displayName ?? '').trim();
@@ -309,24 +432,6 @@ export const SettingsWorkspaceLinkedInChannelDetail = () => {
     }
   };
 
-  const handleToggleAutoCreation = async (nextValue: boolean) => {
-    try {
-      const result = await updateLinkedInChannel({
-        id: channel.id,
-        isContactAutoCreationEnabled: nextValue,
-      });
-
-      if (isDefined(result.data)) {
-        enqueueToast({
-          status: 'success',
-          children: t`Contact auto-creation setting updated`,
-        });
-      }
-    } catch {
-      // Error toast is already displayed by useUpdateLinkedInChannel
-    }
-  };
-
   const handleSyncNow = async () => {
     try {
       const result = await triggerLinkedInChannelSync(channel.id);
@@ -336,6 +441,7 @@ export const SettingsWorkspaceLinkedInChannelDetail = () => {
           status: 'success',
           children: t`LinkedIn sync queued`,
         });
+        setSyncRefreshCount((count) => count + 1);
       }
     } catch {
       // Error toast is already displayed by useTriggerLinkedInChannelSync
@@ -437,43 +543,45 @@ export const SettingsWorkspaceLinkedInChannelDetail = () => {
     >
       <SettingsPageContainer>
         {isDefined(channel.authFailedAt) ? (
-          <StyledAlertBanner>
-            <StyledAlertContent>
-              <IconAlertTriangle size={theme.icon.size.md} />
-              <div>
-                {channel.authFailedReason
-                  ? t`Sync paused automatically: ${channel.authFailedReason}. Sign in again to resume.`
-                  : t`Sync paused automatically due to a LinkedIn session error or security checkpoint. Sign in again to resume.`}
-              </div>
-            </StyledAlertContent>
-            <Button
-              startIcon={<IconBrandLinkedin />}
-              variant="solid"
-              color="accent"
-              size="sm"
-              onClick={() =>
-                openDialog(RECONNECT_LINKEDIN_BROWSER_LOGIN_MODAL_ID)
-              }
-            >
-              {t`Sign in again`}
-            </Button>
-          </StyledAlertBanner>
+          <Callout
+            status="error"
+            fullWidth
+            title={t`LinkedIn session paused`}
+            description={
+              channel.authFailedReason
+                ? t`Sync paused automatically: ${channel.authFailedReason}. Sign in again to resume.`
+                : t`Sync paused automatically due to a LinkedIn session error or security checkpoint. Sign in again to resume.`
+            }
+            action={
+              <Button
+                startIcon={<IconBrandLinkedin />}
+                variant="solid"
+                color="accent"
+                size="sm"
+                onClick={handleRequestReconnect}
+              >
+                {t`Sign in again`}
+              </Button>
+            }
+          />
         ) : null}
 
         {isNonEmptyString(channel.proxyDriftWarning) ? (
-          <StyledWarningBanner>
-            <IconAlertTriangle size={theme.icon.size.md} />
-            <div>{channel.proxyDriftWarning}</div>
-          </StyledWarningBanner>
+          <Callout
+            status="warning"
+            fullWidth
+            title={t`Proxy location changed`}
+            description={channel.proxyDriftWarning}
+          />
         ) : null}
 
         {hasThrottleBackoff ? (
-          <StyledWarningBanner>
-            <IconAlertTriangle size={theme.icon.size.md} />
-            <div>
-              {t`Transient sync error backoff active (attempt ${channel.throttleFailureCount}). Automatic polling resumes after ${throttleRetryLabel}.`}
-            </div>
-          </StyledWarningBanner>
+          <Callout
+            status="warning"
+            fullWidth
+            title={t`Transient sync error backoff active`}
+            description={t`Attempt ${channel.throttleFailureCount}. Automatic polling resumes after ${throttleRetryLabel}.`}
+          />
         ) : null}
 
         {activeTabId === LINKEDIN_CHANNEL_TAB_IDS.SYNC ? (
@@ -507,7 +615,7 @@ export const SettingsWorkspaceLinkedInChannelDetail = () => {
                     <StyledSyncStatLabel>{t`Queued sends`}</StyledSyncStatLabel>
                     <StyledSyncStatValue>
                       {channel.queuedSendCount > 0
-                        ? t`${channel.queuedSendCount} queued (spaced 60-180s)`
+                        ? t`${channel.queuedSendCount} queued (spaced 60–180s)`
                         : t`None`}
                     </StyledSyncStatValue>
                   </StyledSyncStatItem>
@@ -521,6 +629,14 @@ export const SettingsWorkspaceLinkedInChannelDetail = () => {
                     <StyledSyncStatLabel>{t`Weekly connections`}</StyledSyncStatLabel>
                     <StyledSyncStatValue>
                       {`${channel.weeklyConnectionCount} / ${channel.weeklyConnectionLimit}`}
+                    </StyledSyncStatValue>
+                  </StyledSyncStatItem>
+                  <StyledSyncStatItem>
+                    <StyledSyncStatLabel>{t`Queued connections`}</StyledSyncStatLabel>
+                    <StyledSyncStatValue>
+                      {channel.queuedConnectionCount > 0
+                        ? t`${channel.queuedConnectionCount} queued`
+                        : t`None`}
                     </StyledSyncStatValue>
                   </StyledSyncStatItem>
                   <StyledSyncStatItem>
@@ -547,18 +663,16 @@ export const SettingsWorkspaceLinkedInChannelDetail = () => {
                   </StyledSyncStatItem>
                 </StyledSyncMetaGrid>
                 <StyledSyncActionsRow>
-                  <StyledSyncMetaRow>
+                  <StyledSyncMetaLabel>
                     {t`Polling every ~${channel.pollIntervalMinutes} min`}
-                  </StyledSyncMetaRow>
+                  </StyledSyncMetaLabel>
                   <StyledSyncButtonGroup>
                     <Button
                       startIcon={<IconBrandLinkedin />}
                       variant="outline"
                       size="sm"
                       disabled={updating}
-                      onClick={() =>
-                        openDialog(RECONNECT_LINKEDIN_BROWSER_LOGIN_MODAL_ID)
-                      }
+                      onClick={handleRequestReconnect}
                     >
                       {t`Reconnect session`}
                     </Button>
@@ -584,7 +698,7 @@ export const SettingsWorkspaceLinkedInChannelDetail = () => {
             <Section.Root>
               <Section.Header
                 title={t`Sync Controls`}
-                description={t`Pause background polling or control whether new LinkedIn contacts create Person records automatically.`}
+                description={t`Pause or resume background DM polling for this LinkedIn account.`}
               />
               <Card.Root>
                 <SettingsOptionCardContentSwitch
@@ -594,15 +708,6 @@ export const SettingsWorkspaceLinkedInChannelDetail = () => {
                   checked={channel.isSyncEnabled}
                   disabled={updating || isDefined(channel.authFailedAt)}
                   onChange={handleToggleSyncEnabled}
-                  divider
-                />
-                <SettingsOptionCardContentSwitch
-                  Icon={IconUserPlus}
-                  title={t`Auto-create contacts`}
-                  description={t`Automatically create Person records with their LinkedIn URL for people you message on LinkedIn.`}
-                  checked={channel.isContactAutoCreationEnabled}
-                  disabled={updating}
-                  onChange={handleToggleAutoCreation}
                 />
               </Card.Root>
             </Section.Root>
@@ -629,6 +734,7 @@ export const SettingsWorkspaceLinkedInChannelDetail = () => {
                 onChange={setFormState}
                 existing={channel}
                 disabled={updating}
+                proxySectionId={LINKEDIN_DETAIL_PROXY_SECTION_ID}
               />
               <StyledSaveRow>
                 <Button
@@ -636,9 +742,7 @@ export const SettingsWorkspaceLinkedInChannelDetail = () => {
                   variant="outline"
                   size="sm"
                   disabled={!canLaunchReconnect}
-                  onClick={() =>
-                    openDialog(RECONNECT_LINKEDIN_BROWSER_LOGIN_MODAL_ID)
-                  }
+                  onClick={handleRequestReconnect}
                 >
                   {t`Sign in with LinkedIn`}
                 </Button>
@@ -658,16 +762,24 @@ export const SettingsWorkspaceLinkedInChannelDetail = () => {
         )}
       </SettingsPageContainer>
 
+      <ConfirmationDialog
+        dialogId={RECONNECT_LINKEDIN_PROXY_WARNING_MODAL_ID}
+        title={t`Set up a Network Proxy first?`}
+        subtitle={t`This LinkedIn account has no active proxy configured. Signing in without a proxy will connect directly from your server's IP address, which can trigger LinkedIn security checkpoints.`}
+        onConfirmClick={() =>
+          openDialog(RECONNECT_LINKEDIN_BROWSER_LOGIN_MODAL_ID)
+        }
+        onClose={focusDetailProxySection}
+        confirmButtonText={t`Sign in on server IP anyway`}
+        confirmButtonColor="danger"
+      />
+
       <SettingsWorkspaceLinkedInLoginModal
         dialogId={RECONNECT_LINKEDIN_BROWSER_LOGIN_MODAL_ID}
-        sessionOptions={{
-          existingChannelId: channel.id,
-          ...(isNonEmptyString(effectiveFormState.proxyUrl.trim())
-            ? { proxyUrl: effectiveFormState.proxyUrl.trim() }
-            : {}),
-        }}
+        sessionOptions={reconnectSessionOptions}
         onAuthenticated={(updatedChannel) => {
           setFormState(createInitialLinkedInFormState(updatedChannel));
+          setFormResetVersion((version) => version + 1);
         }}
       />
 
