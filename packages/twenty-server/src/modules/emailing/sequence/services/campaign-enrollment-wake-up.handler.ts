@@ -6,9 +6,6 @@ import {
 } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
 
-import { InjectMessageQueue } from 'src/engine/core-modules/message-queue/decorators/message-queue.decorator';
-import { MessageQueue } from 'src/engine/core-modules/message-queue/message-queue.constants';
-import { MessageQueueService } from 'src/engine/core-modules/message-queue/services/message-queue.service';
 import { type PendingWakeUpEntity } from 'src/engine/core-modules/pending-wake-up/entities/pending-wake-up.entity';
 import { PendingWakeUpOwnerHandlerRegistryService } from 'src/engine/core-modules/pending-wake-up/services/pending-wake-up-owner-handler-registry.service';
 import { PendingWakeUpService } from 'src/engine/core-modules/pending-wake-up/services/pending-wake-up.service';
@@ -17,11 +14,8 @@ import { type PendingWakeUpOwnerHandler } from 'src/engine/core-modules/pending-
 import { type PendingWakeUpOwnerState } from 'src/engine/core-modules/pending-wake-up/types/pending-wake-up-owner-state.type';
 import { buildSystemAuthContext } from 'src/engine/twenty-orm/utils/build-system-auth-context.util';
 import { WorkspaceOrmManager } from 'src/engine/twenty-orm/workspace-orm.manager';
-import {
-  ADVANCE_CAMPAIGN_ENROLLMENT_JOB,
-  CAMPAIGN_ENROLLMENT_WAKE_UP_OWNER_TYPE,
-} from 'src/modules/emailing/sequence/constants/campaign-sequence.constants';
-import { type AdvanceCampaignEnrollmentJobData } from 'src/modules/emailing/sequence/types/advance-campaign-enrollment-job-data.type';
+import { CAMPAIGN_ENROLLMENT_WAKE_UP_OWNER_TYPE } from 'src/modules/emailing/sequence/constants/campaign-sequence.constants';
+import { CampaignEnrollmentQueueService } from 'src/modules/emailing/sequence/services/campaign-enrollment-queue.service';
 import { CampaignEnrollmentWorkspaceEntity } from 'src/modules/emailing/standard-objects/campaign-enrollment.workspace-entity';
 import { MessageCampaignWorkspaceEntity } from 'src/modules/emailing/standard-objects/message-campaign.workspace-entity';
 
@@ -44,8 +38,7 @@ export class CampaignEnrollmentWakeUpHandler
     private readonly pendingWakeUpOwnerHandlerRegistryService: PendingWakeUpOwnerHandlerRegistryService,
     private readonly pendingWakeUpService: PendingWakeUpService,
     private readonly workspaceOrmManager: WorkspaceOrmManager,
-    @InjectMessageQueue(MessageQueue.campaignStepQueue)
-    private readonly campaignStepQueueService: MessageQueueService,
+    private readonly enrollmentQueueService: CampaignEnrollmentQueueService,
   ) {}
 
   onModuleInit(): void {
@@ -126,19 +119,11 @@ export class CampaignEnrollmentWakeUpHandler
 
     const payload = (claimed.payload ?? {}) as CampaignEnrollmentWakeUpPayload;
 
-    await this.campaignStepQueueService.add<AdvanceCampaignEnrollmentJobData>(
-      ADVANCE_CAMPAIGN_ENROLLMENT_JOB,
-      {
-        workspaceId: wakeUp.workspaceId,
-        enrollmentId: wakeUp.ownerId,
-        expectedStepId: payload.stepId,
-        resumedFromPurpose: payload.purpose,
-      },
-      {
-        isWorkspaceJob: true,
-        workspaceId: wakeUp.workspaceId,
-        retryLimit: 3,
-      },
-    );
+    await this.enrollmentQueueService.queueAdvance({
+      workspaceId: wakeUp.workspaceId,
+      enrollmentId: wakeUp.ownerId,
+      expectedStepId: payload.stepId,
+      resumedFromPurpose: payload.purpose,
+    });
   }
 }

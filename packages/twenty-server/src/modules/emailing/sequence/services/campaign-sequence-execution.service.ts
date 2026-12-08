@@ -15,19 +15,16 @@ import {
 import { In } from 'typeorm';
 
 import { CacheLockService } from 'src/engine/core-modules/cache-lock/cache-lock.service';
-import { InjectMessageQueue } from 'src/engine/core-modules/message-queue/decorators/message-queue.decorator';
-import { MessageQueue } from 'src/engine/core-modules/message-queue/message-queue.constants';
-import { MessageQueueService } from 'src/engine/core-modules/message-queue/services/message-queue.service';
 import { PendingWakeUpService } from 'src/engine/core-modules/pending-wake-up/services/pending-wake-up.service';
 import { buildSystemAuthContext } from 'src/engine/twenty-orm/utils/build-system-auth-context.util';
 import { WorkspaceOrmManager } from 'src/engine/twenty-orm/workspace-orm.manager';
 import {
-  ADVANCE_CAMPAIGN_ENROLLMENT_JOB,
   CAMPAIGN_ENROLLMENT_WAKE_UP_OWNER_TYPE,
   NON_TERMINAL_CAMPAIGN_ENROLLMENT_STATUSES,
   RUNNABLE_CAMPAIGN_ENROLLMENT_STATUSES,
 } from 'src/modules/emailing/sequence/constants/campaign-sequence.constants';
 import { CampaignConditionEvaluatorService } from 'src/modules/emailing/sequence/services/campaign-condition-evaluator.service';
+import { CampaignEnrollmentQueueService } from 'src/modules/emailing/sequence/services/campaign-enrollment-queue.service';
 import { CampaignEnrollmentStateService } from 'src/modules/emailing/sequence/services/campaign-enrollment-state.service';
 import { CampaignScheduleWindowService } from 'src/modules/emailing/sequence/services/campaign-schedule-window.service';
 import { CampaignSendPacerService } from 'src/modules/emailing/sequence/services/campaign-send-pacer.service';
@@ -60,8 +57,7 @@ export class CampaignSequenceExecutionService {
     private readonly workflowActionService: CampaignWorkflowActionService,
     private readonly enrollmentStateService: CampaignEnrollmentStateService,
     private readonly statisticsService: MessageCampaignStatisticsService,
-    @InjectMessageQueue(MessageQueue.campaignStepQueue)
-    private readonly campaignStepQueueService: MessageQueueService,
+    private readonly enrollmentQueueService: CampaignEnrollmentQueueService,
   ) {}
 
   async advanceEnrollment(
@@ -718,14 +714,10 @@ export class CampaignSequenceExecutionService {
       }
 
       // Yield after MAX_SYNCHRONOUS_STEPS_PER_JOB to prevent starving other workspaces.
-      await this.campaignStepQueueService.add<AdvanceCampaignEnrollmentJobData>(
-        ADVANCE_CAMPAIGN_ENROLLMENT_JOB,
-        {
-          workspaceId: data.workspaceId,
-          enrollmentId: enrollment.id,
-        },
-        { isWorkspaceJob: true, workspaceId: data.workspaceId, retryLimit: 3 },
-      );
+      await this.enrollmentQueueService.queueAdvance({
+        workspaceId: data.workspaceId,
+        enrollmentId: enrollment.id,
+      });
     }, authContext);
   }
 

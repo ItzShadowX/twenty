@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 
 import { type PendingWakeUpCondition } from 'twenty-shared/pending-wake-up';
 import { isDefined } from 'twenty-shared/utils';
-import { Raw } from 'typeorm';
+import { In, Raw } from 'typeorm';
 import { v4 } from 'uuid';
 
 import { InjectMessageQueue } from 'src/engine/core-modules/message-queue/decorators/message-queue.decorator';
@@ -198,6 +198,23 @@ export class PendingWakeUpService {
       where: { ownerType: type, ownerId: id },
       order: { createdAt: 'ASC' },
     });
+  }
+
+  async findWaitingOwnerIds({
+    workspaceId,
+    ownerType,
+    ownerIds,
+  }: {
+    workspaceId: string;
+    ownerType: string;
+    ownerIds: string[];
+  }): Promise<Set<string>> {
+    const wakeUps = await this.pendingWakeUpRepository.find(workspaceId, {
+      where: { ownerType, ownerId: In(ownerIds) },
+      select: { ownerId: true },
+    });
+
+    return new Set(wakeUps.map(({ ownerId }) => ownerId));
   }
 
   async claim({

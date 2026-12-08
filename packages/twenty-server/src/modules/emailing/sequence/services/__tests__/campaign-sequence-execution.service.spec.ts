@@ -131,7 +131,7 @@ const setUp = (enrollmentOverrides: Row = {}) => {
     {} as never,
     new CampaignEnrollmentStateService(workspaceOrmManager as never),
     { scheduleRefresh: jest.fn().mockResolvedValue(undefined) } as never,
-    { add: jest.fn() } as never,
+    { queueAdvance: jest.fn() } as never,
   );
 
   return {

@@ -7,6 +7,13 @@ export const ADVANCE_CAMPAIGN_ENROLLMENT_JOB = 'AdvanceCampaignEnrollmentJob';
 export const MATERIALIZE_CAMPAIGN_ENROLLMENTS_JOB =
   'MaterializeCampaignEnrollmentsJob';
 
+export const RECOVER_WORKSPACE_CAMPAIGN_ENROLLMENTS_JOB =
+  'RecoverWorkspaceCampaignEnrollmentsJob';
+
+export const CAMPAIGN_ENROLLMENT_STRANDED_AFTER_MS = 15 * 60_000;
+
+export const CAMPAIGN_ENROLLMENT_RECOVERY_BATCH_SIZE = 500;
+
 export const DETECT_CAMPAIGN_REPLIES_JOB = 'DetectCampaignRepliesJob';
 
 export const CAMPAIGN_ENROLLMENT_ID_NAMESPACE =

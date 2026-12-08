@@ -49,20 +49,17 @@ import { PendingWakeUpService } from 'src/engine/core-modules/pending-wake-up/se
 import { buildSystemAuthContext } from 'src/engine/twenty-orm/utils/build-system-auth-context.util';
 import { WorkspaceOrmManager } from 'src/engine/twenty-orm/workspace-orm.manager';
 import {
-  ADVANCE_CAMPAIGN_ENROLLMENT_JOB,
   CAMPAIGN_ENROLLMENT_ID_NAMESPACE,
   CAMPAIGN_ENROLLMENT_WAKE_UP_OWNER_TYPE,
   MATERIALIZE_CAMPAIGN_ENROLLMENTS_JOB,
   NON_TERMINAL_CAMPAIGN_ENROLLMENT_STATUSES,
   RUNNABLE_CAMPAIGN_ENROLLMENT_STATUSES,
 } from 'src/modules/emailing/sequence/constants/campaign-sequence.constants';
+import { CampaignEnrollmentQueueService } from 'src/modules/emailing/sequence/services/campaign-enrollment-queue.service';
 import { CampaignSequenceExecutionService } from 'src/modules/emailing/sequence/services/campaign-sequence-execution.service';
 import { CampaignStepDispatchService } from 'src/modules/emailing/sequence/services/campaign-step-dispatch.service';
 import { CampaignWorkflowActionService } from 'src/modules/emailing/sequence/services/campaign-workflow-action.service';
-import {
-  type AdvanceCampaignEnrollmentJobData,
-  type MaterializeCampaignEnrollmentsJobData,
-} from 'src/modules/emailing/sequence/types/advance-campaign-enrollment-job-data.type';
+import { type MaterializeCampaignEnrollmentsJobData } from 'src/modules/emailing/sequence/types/advance-campaign-enrollment-job-data.type';
 import { CampaignDeliveryWorkspaceEntity } from 'src/modules/emailing/standard-objects/campaign-delivery.workspace-entity';
 import { CampaignEnrollmentWorkspaceEntity } from 'src/modules/emailing/standard-objects/campaign-enrollment.workspace-entity';
 import { MessageCampaignWorkspaceEntity } from 'src/modules/emailing/standard-objects/message-campaign.workspace-entity';
@@ -100,8 +97,7 @@ export class CampaignSequenceLifecycleService {
     private readonly coreWorkflowListService: CoreWorkflowListService,
     @InjectMessageQueue(MessageQueue.campaignQueue)
     private readonly campaignQueueService: MessageQueueService,
-    @InjectMessageQueue(MessageQueue.campaignStepQueue)
-    private readonly campaignStepQueueService: MessageQueueService,
+    private readonly enrollmentQueueService: CampaignEnrollmentQueueService,
   ) {}
 
   async ensureCampaignWorkflow(params: {
@@ -759,7 +755,7 @@ export class CampaignSequenceLifecycleService {
       });
 
       for (const { id } of unstartedEnrollments) {
-        await this.queueEnrollment({
+        await this.enrollmentQueueService.queueAdvance({
           workspaceId: data.workspaceId,
           enrollmentId: id,
         });
@@ -769,27 +765,6 @@ export class CampaignSequenceLifecycleService {
         `Materialized ${createdEnrollmentCount} enrollment(s) for sequence campaign ${campaign.id}`,
       );
     }, authContext);
-  }
-
-  private async queueEnrollment({
-    workspaceId,
-    enrollmentId,
-    expectedStepId,
-    resumedFromPurpose,
-  }: AdvanceCampaignEnrollmentJobData): Promise<void> {
-    await this.campaignStepQueueService.add<AdvanceCampaignEnrollmentJobData>(
-      ADVANCE_CAMPAIGN_ENROLLMENT_JOB,
-      { workspaceId, enrollmentId, expectedStepId, resumedFromPurpose },
-      {
-        isWorkspaceJob: true,
-        workspaceId,
-        retryLimit: 3,
-        deduplication: {
-          id: `campaign-enrollment:${workspaceId}:${enrollmentId}:${expectedStepId ?? 'start'}`,
-          keepLastIfActive: true,
-        },
-      },
-    );
   }
 
   async pauseSequence({
@@ -987,7 +962,7 @@ export class CampaignSequenceLifecycleService {
           continue;
         }
 
-        await this.queueEnrollment({
+        await this.enrollmentQueueService.queueAdvance({
           workspaceId,
           enrollmentId: enrollment.id,
           expectedStepId: enrollment.currentStepId ?? undefined,
@@ -997,7 +972,7 @@ export class CampaignSequenceLifecycleService {
       }
 
       for (const enrollment of strandedEnrollments) {
-        await this.queueEnrollment({
+        await this.enrollmentQueueService.queueAdvance({
           workspaceId,
           enrollmentId: enrollment.id,
           expectedStepId: enrollment.currentStepId ?? undefined,

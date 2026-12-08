@@ -77,6 +77,11 @@ import { CampaignSequenceResolver } from 'src/modules/emailing/sequence/resolver
 import { CampaignConditionEvaluatorService } from 'src/modules/emailing/sequence/services/campaign-condition-evaluator.service';
 import { CampaignEngagementSignalService } from 'src/modules/emailing/sequence/services/campaign-engagement-signal.service';
 import { CAMPAIGN_ENGAGEMENT_SIGNAL_TOKEN } from 'src/modules/emailing/sequence/constants/campaign-sequence.constants';
+import { CampaignEnrollmentRecoveryCronCommand } from 'src/modules/emailing/crons/commands/campaign-enrollment-recovery.cron.command';
+import { CampaignEnrollmentRecoveryCronJob } from 'src/modules/emailing/crons/jobs/campaign-enrollment-recovery.cron.job';
+import { RecoverWorkspaceCampaignEnrollmentsJob } from 'src/modules/emailing/sequence/jobs/recover-workspace-campaign-enrollments.job';
+import { CampaignEnrollmentQueueService } from 'src/modules/emailing/sequence/services/campaign-enrollment-queue.service';
+import { CampaignEnrollmentRecoveryService } from 'src/modules/emailing/sequence/services/campaign-enrollment-recovery.service';
 import { CampaignEnrollmentStateService } from 'src/modules/emailing/sequence/services/campaign-enrollment-state.service';
 import { CampaignEnrollmentWakeUpHandler } from 'src/modules/emailing/sequence/services/campaign-enrollment-wake-up.handler';
 import { CampaignLinkedInAcceptanceService } from 'src/modules/emailing/sequence/services/campaign-linkedin-acceptance.service';
@@ -173,6 +178,11 @@ import { WorkflowRunModule } from 'src/modules/workflow/workflow-runner/workflow
     CampaignStepDispatchService,
     CampaignWorkflowActionService,
     CampaignEnrollmentStateService,
+    CampaignEnrollmentQueueService,
+    CampaignEnrollmentRecoveryService,
+    RecoverWorkspaceCampaignEnrollmentsJob,
+    CampaignEnrollmentRecoveryCronJob,
+    CampaignEnrollmentRecoveryCronCommand,
     CampaignSequenceExecutionService,
     CampaignSequenceLifecycleService,
     CampaignSequenceReportService,
@@ -208,6 +218,7 @@ import { WorkflowRunModule } from 'src/modules/workflow/workflow-runner/workflow
     },
     SaveCampaignTool,
     EmailingOngoingStaleCronCommand,
+    CampaignEnrollmentRecoveryCronCommand,
     ReconcileCampaignStatsCronCommand,
   ],
 })

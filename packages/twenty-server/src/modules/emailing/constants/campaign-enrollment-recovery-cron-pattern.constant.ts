@@ -1,0 +1,1 @@
+export const CAMPAIGN_ENROLLMENT_RECOVERY_CRON_PATTERN = '*/10 * * * *';
