@@ -12,9 +12,7 @@ import {
 } from 'src/modules/messaging/linkedin/linkedin.exception';
 
 @Catch(LinkedInChannelException)
-export class LinkedInChannelGraphqlApiExceptionFilter
-  implements ExceptionFilter
-{
+export class LinkedInChannelGraphqlApiExceptionFilter implements ExceptionFilter {
   catch(exception: LinkedInChannelException) {
     switch (exception.code) {
       case LinkedInChannelExceptionCode.CHANNEL_NOT_FOUND:

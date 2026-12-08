@@ -131,7 +131,10 @@ export class LinkedInChannelMetadataService {
     const trimmedProxyUrl = proxyUrl?.trim();
     const trimmedUserAgent = userAgent?.trim();
 
-    if (!isNonEmptyString(trimmedLiAt) || !isNonEmptyString(trimmedJsessionId)) {
+    if (
+      !isNonEmptyString(trimmedLiAt) ||
+      !isNonEmptyString(trimmedJsessionId)
+    ) {
       throw new LinkedInChannelException(
         'Both li_at and JSESSIONID cookies are required',
         LinkedInChannelExceptionCode.INVALID_COOKIES,
@@ -175,7 +178,8 @@ export class LinkedInChannelMetadataService {
 
         if (
           existingChannels.some(
-            (channel) => channel.connectedAccount?.handle === profile.profileUrl,
+            (channel) =>
+              channel.connectedAccount?.handle === profile.profileUrl,
           )
         ) {
           throw new LinkedInChannelException(
@@ -250,9 +254,8 @@ export class LinkedInChannelMetadataService {
           activeHoursStart: clampedActiveStart,
           activeHoursEnd: clampedActiveEnd,
           timezone: normalizedTimezone,
-          nextPollAfter: computeJitteredNextPollDate(
-            clampedPollInterval,
-          ).toISOString(),
+          nextPollAfter:
+            computeJitteredNextPollDate(clampedPollInterval).toISOString(),
           lastSyncCursorMs: null,
         };
 

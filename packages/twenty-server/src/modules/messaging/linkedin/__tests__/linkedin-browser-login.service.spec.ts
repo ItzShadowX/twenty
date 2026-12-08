@@ -63,7 +63,9 @@ describe('LinkedInBrowserLoginService', () => {
         isAllowedBrowserLoginRequestUrl('http://127.0.0.1:3000/graphql'),
       ).toBe(false);
       expect(
-        isAllowedBrowserLoginRequestUrl('http://169.254.169.254/latest/meta-data/'),
+        isAllowedBrowserLoginRequestUrl(
+          'http://169.254.169.254/latest/meta-data/',
+        ),
       ).toBe(false);
       expect(
         isAllowedBrowserLoginRequestUrl('https://evil.example.com/phish'),
@@ -87,9 +89,9 @@ describe('LinkedInBrowserLoginService', () => {
         parsePlaywrightProxyConfig('socks5://proxy.test:1080'),
       ).toThrow('Only http:// and https:// proxy URLs are supported');
 
-      expect(() =>
-        parsePlaywrightProxyConfig('http://127.0.0.1:8080'),
-      ).toThrow(/restricted internal/);
+      expect(() => parsePlaywrightProxyConfig('http://127.0.0.1:8080')).toThrow(
+        /restricted internal/,
+      );
     });
   });
 

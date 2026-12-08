@@ -1,10 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import {
-  Injectable,
-  Logger,
-  type OnModuleDestroy,
-} from '@nestjs/common';
+import { Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 
 import { msg } from '@lingui/core/macro';
@@ -68,7 +64,11 @@ const ALLOWED_BROWSER_LOGIN_HOST_SUFFIXES = [
 ];
 
 export const isAllowedBrowserLoginRequestUrl = (rawUrl: string): boolean => {
-  if (rawUrl.startsWith('data:') || rawUrl.startsWith('blob:') || rawUrl === 'about:blank') {
+  if (
+    rawUrl.startsWith('data:') ||
+    rawUrl.startsWith('blob:') ||
+    rawUrl === 'about:blank'
+  ) {
     return true;
   }
 
@@ -159,12 +159,8 @@ export const parsePlaywrightProxyConfig = (
 
   return {
     server,
-    ...(isNonEmptyString(decodedUsername)
-      ? { username: decodedUsername }
-      : {}),
-    ...(isNonEmptyString(decodedPassword)
-      ? { password: decodedPassword }
-      : {}),
+    ...(isNonEmptyString(decodedUsername) ? { username: decodedUsername } : {}),
+    ...(isNonEmptyString(decodedPassword) ? { password: decodedPassword } : {}),
   };
 };
 

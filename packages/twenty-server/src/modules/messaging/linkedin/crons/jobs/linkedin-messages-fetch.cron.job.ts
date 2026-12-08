@@ -1,6 +1,9 @@
 import { InjectRepository } from '@nestjs/typeorm';
 
-import { ConnectedAccountProvider, MessageChannelType } from 'twenty-shared/types';
+import {
+  ConnectedAccountProvider,
+  MessageChannelType,
+} from 'twenty-shared/types';
 import { isDefined, isPlainObject } from 'twenty-shared/utils';
 import { WorkspaceActivationStatus } from 'twenty-shared/workspace';
 import { IsNull, Repository } from 'typeorm';

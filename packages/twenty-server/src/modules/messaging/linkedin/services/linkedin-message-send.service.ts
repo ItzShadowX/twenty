@@ -216,7 +216,10 @@ export class LinkedInMessageSendService {
           })
           .catch(() => undefined);
 
-        if (isDefined(persisted?.messageId) && isNonEmptyString(persisted.messageId)) {
+        if (
+          isDefined(persisted?.messageId) &&
+          isNonEmptyString(persisted.messageId)
+        ) {
           await this.deleteProvisionalMessage({
             workspaceId,
             messageId: persisted.messageId,
@@ -525,7 +528,10 @@ export class LinkedInMessageSendService {
           })
           .catch(() => undefined);
 
-        if (isDefined(persisted?.messageId) && isNonEmptyString(persisted.messageId)) {
+        if (
+          isDefined(persisted?.messageId) &&
+          isNonEmptyString(persisted.messageId)
+        ) {
           await this.deleteProvisionalMessage({
             workspaceId,
             messageId: persisted.messageId,
@@ -820,7 +826,10 @@ export class LinkedInMessageSendService {
           })
           .catch(() => undefined);
 
-        if (isDefined(persisted?.messageId) && isNonEmptyString(persisted.messageId)) {
+        if (
+          isDefined(persisted?.messageId) &&
+          isNonEmptyString(persisted.messageId)
+        ) {
           await this.deleteProvisionalMessage({
             workspaceId,
             messageId: persisted.messageId,
@@ -1320,7 +1329,9 @@ export class LinkedInMessageSendService {
         const entries = Object.entries(nextMap);
         const trimmedMap =
           entries.length > LINKEDIN_VANITY_MAP_MAX_ENTRIES
-            ? Object.fromEntries(entries.slice(-LINKEDIN_VANITY_MAP_MAX_ENTRIES))
+            ? Object.fromEntries(
+                entries.slice(-LINKEDIN_VANITY_MAP_MAX_ENTRIES),
+              )
             : nextMap;
 
         return { vanityUrlByMailboxUrn: trimmedMap };
@@ -1370,9 +1381,12 @@ export class LinkedInMessageSendService {
             .where('assoc."messageChannelId" = :messageChannelId', {
               messageChannelId,
             })
-            .andWhere('assoc."messageThreadExternalId" = :realConversationUrn', {
-              realConversationUrn,
-            })
+            .andWhere(
+              'assoc."messageThreadExternalId" = :realConversationUrn',
+              {
+                realConversationUrn,
+              },
+            )
             .andWhere('assoc."messageId" != :persistedMessageId', {
               persistedMessageId,
             })
@@ -1604,7 +1618,10 @@ export class LinkedInMessageSendService {
       const latestMessageId = latestRow?.messageId;
       const conversationUrn = latestRow?.conversationUrn;
 
-      if (!isNonEmptyString(latestMessageId) || !isNonEmptyString(conversationUrn)) {
+      if (
+        !isNonEmptyString(latestMessageId) ||
+        !isNonEmptyString(conversationUrn)
+      ) {
         throw new LinkedInChannelException(
           `Thread ${messageThreadId} has no LinkedIn conversation URN`,
           LinkedInChannelExceptionCode.INVALID_INPUT,

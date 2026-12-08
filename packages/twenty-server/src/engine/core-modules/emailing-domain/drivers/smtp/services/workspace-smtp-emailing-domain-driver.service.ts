@@ -21,9 +21,7 @@ import { SmtpClientProvider } from 'src/modules/messaging/message-import-manager
 import { extractMessageIdFromBuffer } from 'src/modules/messaging/message-outbound-manager/utils/extract-message-id-from-buffer.util';
 
 @Injectable()
-export class WorkspaceSmtpEmailingDomainDriver
-  implements EmailingDomainDriverInterface
-{
+export class WorkspaceSmtpEmailingDomainDriver implements EmailingDomainDriverInterface {
   private readonly logger = new Logger(WorkspaceSmtpEmailingDomainDriver.name);
 
   constructor(

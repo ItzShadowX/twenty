@@ -17,8 +17,7 @@ import { WorkflowStepBody } from '@/workflow/workflow-steps/components/WorkflowS
 import { WorkflowStepFooter } from '@/workflow/workflow-steps/components/WorkflowStepFooter';
 import { WorkflowVariablePicker } from '@/workflow/workflow-variables/components/WorkflowVariablePicker';
 
-type SendLinkedInDmFormData =
-  WorkflowSendLinkedInDmAction['settings']['input'];
+type SendLinkedInDmFormData = WorkflowSendLinkedInDmAction['settings']['input'];
 
 type WorkflowEditActionSendLinkedInDmProps = {
   action: WorkflowSendLinkedInDmAction;
@@ -98,7 +97,9 @@ export const WorkflowEditActionSendLinkedInDm = ({
         : handle;
 
       return {
-        label: channel.isSyncEnabled ? baseLabel : `${baseLabel} (${t`Paused`})`,
+        label: channel.isSyncEnabled
+          ? baseLabel
+          : `${baseLabel} (${t`Paused`})`,
         value: channel.id,
       };
     });

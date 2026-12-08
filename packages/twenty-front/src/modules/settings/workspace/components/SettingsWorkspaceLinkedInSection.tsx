@@ -13,8 +13,9 @@ import { SETTINGS_COMMUNICATION_TABS } from '@/settings/workspace/constants/Sett
 import { useNavigateSettings } from '~/hooks/useNavigateSettings';
 
 const LINKEDIN_SECTION =
-  SETTINGS_COMMUNICATION_PAGE.tabs[SETTINGS_COMMUNICATION_TABS.TABS_IDS.LINKEDIN]
-    .sections[SETTINGS_COMMUNICATION_SECTION_IDS.LINKEDIN_ACCOUNTS];
+  SETTINGS_COMMUNICATION_PAGE.tabs[
+    SETTINGS_COMMUNICATION_TABS.TABS_IDS.LINKEDIN
+  ].sections[SETTINGS_COMMUNICATION_SECTION_IDS.LINKEDIN_ACCOUNTS];
 
 export const SettingsWorkspaceLinkedInSection = () => {
   const { t } = useLingui();

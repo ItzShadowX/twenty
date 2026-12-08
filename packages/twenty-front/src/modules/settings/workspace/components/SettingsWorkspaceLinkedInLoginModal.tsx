@@ -625,9 +625,7 @@ const SettingsWorkspaceLinkedInLoginSessionContent = ({
     }
   };
 
-  const handleViewportPaste = async (
-    event: ClipboardEvent<HTMLDivElement>,
-  ) => {
+  const handleViewportPaste = async (event: ClipboardEvent<HTMLDivElement>) => {
     const pastedText = event.clipboardData.getData('text');
 
     if (!isInteractive || !isDefined(sessionId) || pastedText.length === 0) {

@@ -33,7 +33,10 @@ export const isValidLinkedInQueryId = (
 };
 
 const isBlockedProxyHostnameLiteral = (hostname: string): boolean => {
-  const normalized = hostname.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  const normalized = hostname
+    .trim()
+    .toLowerCase()
+    .replace(/^\[|\]$/g, '');
 
   if (
     !isNonEmptyString(normalized) ||

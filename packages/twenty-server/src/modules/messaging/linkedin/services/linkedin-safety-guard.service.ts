@@ -45,7 +45,10 @@ const IN_FLIGHT_COOLDOWN_MS = 30_000;
 export const getMondayAlignedEpochWeek = (nowMs: number = Date.now()): number =>
   Math.floor((nowMs + 3 * ONE_DAY_MS) / SEVEN_DAYS_MS);
 
-const getDateBucketKey = (timezone?: string, now: Date = new Date()): string => {
+const getDateBucketKey = (
+  timezone?: string,
+  now: Date = new Date(),
+): string => {
   if (timezone && timezone !== 'UTC') {
     try {
       const parts = new Intl.DateTimeFormat('en-CA', {
@@ -1066,10 +1069,7 @@ export class LinkedInSafetyGuardService {
       this.getCooldownKey(connectedAccountId),
     );
 
-    if (
-      typeof cooldownUntilMs === 'number' &&
-      cooldownUntilMs > Date.now()
-    ) {
+    if (typeof cooldownUntilMs === 'number' && cooldownUntilMs > Date.now()) {
       const remainingSeconds = Math.ceil((cooldownUntilMs - Date.now()) / 1000);
 
       throw new LinkedInChannelException(

@@ -124,7 +124,10 @@ export class LinkedInMessageImportService {
 
     const { connectedAccount } = messageChannel;
 
-    if (!messageChannel.isSyncEnabled || isDefined(connectedAccount.authFailedAt)) {
+    if (
+      !messageChannel.isSyncEnabled ||
+      isDefined(connectedAccount.authFailedAt)
+    ) {
       return { syncedCount: 0 };
     }
 
