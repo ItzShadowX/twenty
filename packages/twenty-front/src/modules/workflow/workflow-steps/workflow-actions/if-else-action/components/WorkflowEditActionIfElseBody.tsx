@@ -24,7 +24,7 @@ import { useStepsOutputSchema } from '@/workflow/workflow-variables/hooks/useSte
 import { styled } from '@linaria/react';
 import { Fragment } from 'react';
 import { type CampaignConditionPredicate } from 'twenty-shared/types';
-import { isDefined, CAMPAIGN_CONDITION_STEP_NAMES } from 'twenty-shared/utils';
+import { isDefined } from 'twenty-shared/utils';
 import { type StepIfElseBranch } from 'twenty-shared/workflow';
 import { IconPlus } from 'twenty-ui/icon';
 import { Button } from 'twenty-ui/primitives/input';
@@ -231,18 +231,8 @@ export const WorkflowEditActionIfElseBody = ({
       branch.id === branchId ? { ...branch, campaignPredicate } : branch,
     );
 
-    const previousKind = branches[0]?.campaignPredicate?.kind;
-    const isNamedAfterCondition =
-      branchId === branches[0]?.id &&
-      isDefined(previousKind) &&
-      action.name === CAMPAIGN_CONDITION_STEP_NAMES[previousKind];
-
     actionOptions.onActionUpdate({
       ...action,
-      name:
-        (isNamedAfterCondition &&
-          CAMPAIGN_CONDITION_STEP_NAMES[campaignPredicate.kind]) ||
-        action.name,
       settings: {
         ...action.settings,
         input: {
@@ -253,9 +243,9 @@ export const WorkflowEditActionIfElseBody = ({
     });
   };
 
-  return (
-    <WorkflowStepBody rowGap={themeCssVariables.spacing[2]}>
-      {isCampaignWorkflow && (
+  if (isCampaignWorkflow) {
+    return (
+      <WorkflowStepBody>
         <CampaignStepDelaySection
           delayBefore={action.settings.delayBefore ?? { mode: 'IMMEDIATE' }}
           readonly={isReadonly}
@@ -273,7 +263,29 @@ export const WorkflowEditActionIfElseBody = ({
             });
           }}
         />
-      )}
+        {branches
+          .filter((branch) => isDefined(branch.filterGroupId))
+          .map((branch) => (
+            <CampaignIfElseBranchEditor
+              key={branch.id}
+              branch={branch}
+              allSteps={flow?.steps ?? []}
+              currentStepId={action.id}
+              readonly={isReadonly}
+              onUpdatePredicate={(campaignPredicate) =>
+                handleUpdateCampaignBranchPredicate(
+                  branch.id,
+                  campaignPredicate,
+                )
+              }
+            />
+          ))}
+      </WorkflowStepBody>
+    );
+  }
+
+  return (
+    <WorkflowStepBody rowGap={themeCssVariables.spacing[2]}>
       <InputLabel>{t`Conditions`}</InputLabel>
       <StyledContainer>
         {branches.map((branch, branchIndex) => {
@@ -301,42 +313,26 @@ export const WorkflowEditActionIfElseBody = ({
                   >{t`Add route`}</Button>
                 </>
               )}
-              {isCampaignWorkflow && !isElse ? (
-                <CampaignIfElseBranchEditor
-                  branch={branch}
-                  branchIndex={branchIndex}
-                  allSteps={flow?.steps ?? []}
-                  currentStepId={action.id}
-                  readonly={isReadonly}
-                  onUpdatePredicate={(campaignPredicate) =>
-                    handleUpdateCampaignBranchPredicate(
-                      branch.id,
-                      campaignPredicate,
-                    )
-                  }
-                />
-              ) : (
-                <WorkflowIfElseBranchEditor
-                  action={action}
-                  branch={branch}
-                  branchIndex={branchIndex}
-                  branchLabel={getBranchLabel({
-                    branchIndex,
-                    totalBranches: branches.length,
-                    branch,
-                  })}
-                  elseIfIndex={
-                    branchIndex > 0 &&
-                    branchIndex < branches.length - 1 &&
-                    isDefined(branch.filterGroupId)
-                      ? branchIndex
-                      : undefined
-                  }
-                  branchFilterGroup={branchFilterGroup}
-                  readonly={isReadonly}
-                  onFilterSettingsUpdate={onFilterSettingsUpdate}
-                />
-              )}
+              <WorkflowIfElseBranchEditor
+                action={action}
+                branch={branch}
+                branchIndex={branchIndex}
+                branchLabel={getBranchLabel({
+                  branchIndex,
+                  totalBranches: branches.length,
+                  branch,
+                })}
+                elseIfIndex={
+                  branchIndex > 0 &&
+                  branchIndex < branches.length - 1 &&
+                  isDefined(branch.filterGroupId)
+                    ? branchIndex
+                    : undefined
+                }
+                branchFilterGroup={branchFilterGroup}
+                readonly={isReadonly}
+                onFilterSettingsUpdate={onFilterSettingsUpdate}
+              />
             </Fragment>
           );
         })}

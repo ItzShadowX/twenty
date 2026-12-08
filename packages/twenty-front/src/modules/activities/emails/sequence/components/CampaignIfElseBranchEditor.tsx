@@ -4,7 +4,6 @@ import { type CampaignConditionPredicate } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
 import { type StepIfElseBranch } from 'twenty-shared/workflow';
 import { type SelectOption } from 'twenty-ui/primitives/input';
-import { Text } from 'twenty-ui/primitives/typography';
 import { themeCssVariables } from 'twenty-ui/theme';
 
 import { FormTextFieldInput } from '@/object-record/record-field/ui/form-types/components/FormTextFieldInput';
@@ -21,7 +20,6 @@ const StyledBranchCard = styled.div`
 
 type CampaignIfElseBranchEditorProps = {
   branch: StepIfElseBranch;
-  branchIndex: number;
   allSteps: WorkflowStep[];
   currentStepId: string;
   readonly: boolean;
@@ -30,7 +28,6 @@ type CampaignIfElseBranchEditorProps = {
 
 export const CampaignIfElseBranchEditor = ({
   branch,
-  branchIndex,
   allSteps,
   currentStepId,
   readonly,
@@ -55,19 +52,6 @@ export const CampaignIfElseBranchEditor = ({
       ...(emailSteps.length > 0 ? { targetStepId: emailSteps[0].id } : {}),
     } as CampaignConditionPredicate);
 
-  const conditionKindOptions: SelectOption<
-    CampaignConditionPredicate['kind']
-  >[] = [
-    { label: t`Email opened`, value: 'EMAIL_OPENED' },
-    { label: t`Link clicked`, value: 'LINK_CLICKED' },
-    { label: t`Replied`, value: 'REPLIED' },
-    {
-      label: t`LinkedIn connection accepted`,
-      value: 'LINKEDIN_CONNECTION_ACCEPTED',
-    },
-    { label: t`Has LinkedIn profile`, value: 'HAS_LINKEDIN_PROFILE' },
-  ];
-
   const emailStepOptions: SelectOption<string>[] = emailSteps.map((step) => ({
     label: step.name || t`Send Email`,
     value: step.id,
@@ -79,58 +63,8 @@ export const CampaignIfElseBranchEditor = ({
       value: step.id,
     }));
 
-  const handleKindChange = (nextKind: CampaignConditionPredicate['kind']) => {
-    switch (nextKind) {
-      case 'EMAIL_OPENED':
-        onUpdatePredicate({
-          kind: 'EMAIL_OPENED',
-          targetStepId: emailSteps[0]?.id ?? '',
-        });
-        return;
-      case 'LINK_CLICKED':
-        onUpdatePredicate({
-          kind: 'LINK_CLICKED',
-          targetStepId: emailSteps[0]?.id ?? '',
-          urlContains: null,
-        });
-        return;
-      case 'REPLIED':
-        onUpdatePredicate({
-          kind: 'REPLIED',
-          targetStepId: null,
-          channel: 'ANY',
-        });
-        return;
-      case 'LINKEDIN_CONNECTION_ACCEPTED':
-        onUpdatePredicate({
-          kind: 'LINKEDIN_CONNECTION_ACCEPTED',
-          targetStepId: linkedInConnectionSteps[0]?.id ?? '',
-        });
-        return;
-      case 'HAS_LINKEDIN_PROFILE':
-        onUpdatePredicate({ kind: 'HAS_LINKEDIN_PROFILE' });
-        return;
-      default:
-        return;
-    }
-  };
-
   return (
     <StyledBranchCard>
-      <Text size="xs" weight="medium" color="secondary">
-        {branchIndex === 0 ? t`If` : t`Else if`}
-      </Text>
-
-      <Select
-        dropdownId={`campaign-branch-kind-${branch.id}`}
-        label={t`Trigger condition`}
-        fullWidth
-        disabled={readonly}
-        value={predicate.kind}
-        options={conditionKindOptions}
-        onChange={handleKindChange}
-      />
-
       {(predicate.kind === 'EMAIL_OPENED' ||
         predicate.kind === 'LINK_CLICKED') && (
         <Select
