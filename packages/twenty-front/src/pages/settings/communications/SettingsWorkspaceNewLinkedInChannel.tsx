@@ -24,8 +24,7 @@ import { SettingsTextInput } from '@/ui/input/components/SettingsTextInput';
 import { useDialog } from '@/ui/layout/dialog/hooks/useDialog';
 import { useNavigateSettings } from '~/hooks/useNavigateSettings';
 
-const NEW_LINKEDIN_BROWSER_LOGIN_MODAL_ID =
-  'new-linkedin-browser-login-modal';
+const NEW_LINKEDIN_BROWSER_LOGIN_MODAL_ID = 'new-linkedin-browser-login-modal';
 
 const StyledQuickConnectRow = styled.div`
   align-items: center;
@@ -123,11 +122,7 @@ export const SettingsWorkspaceNewLinkedInChannel = () => {
         { children: t`New LinkedIn Account` },
       ]}
       actionButton={
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={navigateBackToLinkedInTab}
-        >
+        <Button variant="outline" size="sm" onClick={navigateBackToLinkedInTab}>
           {t`Cancel`}
         </Button>
       }

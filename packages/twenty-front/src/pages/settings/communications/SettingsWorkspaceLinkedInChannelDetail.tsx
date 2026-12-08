@@ -205,7 +205,8 @@ export const SettingsWorkspaceLinkedInChannelDetail = () => {
 
   const effectiveFormState =
     formState ?? createInitialLinkedInFormState(channel);
-  const canSaveConnection = isLinkedInFormValid(effectiveFormState) && !updating;
+  const canSaveConnection =
+    isLinkedInFormValid(effectiveFormState) && !updating;
   const canLaunchReconnect =
     !updating && isLinkedInProxyUrlValid(effectiveFormState.proxyUrl);
 

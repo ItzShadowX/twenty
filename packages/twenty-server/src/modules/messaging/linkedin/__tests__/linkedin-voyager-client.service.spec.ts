@@ -403,7 +403,10 @@ describe('LinkedInVoyagerClientService', () => {
     );
 
     await expect(
-      service.sendConnectionRequest(credentials, 'urn:li:fsd_profile:ACoBLOCKED'),
+      service.sendConnectionRequest(
+        credentials,
+        'urn:li:fsd_profile:ACoBLOCKED',
+      ),
     ).rejects.toMatchObject({
       code: LinkedInChannelExceptionCode.API_ERROR,
       shouldTripCircuitBreaker: false,

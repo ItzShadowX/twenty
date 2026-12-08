@@ -27,29 +27,21 @@ type ChatThreadSidePanelTitleProps = {
   channel: TimelineThreadChannel;
 };
 
-export const ChatThreadSidePanelTitle = ({
-  messageThreadId,
-  channel,
-}: ChatThreadSidePanelTitleProps) => {
+const LinkedInThreadSyncButton = () => {
   const { t } = useLingui();
-  const title = useChatThreadTitle(messageThreadId);
   const canManageWorkspace = useHasPermissionFlag(PermissionFlagType.WORKSPACE);
-  const isLinkedInChannel =
-    channel.provider === ConnectedAccountProvider.LINKEDIN;
   const { channels } = useMyMessageChannels(undefined, {
-    skip: !isLinkedInChannel || !canManageWorkspace,
+    skip: !canManageWorkspace,
   });
   const { triggerLinkedInChannelSync, loading: syncing } =
     useTriggerLinkedInChannelSync();
   const { enqueueToast } = useToast();
 
-  const linkedInChannels = isLinkedInChannel
-    ? channels.filter(
-        (item) =>
-          item.connectedAccount?.provider ===
-            ConnectedAccountProvider.LINKEDIN && item.isSyncEnabled,
-      )
-    : [];
+  const linkedInChannels = channels.filter(
+    (item) =>
+      item.connectedAccount?.provider === ConnectedAccountProvider.LINKEDIN &&
+      item.isSyncEnabled,
+  );
 
   const handleSyncLinkedIn = async () => {
     if (linkedInChannels.length === 0) {
@@ -72,26 +64,39 @@ export const ChatThreadSidePanelTitle = ({
     }
   };
 
+  if (!canManageWorkspace || linkedInChannels.length === 0) {
+    return null;
+  }
+
+  return (
+    <LightIconButton
+      aria-label={t`Sync LinkedIn messages now`}
+      emphasis="subtle"
+      size="sm"
+      disabled={syncing}
+      title={t`Sync LinkedIn messages now`}
+      onClick={handleSyncLinkedIn}
+    >
+      <IconRefresh />
+    </LightIconButton>
+  );
+};
+
+export const ChatThreadSidePanelTitle = ({
+  messageThreadId,
+  channel,
+}: ChatThreadSidePanelTitleProps) => {
+  const title = useChatThreadTitle(messageThreadId);
+  const isLinkedInChannel =
+    channel.provider === ConnectedAccountProvider.LINKEDIN;
+
   return (
     <StyledTitleRow>
       <HeaderIdentifier
         icon={<MessageChannelLogo channel={channel} />}
         title={title ?? ''}
       />
-      {isLinkedInChannel &&
-      canManageWorkspace &&
-      linkedInChannels.length > 0 ? (
-        <LightIconButton
-          aria-label={t`Sync LinkedIn messages now`}
-          emphasis="subtle"
-          size="sm"
-          disabled={syncing}
-          title={t`Sync LinkedIn messages now`}
-          onClick={handleSyncLinkedIn}
-        >
-          <IconRefresh />
-        </LightIconButton>
-      ) : null}
+      {isLinkedInChannel ? <LinkedInThreadSyncButton /> : null}
     </StyledTitleRow>
   );
 };

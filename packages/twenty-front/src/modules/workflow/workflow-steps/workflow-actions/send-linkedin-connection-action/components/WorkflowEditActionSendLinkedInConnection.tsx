@@ -98,7 +98,9 @@ export const WorkflowEditActionSendLinkedInConnection = ({
         : handle;
 
       return {
-        label: channel.isSyncEnabled ? baseLabel : `${baseLabel} (${t`Paused`})`,
+        label: channel.isSyncEnabled
+          ? baseLabel
+          : `${baseLabel} (${t`Paused`})`,
         value: channel.id,
       };
     });

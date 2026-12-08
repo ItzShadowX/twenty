@@ -1,11 +1,7 @@
 import { Injectable } from '@nestjs/common';
 
 import { isNonEmptyString } from '@sniptt/guards';
-import {
-  isPlainObject,
-  isValidUuid,
-  resolveInput,
-} from 'twenty-shared/utils';
+import { isPlainObject, isValidUuid, resolveInput } from 'twenty-shared/utils';
 
 import { type WorkflowAction } from 'src/modules/workflow/workflow-executor/interfaces/workflow-action.interface';
 

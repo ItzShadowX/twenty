@@ -11,7 +11,13 @@ import { NodeDimension } from '@/ui/utilities/dimensions/components/NodeDimensio
 import { styled } from '@linaria/react';
 import { isDefined } from 'twenty-shared/utils';
 import { AnimatePresence, motion } from 'framer-motion';
-import { type ReactNode, useCallback, useContext, useMemo, useState } from 'react';
+import {
+  type ReactNode,
+  useCallback,
+  useContext,
+  useMemo,
+  useState,
+} from 'react';
 import { StandardObjectNameSingular } from 'twenty-shared/types';
 import { useTheme } from 'twenty-ui/theme';
 import { useIsMobile } from 'twenty-ui/utilities';
@@ -129,7 +135,9 @@ export const PinnedCommandMenuItemButtons = ({
           ? dimensions.width + PINNED_COMMAND_MENU_ITEMS_GAP * 2
           : 0;
 
-      setLinkedInButtonsWidth((prev) => (prev === nextWidth ? prev : nextWidth));
+      setLinkedInButtonsWidth((prev) =>
+        prev === nextWidth ? prev : nextWidth,
+      );
     },
     [],
   );
@@ -170,7 +178,9 @@ export const PinnedCommandMenuItemButtons = ({
       transition={animatedTransition}
     >
       <NodeDimension onDimensionChange={handleLinkedInDimensionChange}>
-        <div style={{ display: 'flex', gap: `${PINNED_COMMAND_MENU_ITEMS_GAP}px` }}>
+        <div
+          style={{ display: 'flex', gap: `${PINNED_COMMAND_MENU_ITEMS_GAP}px` }}
+        >
           <SendLinkedInMessageCommandButton
             shouldHideLabel={shouldHideLinkedInLabels}
           />
@@ -201,8 +211,7 @@ export const PinnedCommandMenuItemButtons = ({
           isPrimaryAction={
             item.engineComponentKey === EngineComponentKey.CREATE_NEW_RECORD ||
             item.engineComponentKey === EngineComponentKey.COMPOSE_CAMPAIGN ||
-            item.engineComponentKey ===
-              EngineComponentKey.SEND_MESSAGE_CAMPAIGN
+            item.engineComponentKey === EngineComponentKey.SEND_MESSAGE_CAMPAIGN
           }
         />
       </StyledCommandMenuItemContainer>,
@@ -223,7 +232,9 @@ export const PinnedCommandMenuItemButtons = ({
 
   const inlineItemsRow = (
     <StyledItemsContainer shouldReverse={!isSidePanelFooter}>
-      <AnimatePresence initial={false}>{directAnimatedChildren}</AnimatePresence>
+      <AnimatePresence initial={false}>
+        {directAnimatedChildren}
+      </AnimatePresence>
     </StyledItemsContainer>
   );
 
