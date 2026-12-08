@@ -2,7 +2,6 @@ import { styled } from '@linaria/react';
 import { useLingui } from '@lingui/react/macro';
 import { MessageCampaignStatus } from 'twenty-shared/types';
 import {
-  IconClock,
   IconPlayerPause,
   IconPlayerPlay,
   IconPlayerStop,
@@ -12,7 +11,6 @@ import { Button } from 'twenty-ui/primitives/input';
 import { themeCssVariables } from 'twenty-ui/theme';
 
 import { useCampaignSequenceActions } from '@/activities/emails/sequence/hooks/useCampaignSequenceActions';
-import { useOpenCampaignSequenceSidePanels } from '@/activities/emails/sequence/hooks/useOpenCampaignSequenceSidePanels';
 import { type MessageCampaign } from '@/activities/emails/types/MessageCampaign';
 
 const StyledActions = styled.div`
@@ -44,7 +42,6 @@ export const CampaignHeaderActions = ({
   campaign,
 }: CampaignHeaderActionsProps) => {
   const { t } = useLingui();
-  const { openScheduleSettings } = useOpenCampaignSequenceSidePanels();
   const {
     pauseSequence,
     resumeSequence,
@@ -75,14 +72,6 @@ export const CampaignHeaderActions = ({
       <Status color={STATUS_COLORS[campaign.status] ?? 'gray'}>
         {statusLabels[campaign.status]}
       </Status>
-      <Button
-        size="sm"
-        variant="outline"
-        startIcon={<IconClock size={14} />}
-        onClick={() => openScheduleSettings(campaign.id)}
-      >
-        {t`Audience & Schedule`}
-      </Button>
       {isActive && (
         <Button
           size="sm"
