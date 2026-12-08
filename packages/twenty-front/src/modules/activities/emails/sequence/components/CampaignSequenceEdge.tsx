@@ -12,7 +12,7 @@ import { themeCssVariables } from 'twenty-ui/theme';
 import { type CampaignEdgeData } from '@/activities/emails/sequence/utils/campaignSequenceGraph.util';
 
 const StyledLabelBadge = styled.div`
-  background: ${themeCssVariables.background.primary};
+  background: ${themeCssVariables.background.secondary};
   border: 1px solid ${themeCssVariables.border.color.medium};
   border-radius: ${themeCssVariables.border.radius.mdRound};
   color: ${themeCssVariables.font.color.secondary};

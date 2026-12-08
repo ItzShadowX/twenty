@@ -24,6 +24,7 @@ import { type MessageCampaign } from '@/activities/emails/types/MessageCampaign'
 import { useFindOneRecord } from '@/object-record/hooks/useFindOneRecord';
 import { campaignSequenceSidePanelComponentState } from '@/side-panel/pages/campaign-sequence/states/campaignSequenceSidePanelComponentState';
 import { useAtomComponentStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomComponentStateValue';
+import { WorkflowNodeIconContainer } from '@/workflow/workflow-diagram/workflow-nodes/components/WorkflowNodeIconContainer';
 
 const StyledList = styled.div`
   display: flex;
@@ -45,7 +46,7 @@ const StyledStepOptionButton = styled.button`
   width: 100%;
 
   &:hover {
-    background: ${themeCssVariables.background.transparent.light};
+    background: ${themeCssVariables.background.secondary};
   }
 `;
 
@@ -148,11 +149,13 @@ export const SidePanelCampaignStepCreatePage = () => {
           type="button"
           onClick={() => handleSelectStepType(type)}
         >
-          <Icon
-            size={theme.icon.size.md}
-            stroke={theme.icon.stroke.sm}
-            color={themeCssVariables.font.color.secondary}
-          />
+          <WorkflowNodeIconContainer>
+            <Icon
+              size={theme.icon.size.md}
+              stroke={theme.icon.stroke.sm}
+              color={themeCssVariables.font.color.secondary}
+            />
+          </WorkflowNodeIconContainer>
           <StyledOptionText>
             <Text weight="medium" color="primary">
               {title}

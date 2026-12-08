@@ -16,7 +16,11 @@ import {
 } from 'twenty-ui/icon';
 import { Tag } from 'twenty-ui/primitives/data-display';
 import { Button } from 'twenty-ui/primitives/input';
-import { themeCssVariables } from 'twenty-ui/theme';
+import {
+  themeCssVariables,
+  useTheme,
+  useThemeColorScheme,
+} from 'twenty-ui/theme';
 
 import { CampaignSequenceEdge } from '@/activities/emails/sequence/components/CampaignSequenceEdge';
 import { CampaignSequenceStepNode } from '@/activities/emails/sequence/components/CampaignSequenceStepNode';
@@ -33,13 +37,29 @@ import { type MessageCampaign } from '@/activities/emails/types/MessageCampaign'
 import { useFindOneRecord } from '@/object-record/hooks/useFindOneRecord';
 
 const StyledContainer = styled.div`
-  background: ${themeCssVariables.background.secondary};
+  --xy-background-color: ${themeCssVariables.background.primary};
+  --xy-node-background-color: none;
+  --xy-node-border: none;
+  --xy-node-border-radius: none;
+  --xy-node-boxshadow-hover: none;
+  --xy-node-boxshadow-selected: none;
+  background: ${themeCssVariables.background.primary};
   display: flex;
   flex-direction: column;
   height: 100%;
   min-height: 540px;
   position: relative;
   width: 100%;
+
+  .react-flow__node-input,
+  .react-flow__node-default,
+  .react-flow__node-output,
+  .react-flow__node-group {
+    padding: 0;
+    text-align: start;
+    white-space: nowrap;
+    width: auto;
+  }
 `;
 
 const StyledTopBar = styled.div`
@@ -78,6 +98,8 @@ export const CampaignSequenceBuilder = ({
   campaign,
 }: CampaignSequenceBuilderProps) => {
   const { t } = useLingui();
+  const theme = useTheme();
+  const colorScheme = useThemeColorScheme();
   const { openStepCreate, openStepEdit, openScheduleSettings } =
     useOpenCampaignSequenceSidePanels();
   const {
@@ -169,16 +191,38 @@ export const CampaignSequenceBuilder = ({
     }
   })();
 
+  const statusLabel = (() => {
+    switch (campaign.status) {
+      case MessageCampaignStatus.DRAFT:
+        return t`Draft`;
+      case MessageCampaignStatus.SCHEDULED:
+        return t`Scheduled`;
+      case MessageCampaignStatus.ACTIVE:
+        return t`Active`;
+      case MessageCampaignStatus.SENDING:
+        return t`Sending`;
+      case MessageCampaignStatus.PAUSED:
+        return t`Paused`;
+      case MessageCampaignStatus.COMPLETED:
+        return t`Completed`;
+      case MessageCampaignStatus.SENT:
+        return t`Sent`;
+      case MessageCampaignStatus.SENT_WITH_ERRORS:
+        return t`Sent with errors`;
+      case MessageCampaignStatus.CANCELED:
+        return t`Canceled`;
+    }
+  })();
+
   return (
     <StyledContainer>
       <StyledTopBar>
         <StyledBarGroup>
-          <Tag color={statusTagColor} text={campaign.status} />
+          <Tag color={statusTagColor}>{statusLabel}</Tag>
           {isDefined(campaign.enrolledCount) && campaign.enrolledCount > 0 && (
-            <Tag
-              color="gray"
-              text={t`${campaign.enrolledCount} enrolled · ${campaign.repliedCount ?? 0} replied`}
-            />
+            <Tag color="gray">
+              {t`${campaign.enrolledCount} enrolled · ${campaign.repliedCount ?? 0} replied`}
+            </Tag>
           )}
         </StyledBarGroup>
         <StyledBarGroup>
@@ -242,12 +286,16 @@ export const CampaignSequenceBuilder = ({
           nodeTypes={NODE_TYPES}
           edgeTypes={EDGE_TYPES}
           fitView
-          fitViewOptions={{ padding: 0.3, maxZoom: 1 }}
+          fitViewOptions={{ padding: 0.3, minZoom: 1, maxZoom: 1 }}
+          minZoom={1}
+          maxZoom={1}
           nodesDraggable={false}
           nodesConnectable={false}
+          nodesFocusable={false}
+          colorMode={colorScheme}
           proOptions={{ hideAttribution: true }}
         >
-          <Background gap={16} size={1} />
+          <Background color={theme.border.color.medium} size={2} />
         </ReactFlow>
       </ReactFlowProvider>
     </StyledContainer>

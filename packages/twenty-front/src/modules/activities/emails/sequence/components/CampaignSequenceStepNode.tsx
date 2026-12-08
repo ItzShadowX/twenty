@@ -9,6 +9,8 @@ import {
   IconPlus,
   IconUserPlus,
 } from 'twenty-ui/icon';
+import { IconButton } from 'twenty-ui/components/input';
+import { Button } from 'twenty-ui/primitives/input';
 import { Tag } from 'twenty-ui/primitives/data-display';
 import { Text } from 'twenty-ui/primitives/typography';
 import { themeCssVariables, useTheme } from 'twenty-ui/theme';
@@ -18,6 +20,7 @@ import {
 } from 'twenty-shared/utils';
 
 import { type CampaignStepNodeData } from '@/activities/emails/sequence/utils/campaignSequenceGraph.util';
+import { WorkflowDiagramConnector } from '@/workflow/workflow-diagram/components/WorkflowDiagramConnector';
 import { WorkflowNodeContainer } from '@/workflow/workflow-diagram/workflow-nodes/components/WorkflowNodeContainer';
 import { WorkflowNodeIconContainer } from '@/workflow/workflow-diagram/workflow-nodes/components/WorkflowNodeIconContainer';
 import { WorkflowNodeLabel } from '@/workflow/workflow-diagram/workflow-nodes/components/WorkflowNodeLabel';
@@ -54,29 +57,30 @@ const StyledMetricsRow = styled.div`
   margin-top: ${themeCssVariables.spacing[0.5]};
 `;
 
+const StyledSubtitle = styled.div`
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+`;
+
+const StyledLinearAddContainer = styled.div`
+  align-items: center;
+  display: flex;
+  flex-direction: column;
+`;
+
+const StyledVerticalLineContainer = styled.div`
+  display: flex;
+  height: 40px;
+  justify-content: center;
+  overflow: hidden;
+  width: 56px;
+`;
+
 const StyledAddButtonRow = styled.div`
   display: flex;
   gap: ${themeCssVariables.spacing[2]};
   margin-top: ${themeCssVariables.spacing[2]};
-`;
-
-const StyledAddStepButton = styled.button`
-  align-items: center;
-  background: ${themeCssVariables.background.primary};
-  border: 1px solid ${themeCssVariables.border.color.medium};
-  border-radius: ${themeCssVariables.border.radius.mdRound};
-  color: ${themeCssVariables.font.color.secondary};
-  cursor: pointer;
-  display: inline-flex;
-  font-size: ${themeCssVariables.font.size.xs};
-  gap: ${themeCssVariables.spacing[1]};
-  height: 24px;
-  padding: 0 ${themeCssVariables.spacing[2]};
-
-  &:hover {
-    background: ${themeCssVariables.background.tertiary};
-    color: ${themeCssVariables.font.color.primary};
-  }
 `;
 
 export const CampaignSequenceStepNode = ({
@@ -175,17 +179,19 @@ export const CampaignSequenceStepNode = ({
               {stepTypeLabel}
             </WorkflowNodeLabel>
             {step.delayBefore.mode !== 'IMMEDIATE' && (
-              <Tag
-                color="gray"
-                text={formatCampaignStepDelayLabel(step.delayBefore)}
-                Icon={IconClock}
-              />
+              <Tag color="gray" startIcon={<IconClock />}>
+                {formatCampaignStepDelayLabel(step.delayBefore)}
+              </Tag>
             )}
           </StyledHeaderRow>
-          <WorkflowNodeTitle selected={selected}>{step.name}</WorkflowNodeTitle>
-          <Text size="sm" color="tertiary">
-            {subtitle}
-          </Text>
+          <WorkflowNodeTitle selected={selected} highlight>
+            {step.name}
+          </WorkflowNodeTitle>
+          <StyledSubtitle>
+            <Text size="sm" color="tertiary">
+              {subtitle}
+            </Text>
+          </StyledSubtitle>
           {isDefined(metrics) && (
             <StyledMetricsRow>
               {step.type === 'SEND_EMAIL' && (
@@ -233,34 +239,38 @@ export const CampaignSequenceStepNode = ({
       <Handle type="source" position={Position.Bottom} style={{ opacity: 0 }} />
 
       {isEditable && step.type !== 'CONDITION' && !hasOutgoingSteps && (
-        <StyledAddButtonRow>
-          <StyledAddStepButton
-            type="button"
+        <StyledLinearAddContainer>
+          <StyledVerticalLineContainer>
+            <WorkflowDiagramConnector />
+          </StyledVerticalLineContainer>
+          <IconButton
+            size="sm"
+            aria-label={t`Add step`}
             onClick={(event) => {
               event.stopPropagation();
               onAddStep({ parentStepId: step.id });
             }}
           >
-            <IconPlus size={12} stroke={theme.icon.stroke.sm} />
-            {t`Add step`}
-          </StyledAddStepButton>
-        </StyledAddButtonRow>
+            <IconPlus />
+          </IconButton>
+        </StyledLinearAddContainer>
       )}
 
       {isEditable && step.type === 'CONDITION' && emptyBranches.length > 0 && (
         <StyledAddButtonRow>
           {emptyBranches.map((branch) => (
-            <StyledAddStepButton
+            <Button
               key={branch.id}
-              type="button"
+              size="sm"
+              variant="outline"
+              startIcon={<IconPlus />}
               onClick={(event) => {
                 event.stopPropagation();
                 onAddStep({ parentStepId: step.id, branchId: branch.id });
               }}
             >
-              <IconPlus size={12} stroke={theme.icon.stroke.sm} />
               {branch.label}
-            </StyledAddStepButton>
+            </Button>
           ))}
         </StyledAddButtonRow>
       )}

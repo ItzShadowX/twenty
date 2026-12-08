@@ -44,7 +44,7 @@ export const CampaignSequenceTriggerNode = ({
           <WorkflowNodeLabel selected={selected}>
             {t`AUDIENCE & SCHEDULE`}
           </WorkflowNodeLabel>
-          <WorkflowNodeTitle selected={selected}>
+          <WorkflowNodeTitle selected={selected} highlight={Boolean(data.listName)}>
             {data.listName ?? t`Select recipient list`}
           </WorkflowNodeTitle>
           <Text size="xs" color="tertiary">
