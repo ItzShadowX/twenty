@@ -67,7 +67,7 @@ export const buildCampaignDeliveryStandardFlatIndexMetadatas = (
       indexName: 'headerMessageIdIndex',
       relatedFieldNames: ['headerMessageId'],
       isUnique: false,
-      indexWhereClause: '"headerMessageId" IS NOT NULL',
+      indexWhereClause: null,
     },
   }),
   messageThreadIdIndex: createStandardIndexFlatMetadata({
@@ -76,7 +76,7 @@ export const buildCampaignDeliveryStandardFlatIndexMetadatas = (
       indexName: 'messageThreadIdIndex',
       relatedFieldNames: ['messageThreadId'],
       isUnique: false,
-      indexWhereClause: '"messageThreadId" IS NOT NULL',
+      indexWhereClause: null,
     },
   }),
   linkedInPendingAcceptanceIndex: createStandardIndexFlatMetadata({
@@ -85,8 +85,7 @@ export const buildCampaignDeliveryStandardFlatIndexMetadatas = (
       indexName: 'linkedInPendingAcceptanceIndex',
       relatedFieldNames: ['channel', 'state', 'acceptedAt'],
       isUnique: false,
-      indexWhereClause:
-        `"channel" = 'LINKEDIN_CONNECTION' AND "state" = 'SENT' AND "acceptedAt" IS NULL`,
+      indexWhereClause: null,
     },
   }),
 });
