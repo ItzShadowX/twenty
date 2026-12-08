@@ -707,7 +707,6 @@ export class ApplicationMessageSendService {
     idempotencyKey,
     reply,
     attachments,
-    deliveryKey,
     attachmentsToSend,
   }: DeliveryArguments & {
     attachmentsToSend: SendAppMessageAttachment[];
