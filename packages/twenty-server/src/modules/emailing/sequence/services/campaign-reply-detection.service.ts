@@ -39,111 +39,113 @@ export class CampaignReplyDetectionService {
 
     const authContext = buildSystemAuthContext(data.workspaceId);
 
-    await this.workspaceOrmManager.executeInWorkspaceContext(async () => {
-      const deliveryRepo =
-        this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(
-          CampaignDeliveryWorkspaceEntity,
-          { shouldSkipEventEmission: true },
-        );
-      const enrollmentRepo =
-        this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(
-          CampaignEnrollmentWorkspaceEntity,
-          { shouldSkipEventEmission: true },
-        );
+    await this.workspaceOrmManager
+      .executeInWorkspaceContext(async () => {
+        const deliveryRepo =
+          this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(
+            CampaignDeliveryWorkspaceEntity,
+            { shouldSkipEventEmission: true },
+          );
+        const enrollmentRepo =
+          this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(
+            CampaignEnrollmentWorkspaceEntity,
+            { shouldSkipEventEmission: true },
+          );
 
-      for (const message of data.incomingMessages) {
-        if (this.isAutomatedOutOfOffice(message)) {
-          continue;
-        }
-
-        const occurredAt = new Date(message.receivedAt);
-
-        // Tier 1: Exact RFC 5322 In-Reply-To / References header match (covers cross-channel EMAIL_GROUP -> Gmail/MS replies).
-        const referencedHeaderIds = [
-          ...(isDefined(message.inReplyToHeader)
-            ? [message.inReplyToHeader]
-            : []),
-          ...(message.referencesHeaders ?? []),
-        ]
-          .map((value) => value.trim())
-          .filter(Boolean);
-
-        if (referencedHeaderIds.length > 0) {
-          const headerDeliveries = await deliveryRepo.find({
-            where: {
-              headerMessageId: In(referencedHeaderIds),
-              state: CAMPAIGN_DELIVERY_STATE.SENT,
-            },
-            select: ['id', 'enrollmentId'],
-          });
-
-          if (headerDeliveries.length > 0) {
-            for (const delivery of headerDeliveries) {
-              await this.signalService.onReplyDetected({
-                workspaceId: data.workspaceId,
-                deliveryId: delivery.id,
-                enrollmentId: delivery.enrollmentId,
-                channel: message.channelType,
-                occurredAt,
-              });
-            }
-
+        for (const message of data.incomingMessages) {
+          if (this.isAutomatedOutOfOffice(message)) {
             continue;
           }
-        }
 
-        // Tier 2: Same messageThreadId match (covers personal ConnectedAccount email & LinkedIn DM threads).
-        if (isDefined(message.messageThreadId)) {
-          const threadDeliveries = await deliveryRepo.find({
-            where: {
-              messageThreadId: message.messageThreadId,
-              state: CAMPAIGN_DELIVERY_STATE.SENT,
-            },
-            select: ['id', 'enrollmentId'],
-          });
+          const occurredAt = new Date(message.receivedAt);
 
-          if (threadDeliveries.length > 0) {
-            for (const delivery of threadDeliveries) {
-              await this.signalService.onReplyDetected({
-                workspaceId: data.workspaceId,
-                deliveryId: delivery.id,
-                enrollmentId: delivery.enrollmentId,
-                channel: message.channelType,
-                occurredAt,
-              });
-            }
+          // Tier 1: Exact RFC 5322 In-Reply-To / References header match (covers cross-channel EMAIL_GROUP -> Gmail/MS replies).
+          const referencedHeaderIds = [
+            ...(isDefined(message.inReplyToHeader)
+              ? [message.inReplyToHeader]
+              : []),
+            ...(message.referencesHeaders ?? []),
+          ]
+            .map((value) => value.trim())
+            .filter(Boolean);
 
-            continue;
-          }
-        }
-
-        // Tier 3: Active enrollment match for the sender Person (covers replies started on a new thread/subject).
-        if (message.senderPersonIds.length > 0) {
-          const enrollments = await enrollmentRepo.find({
-            where: {
-              personId: In(message.senderPersonIds),
-              status: In(ACTIVE_REPLY_MATCH_STATUSES),
-            },
-            select: ['id'],
-          });
-
-          for (const enrollment of enrollments) {
-            await this.signalService.onReplyDetected({
-              workspaceId: data.workspaceId,
-              enrollmentId: enrollment.id,
-              channel: message.channelType,
-              occurredAt,
+          if (referencedHeaderIds.length > 0) {
+            const headerDeliveries = await deliveryRepo.find({
+              where: {
+                headerMessageId: In(referencedHeaderIds),
+                state: CAMPAIGN_DELIVERY_STATE.SENT,
+              },
+              select: ['id', 'enrollmentId'],
             });
+
+            if (headerDeliveries.length > 0) {
+              for (const delivery of headerDeliveries) {
+                await this.signalService.onReplyDetected({
+                  workspaceId: data.workspaceId,
+                  deliveryId: delivery.id,
+                  enrollmentId: delivery.enrollmentId,
+                  channel: message.channelType,
+                  occurredAt,
+                });
+              }
+
+              continue;
+            }
+          }
+
+          // Tier 2: Same messageThreadId match (covers personal ConnectedAccount email & LinkedIn DM threads).
+          if (isDefined(message.messageThreadId)) {
+            const threadDeliveries = await deliveryRepo.find({
+              where: {
+                messageThreadId: message.messageThreadId,
+                state: CAMPAIGN_DELIVERY_STATE.SENT,
+              },
+              select: ['id', 'enrollmentId'],
+            });
+
+            if (threadDeliveries.length > 0) {
+              for (const delivery of threadDeliveries) {
+                await this.signalService.onReplyDetected({
+                  workspaceId: data.workspaceId,
+                  deliveryId: delivery.id,
+                  enrollmentId: delivery.enrollmentId,
+                  channel: message.channelType,
+                  occurredAt,
+                });
+              }
+
+              continue;
+            }
+          }
+
+          // Tier 3: Active enrollment match for the sender Person (covers replies started on a new thread/subject).
+          if (message.senderPersonIds.length > 0) {
+            const enrollments = await enrollmentRepo.find({
+              where: {
+                personId: In(message.senderPersonIds),
+                status: In(ACTIVE_REPLY_MATCH_STATUSES),
+              },
+              select: ['id'],
+            });
+
+            for (const enrollment of enrollments) {
+              await this.signalService.onReplyDetected({
+                workspaceId: data.workspaceId,
+                enrollmentId: enrollment.id,
+                channel: message.channelType,
+                occurredAt,
+              });
+            }
           }
         }
-      }
-    }, authContext).catch((error) => {
-      this.logger.warn(
-        `Campaign reply detection failed for workspace ${data.workspaceId}: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
-      );
-    });
+      }, authContext)
+      .catch((error) => {
+        this.logger.warn(
+          `Campaign reply detection failed for workspace ${data.workspaceId}: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+      });
   }
 
   private isAutomatedOutOfOffice(

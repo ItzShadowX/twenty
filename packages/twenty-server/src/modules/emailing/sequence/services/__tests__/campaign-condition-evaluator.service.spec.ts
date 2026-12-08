@@ -9,7 +9,9 @@ import { type CampaignDeliveryWorkspaceEntity } from 'src/modules/emailing/stand
 import { type CampaignEnrollmentWorkspaceEntity } from 'src/modules/emailing/standard-objects/campaign-enrollment.workspace-entity';
 
 describe('CampaignConditionEvaluatorService', () => {
-  const buildService = (deliveries: Partial<CampaignDeliveryWorkspaceEntity>[]) => {
+  const buildService = (
+    deliveries: Partial<CampaignDeliveryWorkspaceEntity>[],
+  ) => {
     const workspaceOrmManager = {
       getRepositoryWithoutPermissionChecks: jest.fn().mockReturnValue({
         find: jest.fn().mockResolvedValue(deliveries),
@@ -62,7 +64,11 @@ describe('CampaignConditionEvaluatorService', () => {
 
   it('selects the Opened branch when delivery.openedAt is set', async () => {
     const service = buildService([
-      { stepId: 'step-email', openedAt: new Date(), privacyProxyOpenedAt: null },
+      {
+        stepId: 'step-email',
+        openedAt: new Date(),
+        privacyProxyOpenedAt: null,
+      },
     ]);
 
     const branch = await service.evaluateConditionStep({
@@ -77,7 +83,11 @@ describe('CampaignConditionEvaluatorService', () => {
 
   it('excludes Apple MPP privacy proxy opens by default', async () => {
     const service = buildService([
-      { stepId: 'step-email', openedAt: null, privacyProxyOpenedAt: new Date() },
+      {
+        stepId: 'step-email',
+        openedAt: null,
+        privacyProxyOpenedAt: new Date(),
+      },
     ]);
 
     const branch = await service.evaluateConditionStep({

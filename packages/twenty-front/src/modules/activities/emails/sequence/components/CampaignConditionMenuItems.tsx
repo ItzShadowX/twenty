@@ -1,4 +1,5 @@
 import { useLingui } from '@lingui/react/macro';
+import { doNotTranslate } from 'twenty-shared/i18n';
 import { type CampaignConditionPredicate } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
 import { ListItemButton } from 'twenty-ui/components/navigation';
@@ -87,7 +88,11 @@ export const CampaignConditionMenuItems = ({
       key: 'REPLIED',
       label: t`Replied`,
       Icon: IconArrowBackUp,
-      predicate: { kind: 'REPLIED', targetStepId: null, channel: 'ANY' },
+      predicate: {
+        kind: 'REPLIED',
+        targetStepId: null,
+        channel: doNotTranslate('ANY'),
+      },
     },
     {
       key: 'LINKEDIN_CONNECTION_ACCEPTED',

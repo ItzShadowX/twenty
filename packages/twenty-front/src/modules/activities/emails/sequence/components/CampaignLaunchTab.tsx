@@ -1,9 +1,9 @@
 import { useQuery } from '@apollo/client/react';
 import { styled } from '@linaria/react';
 import { useLingui } from '@lingui/react/macro';
+import { doNotTranslate } from 'twenty-shared/i18n';
 import { useState } from 'react';
 import {
-  type CampaignDayOfWeek,
   type CampaignLaunchCheck,
   MessageCampaignStatus,
   StandardObjectNameSingular,
@@ -27,7 +27,8 @@ import { themeCssVariables } from 'twenty-ui/theme';
 import { GET_MESSAGE_CAMPAIGN_LAUNCH_CHECK } from '@/activities/emails/sequence/graphql/campaignSequenceOperations';
 import { useCampaignSequenceActions } from '@/activities/emails/sequence/hooks/useCampaignSequenceActions';
 import { useOpenCampaignSequenceSidePanels } from '@/activities/emails/sequence/hooks/useOpenCampaignSequenceSidePanels';
-import { resolveCampaignSchedule } from '@/activities/emails/sequence/utils/campaignSequenceGraph.util';
+import { formatCampaignWeekday } from '@/activities/emails/sequence/utils/formatCampaignWeekday';
+import { resolveCampaignSchedule } from '@/activities/emails/sequence/utils/resolveCampaignSchedule';
 import { type MessageCampaign } from '@/activities/emails/types/MessageCampaign';
 import { useNumberFormat } from '@/localization/hooks/useNumberFormat';
 import { useFindOneRecord } from '@/object-record/hooks/useFindOneRecord';
@@ -104,18 +105,17 @@ export const CampaignLaunchTab = ({
   const { pacing, exitConditions } = schedule;
   const sendingWindow = schedule.windows[0];
 
-  // 2024-01-07 was a Sunday, so day 0 maps to it.
-  const formatDay = (day: CampaignDayOfWeek) =>
-    new Intl.DateTimeFormat(i18n.locale, {
-      weekday: 'short',
-      timeZone: 'UTC',
-    }).format(new Date(Date.UTC(2024, 0, 7 + day)));
-
   const scheduleSummary = isDefined(sendingWindow)
     ? [
         [...sendingWindow.daysOfWeek]
           .sort((first, second) => (first || 7) - (second || 7))
-          .map(formatDay)
+          .map((day) =>
+            formatCampaignWeekday({
+              day,
+              locale: i18n.locale,
+              weekday: doNotTranslate('short'),
+            }),
+          )
           .join(', '),
         `${sendingWindow.startTime} - ${sendingWindow.endTime}`,
         schedule.timezone,

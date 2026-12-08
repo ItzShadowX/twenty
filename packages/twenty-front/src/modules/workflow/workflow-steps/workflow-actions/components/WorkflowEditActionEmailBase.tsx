@@ -39,6 +39,7 @@ import { WorkflowVariablePicker } from '@/workflow/workflow-variables/components
 import { useQuery } from '@apollo/client/react';
 import { isNonEmptyString } from '@sniptt/guards';
 import { styled } from '@linaria/react';
+import { doNotTranslate } from 'twenty-shared/i18n';
 import { useEffect, useState } from 'react';
 import {
   ConnectedAccountProvider,
@@ -60,6 +61,9 @@ import { themeCssVariables } from 'twenty-ui/theme';
 import { PermissionFlagType } from '~/generated-metadata/graphql';
 import { useNavigateSettings } from '~/hooks/useNavigateSettings';
 import { useLingui } from '@lingui/react/macro';
+
+const EMAIL_GROUP_SENDER_PREFIX = doNotTranslate('EMAIL_GROUP:');
+const CONNECTED_ACCOUNT_SENDER_PREFIX = doNotTranslate('CONNECTED_ACCOUNT:');
 
 const StyledCampaignCheckboxRow = styled.label`
   align-items: center;
@@ -272,11 +276,11 @@ export const WorkflowEditActionEmailBase = ({
   const currentCampaignSenderValue =
     formData.senderType === 'CONNECTED_ACCOUNT' &&
     isNonEmptyString(formData.connectedAccountId)
-      ? `CONNECTED_ACCOUNT:${formData.connectedAccountId}`
+      ? `${CONNECTED_ACCOUNT_SENDER_PREFIX}${formData.connectedAccountId}`
       : isNonEmptyString(formData.fromAddress)
-        ? `EMAIL_GROUP:${formData.fromAddress}`
+        ? `${EMAIL_GROUP_SENDER_PREFIX}${formData.fromAddress}`
         : isNonEmptyString(formData.connectedAccountId)
-          ? `CONNECTED_ACCOUNT:${formData.connectedAccountId}`
+          ? `${CONNECTED_ACCOUNT_SENDER_PREFIX}${formData.connectedAccountId}`
           : '';
 
   const baseCampaignSenderOptions: SelectOption<string>[] = isCampaignWorkflow
@@ -289,12 +293,12 @@ export const WorkflowEditActionEmailBase = ({
           )
           .map((channel) => ({
             label: `${channel.connectedAccount!.handle} (${t`Domain`})`,
-            value: `EMAIL_GROUP:${channel.connectedAccount!.handle}`,
+            value: `${EMAIL_GROUP_SENDER_PREFIX}${channel.connectedAccount!.handle}`,
             Icon: IconMail,
           })),
         ...sendableAccounts.map((account) => ({
           label: `${account.handle} (${t`Mailbox`})`,
-          value: `CONNECTED_ACCOUNT:${account.id}`,
+          value: `${CONNECTED_ACCOUNT_SENDER_PREFIX}${account.id}`,
           Icon: IconMail,
         })),
       ]
@@ -309,9 +313,11 @@ export const WorkflowEditActionEmailBase = ({
       ? [
           ...baseCampaignSenderOptions,
           {
-            label: currentCampaignSenderValue.startsWith('EMAIL_GROUP:')
-              ? `${currentCampaignSenderValue.slice('EMAIL_GROUP:'.length)} (${t`Domain`})`
-              : `${formData.fromHandle || currentCampaignSenderValue.slice('CONNECTED_ACCOUNT:'.length)} (${t`Mailbox`})`,
+            label: currentCampaignSenderValue.startsWith(
+              EMAIL_GROUP_SENDER_PREFIX,
+            )
+              ? `${currentCampaignSenderValue.slice(EMAIL_GROUP_SENDER_PREFIX.length)} (${t`Domain`})`
+              : `${formData.fromHandle || currentCampaignSenderValue.slice(CONNECTED_ACCOUNT_SENDER_PREFIX.length)} (${t`Mailbox`})`,
             value: currentCampaignSenderValue,
             Icon: IconMail,
           },
@@ -394,8 +400,10 @@ export const WorkflowEditActionEmailBase = ({
                   return;
                 }
 
-                if (encoded.startsWith('CONNECTED_ACCOUNT:')) {
-                  const accountId = encoded.slice('CONNECTED_ACCOUNT:'.length);
+                if (encoded.startsWith(CONNECTED_ACCOUNT_SENDER_PREFIX)) {
+                  const accountId = encoded.slice(
+                    CONNECTED_ACCOUNT_SENDER_PREFIX.length,
+                  );
                   const account = sendableAccounts.find(
                     (item) => item.id === accountId,
                   );
@@ -410,8 +418,8 @@ export const WorkflowEditActionEmailBase = ({
                   return;
                 }
 
-                const address = encoded.startsWith('EMAIL_GROUP:')
-                  ? encoded.slice('EMAIL_GROUP:'.length)
+                const address = encoded.startsWith(EMAIL_GROUP_SENDER_PREFIX)
+                  ? encoded.slice(EMAIL_GROUP_SENDER_PREFIX.length)
                   : encoded;
 
                 handleFieldsChange({

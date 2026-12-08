@@ -112,7 +112,7 @@ describe('validateCampaignSequence', () => {
   it('rejects a step followed by several steps', () => {
     const sequence = buildExampleSequence();
 
-    sequence.steps[0].nextStepIds = ['step-condition', 'step-li-dm'];
+    sequence.steps[0]!.nextStepIds = ['step-condition', 'step-li-dm'];
 
     expect(
       validateCampaignSequence({ sequence }).map((issue) => issue.code),
@@ -122,7 +122,7 @@ describe('validateCampaignSequence', () => {
   it('detects cycles in the sequence graph', () => {
     const sequence = buildExampleSequence();
 
-    sequence.steps[3].nextStepIds = ['step-email'];
+    sequence.steps[3]!.nextStepIds = ['step-email'];
 
     const issues = validateCampaignSequence({ sequence });
 
@@ -132,8 +132,10 @@ describe('validateCampaignSequence', () => {
   it('rejects condition referencing non-ancestor email step', () => {
     const sequence = buildExampleSequence();
 
-    if (sequence.steps[1].type === 'CONDITION') {
-      sequence.steps[1].settings.branches[0].predicate = {
+    const conditionStep = sequence.steps[1];
+
+    if (conditionStep?.type === 'CONDITION') {
+      conditionStep.settings.branches[0]!.predicate = {
         kind: 'EMAIL_OPENED',
         targetStepId: 'step-li-dm',
       };
@@ -173,7 +175,7 @@ describe('validateCampaignSequence', () => {
     });
 
     expect(emailSeq.steps).toHaveLength(1);
-    expect(emailSeq.steps[0].type).toBe('SEND_EMAIL');
+    expect(emailSeq.steps[0]?.type).toBe('SEND_EMAIL');
 
     const liSeq = convertLegacyDraftToOneStepSequence({
       fromAddress:
@@ -182,7 +184,7 @@ describe('validateCampaignSequence', () => {
     });
 
     expect(liSeq.steps).toHaveLength(1);
-    expect(liSeq.steps[0].type).toBe('SEND_LINKEDIN_DM');
+    expect(liSeq.steps[0]?.type).toBe('SEND_LINKEDIN_DM');
   });
 
   it('formats delay labels concisely', () => {

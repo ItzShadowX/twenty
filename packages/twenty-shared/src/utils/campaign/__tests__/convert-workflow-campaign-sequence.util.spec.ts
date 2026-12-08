@@ -165,8 +165,8 @@ describe('convertWorkflowVersionToCampaignSequence', () => {
 
     expect(sequence.entryStepId).toBe('email-1');
     expect(sequence.steps).toHaveLength(2);
-    expect(sequence.steps[0].nextStepIds).toEqual(['dm-1']);
-    expect(sequence.steps[1].delayBefore).toEqual({
+    expect(sequence.steps[0]?.nextStepIds).toEqual(['dm-1']);
+    expect(sequence.steps[1]?.delayBefore).toEqual({
       mode: 'DURATION',
       days: 3,
       hours: 0,
@@ -206,7 +206,7 @@ describe('convertWorkflowVersionToCampaignSequence', () => {
       ],
     });
 
-    expect(sequence.steps[0].delayBefore).toEqual({
+    expect(sequence.steps[0]?.delayBefore).toEqual({
       mode: 'DURATION',
       days: 1,
       hours: 0,
@@ -260,7 +260,7 @@ describe('convertWorkflowVersionToCampaignSequence', () => {
       ],
     });
 
-    expect(sequence.steps[0].delayBefore).toEqual({
+    expect(sequence.steps[0]?.delayBefore).toEqual({
       mode: 'DURATION',
       days: 1,
       hours: 1,

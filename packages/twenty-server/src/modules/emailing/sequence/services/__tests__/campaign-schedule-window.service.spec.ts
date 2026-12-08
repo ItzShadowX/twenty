@@ -27,7 +27,10 @@ describe('CampaignScheduleWindowService', () => {
       service.isWithinSendingWindow({ now: inside, schedule: weekdaySchedule }),
     ).toBe(true);
     expect(
-      service.isWithinSendingWindow({ now: outside, schedule: weekdaySchedule }),
+      service.isWithinSendingWindow({
+        now: outside,
+        schedule: weekdaySchedule,
+      }),
     ).toBe(false);
   });
 

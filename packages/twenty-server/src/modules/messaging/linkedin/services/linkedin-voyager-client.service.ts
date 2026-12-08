@@ -599,7 +599,9 @@ export class LinkedInVoyagerClientService {
     credentials: LinkedInCredentials,
     count = 40,
     options?: LinkedInClientOptions,
-  ): Promise<Array<{ publicIdentifier: string | null; memberUrn: string | null }>> {
+  ): Promise<
+    Array<{ publicIdentifier: string | null; memberUrn: string | null }>
+  > {
     const data = await this.request<unknown>({
       method: 'GET',
       path: `/voyagerRelationshipsDashConnections?decorationId=com.linkedin.voyager.dash.deco.web.mynetwork.ConnectionListWithProfile-16&count=${count}&q=search&sortType=RECENTLY_ADDED&start=0`,

@@ -1,5 +1,6 @@
 import { styled } from '@linaria/react';
 import { useLingui } from '@lingui/react/macro';
+import { doNotTranslate } from 'twenty-shared/i18n';
 import { useState } from 'react';
 import {
   type CampaignDayOfWeek,
@@ -14,7 +15,8 @@ import { Text } from 'twenty-ui/primitives/typography';
 import { themeCssVariables } from 'twenty-ui/theme';
 
 import { useCampaignSequenceActions } from '@/activities/emails/sequence/hooks/useCampaignSequenceActions';
-import { resolveCampaignSchedule } from '@/activities/emails/sequence/utils/campaignSequenceGraph.util';
+import { formatCampaignWeekday } from '@/activities/emails/sequence/utils/formatCampaignWeekday';
+import { resolveCampaignSchedule } from '@/activities/emails/sequence/utils/resolveCampaignSchedule';
 import { type MessageCampaign } from '@/activities/emails/types/MessageCampaign';
 import { useCreateOneRecord } from '@/object-record/hooks/useCreateOneRecord';
 import { useFindOneRecord } from '@/object-record/hooks/useFindOneRecord';
@@ -92,30 +94,22 @@ const StyledCheckboxRow = styled.label`
   gap: ${themeCssVariables.spacing[2]};
 `;
 
-const COMMON_TIMEZONES = [
-  'UTC',
-  'America/New_York',
-  'America/Chicago',
-  'America/Denver',
-  'America/Los_Angeles',
-  'Europe/London',
-  'Europe/Paris',
-  'Europe/Berlin',
-  'Asia/Dubai',
-  'Asia/Singapore',
-  'Asia/Tokyo',
-  'Australia/Sydney',
+const COMMON_TIMEZONES: string[] = [
+  doNotTranslate('UTC'),
+  doNotTranslate('America/New_York'),
+  doNotTranslate('America/Chicago'),
+  doNotTranslate('America/Denver'),
+  doNotTranslate('America/Los_Angeles'),
+  doNotTranslate('Europe/London'),
+  doNotTranslate('Europe/Paris'),
+  doNotTranslate('Europe/Berlin'),
+  doNotTranslate('Asia/Dubai'),
+  doNotTranslate('Asia/Singapore'),
+  doNotTranslate('Asia/Tokyo'),
+  doNotTranslate('Australia/Sydney'),
 ];
 
-const DAY_PILLS: Array<{ day: CampaignDayOfWeek; label: string }> = [
-  { day: 1, label: 'M' },
-  { day: 2, label: 'T' },
-  { day: 3, label: 'W' },
-  { day: 4, label: 'T' },
-  { day: 5, label: 'F' },
-  { day: 6, label: 'S' },
-  { day: 0, label: 'S' },
-];
+const DAYS_FROM_MONDAY: CampaignDayOfWeek[] = [1, 2, 3, 4, 5, 6, 0];
 
 export const SidePanelCampaignScheduleSettingsPage = () => {
   const campaignSequenceSidePanel = useAtomComponentStateValue(
@@ -139,7 +133,7 @@ export const CampaignScheduleSettingsForm = ({
 }: {
   campaign: MessageCampaign;
 }) => {
-  const { t } = useLingui();
+  const { t, i18n } = useLingui();
   const { closeSidePanelMenu } = useSidePanelMenu();
   const { saveSequence, isSaving } = useCampaignSequenceActions();
   const { updateOneRecord: updateCampaign } = useUpdateOneRecord();
@@ -227,7 +221,7 @@ export const CampaignScheduleSettingsForm = ({
         <FormFieldInputContainer>
           <Field.Label>{t`Sending days`}</Field.Label>
           <StyledDaysRow>
-            {DAY_PILLS.map(({ day, label }) => (
+            {DAYS_FROM_MONDAY.map((day) => (
               <StyledDayPill
                 key={day}
                 type="button"
@@ -235,7 +229,11 @@ export const CampaignScheduleSettingsForm = ({
                 disabled={readonly}
                 onClick={() => toggleDay(day)}
               >
-                {label}
+                {formatCampaignWeekday({
+                  day,
+                  locale: i18n.locale,
+                  weekday: doNotTranslate('narrow'),
+                })}
               </StyledDayPill>
             ))}
           </StyledDaysRow>

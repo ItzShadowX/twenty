@@ -326,7 +326,10 @@ export class MessageSuppressionService {
       );
     }, buildSystemAuthContext(workspaceId));
 
-    if (reason !== MessageSuppressionReason.TRACKING && isDefined(this.moduleRef)) {
+    if (
+      reason !== MessageSuppressionReason.TRACKING &&
+      isDefined(this.moduleRef)
+    ) {
       const signalService = this.moduleRef.get<CampaignEngagementSignalService>(
         CAMPAIGN_ENGAGEMENT_SIGNAL_TOKEN,
         { strict: false },

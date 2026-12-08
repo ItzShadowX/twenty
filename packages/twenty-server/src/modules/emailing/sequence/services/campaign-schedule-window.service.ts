@@ -183,8 +183,13 @@ export class CampaignScheduleWindowService {
 
           return { windowStart, windowEnd, localDateKey: dateKey };
         })
-        .filter((bounds) => bounds.windowEnd.getTime() > bounds.windowStart.getTime())
-        .sort((left, right) => left.windowStart.getTime() - right.windowStart.getTime());
+        .filter(
+          (bounds) => bounds.windowEnd.getTime() > bounds.windowStart.getTime(),
+        )
+        .sort(
+          (left, right) =>
+            left.windowStart.getTime() - right.windowStart.getTime(),
+        );
 
       for (const bounds of matchingWindows) {
         if (
@@ -296,9 +301,7 @@ export class CampaignScheduleWindowService {
       delayBefore.hours * ONE_HOUR_MS + delayBefore.minutes * ONE_MINUTE_MS;
 
     if (!delayBefore.countBusinessDaysOnly || delayBefore.days === 0) {
-      return new Date(
-        now.getTime() + delayBefore.days * ONE_DAY_MS + subDayMs,
-      );
+      return new Date(now.getTime() + delayBefore.days * ONE_DAY_MS + subDayMs);
     }
 
     const allowedDays = new Set<CampaignDayOfWeek>(
@@ -306,9 +309,7 @@ export class CampaignScheduleWindowService {
     );
 
     if (allowedDays.size === 0) {
-      return new Date(
-        now.getTime() + delayBefore.days * ONE_DAY_MS + subDayMs,
-      );
+      return new Date(now.getTime() + delayBefore.days * ONE_DAY_MS + subDayMs);
     }
 
     const safeTimezone = this.resolveValidTimezone(schedule.timezone);

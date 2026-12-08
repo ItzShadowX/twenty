@@ -1,3 +1,4 @@
+import { doNotTranslate } from 'twenty-shared/i18n';
 import { AppPath, StandardObjectNameSingular } from 'twenty-shared/types';
 import {
   buildDefaultCampaignSendingSchedule,
@@ -25,7 +26,9 @@ export const ComposeCampaignCommand = () => {
       id: campaignId,
       mode: 'SEQUENCE',
       sequenceDefinition: buildDefaultOneStepEmailSequence(),
-      sendingSchedule: buildDefaultCampaignSendingSchedule(timeZone || 'UTC'),
+      sendingSchedule: buildDefaultCampaignSendingSchedule(
+        timeZone || doNotTranslate('UTC'),
+      ),
     });
 
     navigateApp(AppPath.RecordShowPage, {

@@ -105,7 +105,10 @@ export class CampaignConditionEvaluatorService {
       }
 
       case 'REPLIED': {
-        if (isDefined(predicate.targetStepId) && predicate.targetStepId !== '') {
+        if (
+          isDefined(predicate.targetStepId) &&
+          predicate.targetStepId !== ''
+        ) {
           const delivery = deliveryByStepId.get(predicate.targetStepId);
 
           return isDefined(delivery?.repliedAt);

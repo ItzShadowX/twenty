@@ -480,7 +480,8 @@ export class MessagingSaveMessagesAndEnqueueContactCreationService {
         continue;
       }
 
-      const existing = senderPersonIdsByMessageId.get(participant.messageId) ?? [];
+      const existing =
+        senderPersonIdsByMessageId.get(participant.messageId) ?? [];
 
       existing.push(participant.personId);
       senderPersonIdsByMessageId.set(participant.messageId, existing);

@@ -18,15 +18,19 @@ export const useCampaignIdForCurrentWorkflow = () => {
       instanceId: instanceId ?? '__none__',
     }),
   );
-  const campaignId = useAtomFamilyStateValue(
+  const campaignIdByCoreWorkflowId = useAtomFamilyStateValue(
     campaignIdByCoreWorkflowIdFamilyState,
     workflowId ?? '',
   );
 
   return {
     campaignId:
-      isDefined(instanceId) && isDefined(workflowId) ? campaignId : null,
+      isDefined(instanceId) && isDefined(workflowId)
+        ? campaignIdByCoreWorkflowId
+        : null,
     isCampaignWorkflow:
-      isDefined(instanceId) && isDefined(workflowId) && isDefined(campaignId),
+      isDefined(instanceId) &&
+      isDefined(workflowId) &&
+      isDefined(campaignIdByCoreWorkflowId),
   };
 };
