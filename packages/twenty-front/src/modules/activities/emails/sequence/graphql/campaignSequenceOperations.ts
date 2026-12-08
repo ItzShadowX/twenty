@@ -1,0 +1,86 @@
+import { gql } from '@apollo/client';
+
+export const SAVE_MESSAGE_CAMPAIGN_SEQUENCE = gql`
+  mutation SaveMessageCampaignSequence(
+    $input: SaveMessageCampaignSequenceInput!
+  ) {
+    saveMessageCampaignSequence(input: $input) {
+      campaignId
+      status
+    }
+  }
+`;
+
+export const LAUNCH_MESSAGE_CAMPAIGN_SEQUENCE = gql`
+  mutation LaunchMessageCampaignSequence(
+    $input: LaunchMessageCampaignSequenceInput!
+  ) {
+    launchMessageCampaignSequence(input: $input) {
+      campaignId
+      status
+      enrolledCount
+    }
+  }
+`;
+
+export const PAUSE_MESSAGE_CAMPAIGN_SEQUENCE = gql`
+  mutation PauseMessageCampaignSequence(
+    $input: MessageCampaignSequenceActionInput!
+  ) {
+    pauseMessageCampaignSequence(input: $input) {
+      campaignId
+      status
+    }
+  }
+`;
+
+export const RESUME_MESSAGE_CAMPAIGN_SEQUENCE = gql`
+  mutation ResumeMessageCampaignSequence(
+    $input: MessageCampaignSequenceActionInput!
+  ) {
+    resumeMessageCampaignSequence(input: $input) {
+      campaignId
+      status
+    }
+  }
+`;
+
+export const CANCEL_MESSAGE_CAMPAIGN_SEQUENCE = gql`
+  mutation CancelMessageCampaignSequence(
+    $input: MessageCampaignSequenceActionInput!
+  ) {
+    cancelMessageCampaignSequence(input: $input) {
+      campaignId
+      status
+    }
+  }
+`;
+
+export const STOP_CAMPAIGN_ENROLLMENT = gql`
+  mutation StopCampaignEnrollment($input: StopCampaignEnrollmentInput!) {
+    stopCampaignEnrollment(input: $input)
+  }
+`;
+
+export const GET_MESSAGE_CAMPAIGN_STEP_METRICS = gql`
+  query MessageCampaignStepMetrics($campaignId: UUID!) {
+    messageCampaignStepMetrics(campaignId: $campaignId) {
+      stepId
+      enrolledCount
+      waitingDelayCount
+      waitingSendSlotCount
+      sentCount
+      deliveredCount
+      openedCount
+      clickedCount
+      repliedCount
+      acceptedCount
+      failedCount
+      skippedCount
+      branches {
+        branchId
+        count
+      }
+    }
+  }
+`;

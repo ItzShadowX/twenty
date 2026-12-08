@@ -1,0 +1,18 @@
+export const CAMPAIGN_ENROLLMENT_WAKE_UP_OWNER_TYPE = 'CAMPAIGN_ENROLLMENT';
+
+export const ADVANCE_CAMPAIGN_ENROLLMENT_JOB = 'AdvanceCampaignEnrollmentJob';
+
+export const MATERIALIZE_CAMPAIGN_ENROLLMENTS_JOB =
+  'MaterializeCampaignEnrollmentsJob';
+
+export const DETECT_CAMPAIGN_REPLIES_JOB = 'DetectCampaignRepliesJob';
+
+export const CAMPAIGN_ENROLLMENT_ID_NAMESPACE =
+  '4e5a9c12-8b73-4f2e-9c41-6b2d8a1f3e90';
+
+export const CAMPAIGN_STEP_DELIVERY_ID_NAMESPACE =
+  '7a3d1f84-2e9c-4b5a-8d16-3c9f0e2a4b71';
+
+export const CAMPAIGN_ENGAGEMENT_SIGNAL_TOKEN = Symbol(
+  'CAMPAIGN_ENGAGEMENT_SIGNAL_TOKEN',
+);

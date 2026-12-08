@@ -11,6 +11,7 @@ export const getWidgetContentPadding = (
     case WidgetType.WORKFLOW_VERSION:
     case WidgetType.CHAT:
     case WidgetType.EMAIL_THREAD:
+    case WidgetType.MESSAGE_CAMPAIGN_BODY:
       return 'none';
     default:
       return 'default';

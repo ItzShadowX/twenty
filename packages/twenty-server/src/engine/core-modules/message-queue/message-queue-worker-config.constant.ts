@@ -108,6 +108,14 @@ export const MESSAGE_QUEUE_WORKER_CONFIG: Record<
       boundedShutdownDrain: false,
     },
   },
+  [MessageQueue.campaignStepQueue]: {
+    workerOptions: {
+      concurrency: 20,
+      lockDuration: 30_000,
+      maxStalledCount: 1,
+      boundedShutdownDrain: false,
+    },
+  },
   [MessageQueue.campaignEngagementQueue]: {
     workerOptions: {
       concurrency: 50,

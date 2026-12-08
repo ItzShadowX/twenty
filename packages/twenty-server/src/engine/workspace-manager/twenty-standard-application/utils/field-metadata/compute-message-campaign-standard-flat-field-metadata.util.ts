@@ -366,6 +366,33 @@ export const buildMessageCampaignStandardFlatFieldMetadatas = ({
             position: 5,
             color: 'red',
           },
+          {
+            id: '450555de-40e6-4679-8d3f-db0e6ef88e70',
+            value: 'ACTIVE',
+            label: i18nLabel(
+              msg({ message: `Active`, context: 'fieldMetadata.label' }),
+            ),
+            position: 6,
+            color: 'blue',
+          },
+          {
+            id: '6501f6b0-db94-43f4-996c-78296b301cf0',
+            value: 'PAUSED',
+            label: i18nLabel(
+              msg({ message: `Paused`, context: 'fieldMetadata.label' }),
+            ),
+            position: 7,
+            color: 'amber',
+          },
+          {
+            id: '62a3bc41-0148-49bb-bd19-d1b79bea6be1',
+            value: 'COMPLETED',
+            label: i18nLabel(
+              msg({ message: `Completed`, context: 'fieldMetadata.label' }),
+            ),
+            position: 8,
+            color: 'green',
+          },
         ],
       },
     }),
@@ -638,6 +665,260 @@ export const buildMessageCampaignStandardFlatFieldMetadatas = ({
         icon: 'IconMailbox',
         isNullable: true,
         isUIEditable: false,
+      },
+    }),
+    mode: createStandardFieldFlatMetadata({
+      ...base,
+      context: {
+        fieldName: 'mode',
+        type: FieldMetadataType.SELECT,
+        label: i18nLabel(
+          msg({ message: `Mode`, context: 'fieldMetadata.label' }),
+        ),
+        description: i18nLabel(
+          msg({
+            message: `Campaign authoring and execution mode`,
+            context: 'fieldMetadata.description',
+          }),
+        ),
+        icon: 'IconSettingsAutomation',
+        isNullable: false,
+        isUIEditable: false,
+        defaultValue: "'SEQUENCE'",
+        options: [
+          {
+            id: '250c3860-2e46-404a-94b3-db238308468d',
+            value: 'SINGLE_MESSAGE',
+            label: i18nLabel(
+              msg({
+                message: `Single message`,
+                context: 'fieldMetadata.label',
+              }),
+            ),
+            position: 0,
+            color: 'gray',
+          },
+          {
+            id: '0227ef02-3d9a-45fc-aa02-02536930a9ef',
+            value: 'SEQUENCE',
+            label: i18nLabel(
+              msg({ message: `Sequence`, context: 'fieldMetadata.label' }),
+            ),
+            position: 1,
+            color: 'blue',
+          },
+        ],
+      },
+    }),
+    sequenceDefinition: createStandardFieldFlatMetadata({
+      ...base,
+      context: {
+        fieldName: 'sequenceDefinition',
+        type: FieldMetadataType.RAW_JSON,
+        label: i18nLabel(
+          msg({
+            message: `Sequence definition`,
+            context: 'fieldMetadata.label',
+          }),
+        ),
+        description: i18nLabel(
+          msg({
+            message: `Multi-step campaign workflow graph`,
+            context: 'fieldMetadata.description',
+          }),
+        ),
+        icon: 'IconSettingsAutomation',
+        isNullable: true,
+        isUIEditable: false,
+      },
+    }),
+    publishedSequenceDefinition: createStandardFieldFlatMetadata({
+      ...base,
+      context: {
+        fieldName: 'publishedSequenceDefinition',
+        type: FieldMetadataType.RAW_JSON,
+        label: i18nLabel(
+          msg({
+            message: `Published sequence`,
+            context: 'fieldMetadata.label',
+          }),
+        ),
+        description: i18nLabel(
+          msg({
+            message: `Frozen sequence graph snapshot executed for active enrollments`,
+            context: 'fieldMetadata.description',
+          }),
+        ),
+        icon: 'IconSettingsAutomation',
+        isNullable: true,
+        isUIEditable: false,
+      },
+    }),
+    sequenceVersionNumber: createStandardFieldFlatMetadata({
+      ...base,
+      context: {
+        fieldName: 'sequenceVersionNumber',
+        type: FieldMetadataType.NUMBER,
+        label: i18nLabel(
+          msg({
+            message: `Sequence version`,
+            context: 'fieldMetadata.label',
+          }),
+        ),
+        description: i18nLabel(
+          msg({
+            message: `Published sequence version counter`,
+            context: 'fieldMetadata.description',
+          }),
+        ),
+        icon: 'IconNumbers',
+        isNullable: false,
+        isUIEditable: false,
+        defaultValue: 1,
+      },
+    }),
+    sendingSchedule: createStandardFieldFlatMetadata({
+      ...base,
+      context: {
+        fieldName: 'sendingSchedule',
+        type: FieldMetadataType.RAW_JSON,
+        label: i18nLabel(
+          msg({ message: `Sending schedule`, context: 'fieldMetadata.label' }),
+        ),
+        description: i18nLabel(
+          msg({
+            message: `Configured sending days, hours, timezone, pacing, and exit rules`,
+            context: 'fieldMetadata.description',
+          }),
+        ),
+        icon: 'IconCalendarClock',
+        isNullable: true,
+        isUIEditable: false,
+      },
+    }),
+    enrolledCount: createStandardFieldFlatMetadata({
+      ...base,
+      context: {
+        fieldName: 'enrolledCount',
+        type: FieldMetadataType.NUMBER,
+        label: i18nLabel(
+          msg({ message: `Enrolled`, context: 'fieldMetadata.label' }),
+        ),
+        description: i18nLabel(
+          msg({
+            message: `Total recipients enrolled in the campaign`,
+            context: 'fieldMetadata.description',
+          }),
+        ),
+        icon: 'IconUsers',
+        isNullable: false,
+        isUIEditable: false,
+        defaultValue: 0,
+      },
+    }),
+    activeEnrollmentCount: createStandardFieldFlatMetadata({
+      ...base,
+      context: {
+        fieldName: 'activeEnrollmentCount',
+        type: FieldMetadataType.NUMBER,
+        label: i18nLabel(
+          msg({ message: `Active`, context: 'fieldMetadata.label' }),
+        ),
+        description: i18nLabel(
+          msg({
+            message: `Recipients currently progressing through the sequence`,
+            context: 'fieldMetadata.description',
+          }),
+        ),
+        icon: 'IconProgress',
+        isNullable: false,
+        isUIEditable: false,
+        defaultValue: 0,
+      },
+    }),
+    completedEnrollmentCount: createStandardFieldFlatMetadata({
+      ...base,
+      context: {
+        fieldName: 'completedEnrollmentCount',
+        type: FieldMetadataType.NUMBER,
+        label: i18nLabel(
+          msg({ message: `Completed`, context: 'fieldMetadata.label' }),
+        ),
+        description: i18nLabel(
+          msg({
+            message: `Recipients who finished the sequence`,
+            context: 'fieldMetadata.description',
+          }),
+        ),
+        icon: 'IconCheck',
+        isNullable: false,
+        isUIEditable: false,
+        defaultValue: 0,
+      },
+    }),
+    repliedCount: createStandardFieldFlatMetadata({
+      ...base,
+      context: {
+        fieldName: 'repliedCount',
+        type: FieldMetadataType.NUMBER,
+        label: i18nLabel(
+          msg({ message: `Replies`, context: 'fieldMetadata.label' }),
+        ),
+        description: i18nLabel(
+          msg({
+            message: `Number of enrolled recipients who replied`,
+            context: 'fieldMetadata.description',
+          }),
+        ),
+        icon: 'IconArrowBackUp',
+        isNullable: false,
+        isUIEditable: false,
+        defaultValue: 0,
+      },
+    }),
+    replyRate: createStandardFieldFlatMetadata({
+      ...base,
+      context: {
+        fieldName: 'replyRate',
+        type: FieldMetadataType.NUMBER,
+        label: i18nLabel(
+          msg({ message: `Reply rate`, context: 'fieldMetadata.label' }),
+        ),
+        description: i18nLabel(
+          msg({
+            message: `Share of enrolled recipients who replied`,
+            context: 'fieldMetadata.description',
+          }),
+        ),
+        icon: 'IconArrowBackUp',
+        isNullable: false,
+        isUIEditable: false,
+        defaultValue: 0,
+        settings: {
+          dataType: NumberDataType.FLOAT,
+          decimals: 1,
+          type: 'percentage',
+        },
+      },
+    }),
+    unsubscribedCount: createStandardFieldFlatMetadata({
+      ...base,
+      context: {
+        fieldName: 'unsubscribedCount',
+        type: FieldMetadataType.NUMBER,
+        label: i18nLabel(
+          msg({ message: `Unsubscribed`, context: 'fieldMetadata.label' }),
+        ),
+        description: i18nLabel(
+          msg({
+            message: `Number of recipients who unsubscribed`,
+            context: 'fieldMetadata.description',
+          }),
+        ),
+        icon: 'IconMailOff',
+        isNullable: false,
+        isUIEditable: false,
+        defaultValue: 0,
       },
     }),
     list: createStandardRelationFieldFlatMetadata({

@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 
 import { isNonEmptyString } from '@sniptt/guards';
 import {
@@ -21,6 +21,8 @@ import { MessageSuppressionSource } from 'src/engine/core-modules/emailing-domai
 import { type TopicOptOutState } from 'src/engine/core-modules/emailing-domain/types/topic-opt-out-state.type';
 import { type UnsubscribeTopicEntity } from 'src/engine/core-modules/emailing-domain/unsubscribe-topic.entity';
 import { UnsubscribeTopicService } from 'src/modules/emailing/services/unsubscribe-topic.service';
+import { CAMPAIGN_ENGAGEMENT_SIGNAL_TOKEN } from 'src/modules/emailing/sequence/constants/campaign-sequence.constants';
+import { type CampaignEngagementSignalService } from 'src/modules/emailing/sequence/services/campaign-engagement-signal.service';
 
 const SUPPRESSION_INSERT_ATTEMPTS = 2;
 
@@ -76,6 +78,9 @@ export class MessageSuppressionService {
   constructor(
     private readonly workspaceOrmManager: WorkspaceOrmManager,
     private readonly unsubscribeTopicService: UnsubscribeTopicService,
+    @Optional()
+    @Inject(CAMPAIGN_ENGAGEMENT_SIGNAL_TOKEN)
+    private readonly campaignEngagementSignalService?: CampaignEngagementSignalService,
   ) {}
 
   async findSuppressions({
@@ -320,6 +325,16 @@ export class MessageSuppressionService {
         EmailingDomainExceptionCode.MESSAGE_SUPPRESSION_NOT_FOUND,
       );
     }, buildSystemAuthContext(workspaceId));
+
+    if (
+      reason !== MessageSuppressionReason.TRACKING &&
+      isDefined(this.campaignEngagementSignalService)
+    ) {
+      await this.campaignEngagementSignalService.onUnsubscribed({
+        workspaceId,
+        emailAddress: normalizedEmailAddress,
+      });
+    }
   }
 
   async suppressManually({

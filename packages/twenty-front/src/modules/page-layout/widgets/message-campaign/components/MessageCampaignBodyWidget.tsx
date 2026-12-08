@@ -1,7 +1,7 @@
 import { isDefined } from 'twenty-shared/utils';
 
-import { CampaignComposer } from '@/activities/emails/components/CampaignComposer';
 import { CampaignSentPreview } from '@/activities/emails/components/CampaignSentPreview';
+import { CampaignSequenceBuilder } from '@/activities/emails/sequence/components/CampaignSequenceBuilder';
 import { useTargetMessageCampaign } from '@/activities/emails/hooks/useTargetMessageCampaign';
 
 export const MessageCampaignBodyWidget = () => {
@@ -11,9 +11,11 @@ export const MessageCampaignBodyWidget = () => {
     return null;
   }
 
-  return isDraft ? (
-    <CampaignComposer key={campaign.id} campaign={campaign} />
-  ) : (
-    <CampaignSentPreview key={campaign.id} campaign={campaign} />
-  );
+  // Legacy sent single-message campaigns keep their read-only email preview;
+  // all drafts and sequence campaigns render the multi-step sequence canvas.
+  if (campaign.mode === 'SINGLE_MESSAGE' && !isDraft) {
+    return <CampaignSentPreview key={campaign.id} campaign={campaign} />;
+  }
+
+  return <CampaignSequenceBuilder key={campaign.id} campaign={campaign} />;
 };

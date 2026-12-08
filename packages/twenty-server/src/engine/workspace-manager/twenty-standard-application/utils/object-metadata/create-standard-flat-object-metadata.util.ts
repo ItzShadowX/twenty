@@ -354,6 +354,49 @@ export const STANDARD_FLAT_OBJECT_METADATA_BUILDERS_BY_OBJECT_NAME = {
         labelIdentifierFieldMetadataName: 'id',
       },
     }),
+  campaignEnrollment: (
+    args: Omit<
+      CreateStandardObjectArgs<'campaignEnrollment'>,
+      'context' | 'objectName'
+    >,
+  ) =>
+    createStandardObjectFlatMetadata({
+      ...args,
+      objectName: 'campaignEnrollment',
+      context: {
+        universalIdentifier:
+          STANDARD_OBJECTS.campaignEnrollment.universalIdentifier,
+        nameSingular: 'campaignEnrollment',
+        namePlural: 'campaignEnrollments',
+        labelSingular: i18nLabel(
+          msg({
+            message: 'Campaign enrollment',
+            context: 'objectMetadata.labelSingular',
+          }),
+        ),
+        labelPlural: i18nLabel(
+          msg({
+            message: 'Campaign enrollments',
+            context: 'objectMetadata.labelPlural',
+          }),
+        ),
+        description: i18nLabel(
+          msg({
+            message: 'Per-recipient progression through a campaign sequence',
+            context: 'objectMetadata.description',
+          }),
+        ),
+        icon: 'IconUsers',
+        isSystem: true,
+        isSearchable: false,
+        isAuditLogged: false,
+        isUIEditable: false,
+        isUICreatable: false,
+        disabledObjectPermissionActions:
+          PLATFORM_MANAGED_DISABLED_OBJECT_PERMISSION_ACTIONS,
+        labelIdentifierFieldMetadataName: 'id',
+      },
+    }),
   messageSuppression: (
     args: Omit<
       CreateStandardObjectArgs<'messageSuppression'>,

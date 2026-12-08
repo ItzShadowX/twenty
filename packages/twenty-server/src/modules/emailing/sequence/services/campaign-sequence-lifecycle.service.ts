@@ -1,0 +1,879 @@
+import { Injectable, Logger } from '@nestjs/common';
+
+import {
+  type CampaignEnrollmentStatus,
+  type CampaignSendingSchedule,
+  type CampaignSequenceDefinition,
+  type CampaignStepMetrics,
+  MessageCampaignStatus,
+} from 'twenty-shared/types';
+import {
+  buildDefaultCampaignSendingSchedule,
+  isDefined,
+  validateCampaignSendingSchedule,
+  validateCampaignSequence,
+} from 'twenty-shared/utils';
+import { In } from 'typeorm';
+import { v5 as uuidv5 } from 'uuid';
+
+import { CAMPAIGN_DELIVERY_STATE } from 'src/engine/core-modules/emailing-domain/constants/campaign-delivery-state.constant';
+import {
+  EmailingDomainException,
+  EmailingDomainExceptionCode,
+} from 'src/engine/core-modules/emailing-domain/exceptions/emailing-domain.exception';
+import { InjectMessageQueue } from 'src/engine/core-modules/message-queue/decorators/message-queue.decorator';
+import { MessageQueue } from 'src/engine/core-modules/message-queue/message-queue.constants';
+import { MessageQueueService } from 'src/engine/core-modules/message-queue/services/message-queue.service';
+import { PendingWakeUpService } from 'src/engine/core-modules/pending-wake-up/services/pending-wake-up.service';
+import { buildSystemAuthContext } from 'src/engine/twenty-orm/utils/build-system-auth-context.util';
+import { WorkspaceOrmManager } from 'src/engine/twenty-orm/workspace-orm.manager';
+import {
+  ADVANCE_CAMPAIGN_ENROLLMENT_JOB,
+  CAMPAIGN_ENROLLMENT_ID_NAMESPACE,
+  CAMPAIGN_ENROLLMENT_WAKE_UP_OWNER_TYPE,
+  MATERIALIZE_CAMPAIGN_ENROLLMENTS_JOB,
+} from 'src/modules/emailing/sequence/constants/campaign-sequence.constants';
+import { CampaignSequenceExecutionService } from 'src/modules/emailing/sequence/services/campaign-sequence-execution.service';
+import {
+  type AdvanceCampaignEnrollmentJobData,
+  type MaterializeCampaignEnrollmentsJobData,
+} from 'src/modules/emailing/sequence/types/advance-campaign-enrollment-job-data.type';
+import { CampaignDeliveryWorkspaceEntity } from 'src/modules/emailing/standard-objects/campaign-delivery.workspace-entity';
+import { CampaignEnrollmentWorkspaceEntity } from 'src/modules/emailing/standard-objects/campaign-enrollment.workspace-entity';
+import { MessageCampaignWorkspaceEntity } from 'src/modules/emailing/standard-objects/message-campaign.workspace-entity';
+import { MessageListMemberWorkspaceEntity } from 'src/modules/emailing/standard-objects/message-list-member.workspace-entity';
+
+const PAUSABLE_ENROLLMENT_STATUSES: CampaignEnrollmentStatus[] = [
+  'ENROLLED',
+  'ACTIVE',
+  'WAITING_DELAY',
+  'WAITING_SEND_SLOT',
+];
+
+@Injectable()
+export class CampaignSequenceLifecycleService {
+  private readonly logger = new Logger(CampaignSequenceLifecycleService.name);
+
+  constructor(
+    private readonly workspaceOrmManager: WorkspaceOrmManager,
+    private readonly pendingWakeUpService: PendingWakeUpService,
+    private readonly executionService: CampaignSequenceExecutionService,
+    @InjectMessageQueue(MessageQueue.campaignQueue)
+    private readonly campaignQueueService: MessageQueueService,
+    @InjectMessageQueue(MessageQueue.campaignStepQueue)
+    private readonly campaignStepQueueService: MessageQueueService,
+  ) {}
+
+  async saveSequence({
+    workspaceId,
+    campaignId,
+    sequenceDefinition,
+    sendingSchedule,
+  }: {
+    workspaceId: string;
+    campaignId: string;
+    sequenceDefinition: CampaignSequenceDefinition;
+    sendingSchedule?: CampaignSendingSchedule | null;
+  }): Promise<MessageCampaignWorkspaceEntity> {
+    const sequenceIssues = validateCampaignSequence({
+      sequence: sequenceDefinition,
+      requireExecutableSteps: false,
+    });
+
+    if (sequenceIssues.length > 0) {
+      throw new EmailingDomainException(
+        sequenceIssues.map((issue) => issue.message).join('; '),
+        EmailingDomainExceptionCode.MESSAGE_CAMPAIGN_NOT_SENDABLE,
+      );
+    }
+
+    if (isDefined(sendingSchedule)) {
+      const scheduleIssues = validateCampaignSendingSchedule(sendingSchedule);
+
+      if (scheduleIssues.length > 0) {
+        throw new EmailingDomainException(
+          scheduleIssues.map((issue) => issue.message).join('; '),
+          EmailingDomainExceptionCode.MESSAGE_CAMPAIGN_NOT_SENDABLE,
+        );
+      }
+    }
+
+    const authContext = buildSystemAuthContext(workspaceId);
+
+    return this.workspaceOrmManager.executeInWorkspaceContext(async () => {
+      const campaignRepo =
+        this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(
+          MessageCampaignWorkspaceEntity,
+        );
+
+      const campaign = await campaignRepo.findOneBy({ id: campaignId });
+
+      if (!isDefined(campaign)) {
+        throw new EmailingDomainException(
+          `Campaign ${campaignId} not found`,
+          EmailingDomainExceptionCode.MESSAGE_CAMPAIGN_NOT_FOUND,
+        );
+      }
+
+      const isActiveOrPaused =
+        campaign.status === MessageCampaignStatus.ACTIVE ||
+        campaign.status === MessageCampaignStatus.PAUSED;
+
+      const nextVersion = isActiveOrPaused
+        ? (campaign.sequenceVersionNumber ?? 1) + 1
+        : campaign.sequenceVersionNumber ?? 1;
+
+      await campaignRepo.update(campaign.id, {
+        mode: 'SEQUENCE',
+        sequenceDefinition,
+        ...(isActiveOrPaused
+          ? {
+              publishedSequenceDefinition: sequenceDefinition,
+              sequenceVersionNumber: nextVersion,
+            }
+          : {}),
+        ...(isDefined(sendingSchedule) ? { sendingSchedule } : {}),
+      });
+
+      const updated = await campaignRepo.findOneByOrFail({ id: campaign.id });
+
+      return updated;
+    }, authContext);
+  }
+
+  async launchSequence({
+    workspaceId,
+    userWorkspaceId,
+    campaignId,
+    scheduledAt,
+  }: {
+    workspaceId: string;
+    userWorkspaceId: string;
+    campaignId: string;
+    scheduledAt?: Date;
+  }): Promise<{
+    campaignId: string;
+    status: MessageCampaignStatus;
+    enrolledCount: number;
+  }> {
+    const authContext = buildSystemAuthContext(workspaceId);
+
+    return this.workspaceOrmManager.executeInWorkspaceContext(async () => {
+      const campaignRepo =
+        this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(
+          MessageCampaignWorkspaceEntity,
+        );
+
+      const campaign = await campaignRepo.findOneBy({ id: campaignId });
+
+      if (!isDefined(campaign)) {
+        throw new EmailingDomainException(
+          `Campaign ${campaignId} not found`,
+          EmailingDomainExceptionCode.MESSAGE_CAMPAIGN_NOT_FOUND,
+        );
+      }
+
+      if (
+        campaign.status !== MessageCampaignStatus.DRAFT &&
+        campaign.status !== MessageCampaignStatus.SCHEDULED
+      ) {
+        throw new EmailingDomainException(
+          `Campaign ${campaignId} cannot be launched from status ${campaign.status}`,
+          EmailingDomainExceptionCode.MESSAGE_CAMPAIGN_NOT_SENDABLE,
+        );
+      }
+
+      if (!isDefined(campaign.listId)) {
+        throw new EmailingDomainException(
+          'Select an audience list before launching the campaign',
+          EmailingDomainExceptionCode.MESSAGE_CAMPAIGN_NOT_SENDABLE,
+        );
+      }
+
+      const sequence = campaign.sequenceDefinition;
+
+      if (!isDefined(sequence)) {
+        throw new EmailingDomainException(
+          'Sequence definition is empty',
+          EmailingDomainExceptionCode.MESSAGE_CAMPAIGN_NOT_SENDABLE,
+        );
+      }
+
+      const sequenceIssues = validateCampaignSequence({
+        sequence,
+        requireExecutableSteps: true,
+      });
+
+      if (sequenceIssues.length > 0) {
+        throw new EmailingDomainException(
+          sequenceIssues.map((issue) => issue.message).join('; '),
+          EmailingDomainExceptionCode.MESSAGE_CAMPAIGN_NOT_SENDABLE,
+        );
+      }
+
+      const schedule =
+        campaign.sendingSchedule ?? buildDefaultCampaignSendingSchedule('UTC');
+      const scheduleIssues = validateCampaignSendingSchedule(schedule);
+
+      if (scheduleIssues.length > 0) {
+        throw new EmailingDomainException(
+          scheduleIssues.map((issue) => issue.message).join('; '),
+          EmailingDomainExceptionCode.MESSAGE_CAMPAIGN_NOT_SENDABLE,
+        );
+      }
+
+      const listMemberCount = await this.workspaceOrmManager
+        .getRepositoryWithoutPermissionChecks(MessageListMemberWorkspaceEntity)
+        .countBy({ listId: campaign.listId });
+
+      if (listMemberCount === 0) {
+        throw new EmailingDomainException(
+          'Selected audience list has no recipients',
+          EmailingDomainExceptionCode.MESSAGE_CAMPAIGN_NOT_SENDABLE,
+        );
+      }
+
+      const isFutureSchedule =
+        isDefined(scheduledAt) && scheduledAt.getTime() > Date.now() + 5_000;
+      const nextStatus = isFutureSchedule
+        ? MessageCampaignStatus.SCHEDULED
+        : MessageCampaignStatus.ACTIVE;
+
+      await campaignRepo.update(campaign.id, {
+        mode: 'SEQUENCE',
+        status: nextStatus,
+        publishedSequenceDefinition: sequence,
+        sendingSchedule: schedule,
+        scheduledAt: isFutureSchedule ? scheduledAt : null,
+      });
+
+      const delayMs = isFutureSchedule
+        ? Math.max(scheduledAt.getTime() - Date.now(), 0)
+        : 0;
+
+      await this.campaignQueueService.add<MaterializeCampaignEnrollmentsJobData>(
+        MATERIALIZE_CAMPAIGN_ENROLLMENTS_JOB,
+        {
+          workspaceId,
+          campaignId: campaign.id,
+          userWorkspaceId,
+        },
+        {
+          isWorkspaceJob: true,
+          workspaceId,
+          delay: delayMs,
+          retryLimit: 3,
+        },
+      );
+
+      return {
+        campaignId: campaign.id,
+        status: nextStatus,
+        enrolledCount: listMemberCount,
+      };
+    }, authContext);
+  }
+
+  async materializeEnrollments(
+    data: MaterializeCampaignEnrollmentsJobData,
+  ): Promise<void> {
+    const authContext = buildSystemAuthContext(data.workspaceId);
+
+    await this.workspaceOrmManager.executeInWorkspaceContext(async () => {
+      const campaignRepo =
+        this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(
+          MessageCampaignWorkspaceEntity,
+        );
+      const campaign = await campaignRepo.findOneBy({ id: data.campaignId });
+
+      if (!isDefined(campaign) || !isDefined(campaign.listId)) {
+        return;
+      }
+
+      if (
+        campaign.status !== MessageCampaignStatus.ACTIVE &&
+        campaign.status !== MessageCampaignStatus.SCHEDULED
+      ) {
+        return;
+      }
+
+      if (campaign.status === MessageCampaignStatus.SCHEDULED) {
+        await campaignRepo.update(campaign.id, {
+          status: MessageCampaignStatus.ACTIVE,
+        });
+      }
+
+      const sequence =
+        campaign.publishedSequenceDefinition ?? campaign.sequenceDefinition;
+
+      if (!isDefined(sequence) || !isDefined(sequence.entryStepId)) {
+        return;
+      }
+
+      const members = await this.workspaceOrmManager
+        .getRepositoryWithoutPermissionChecks(MessageListMemberWorkspaceEntity)
+        .find({
+          where: { listId: campaign.listId },
+          select: ['personId'],
+        });
+
+      const uniquePersonIds = [
+        ...new Set(members.map((member) => member.personId).filter(isDefined)),
+      ];
+
+      if (uniquePersonIds.length === 0) {
+        return;
+      }
+
+      const enrollmentRepo =
+        this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(
+          CampaignEnrollmentWorkspaceEntity,
+          { shouldSkipEventEmission: true },
+        );
+
+      const now = new Date();
+      const createdEnrollmentIds: string[] = [];
+
+      for (const personId of uniquePersonIds) {
+        const enrollmentId = uuidv5(
+          `${campaign.id}:${personId}`,
+          CAMPAIGN_ENROLLMENT_ID_NAMESPACE,
+        );
+
+        const exists = await enrollmentRepo.existsBy({ id: enrollmentId });
+
+        if (exists) {
+          continue;
+        }
+
+        await enrollmentRepo.insert({
+          id: enrollmentId,
+          campaignId: campaign.id,
+          personId,
+          sequenceVersionNumber: campaign.sequenceVersionNumber ?? 1,
+          status: 'ENROLLED',
+          currentStepId: sequence.entryStepId,
+          currentStepPhase: null,
+          nextExecutionAt: now,
+          enrolledAt: now,
+          context: { stepThreads: {} },
+          stepHistory: [],
+        });
+
+        createdEnrollmentIds.push(enrollmentId);
+      }
+
+      await this.executionService.refreshCampaignProgress({
+        workspaceId: data.workspaceId,
+        campaignId: campaign.id,
+      });
+
+      for (const enrollmentId of createdEnrollmentIds) {
+        await this.campaignStepQueueService.add<AdvanceCampaignEnrollmentJobData>(
+          ADVANCE_CAMPAIGN_ENROLLMENT_JOB,
+          {
+            workspaceId: data.workspaceId,
+            enrollmentId,
+          },
+          {
+            isWorkspaceJob: true,
+            workspaceId: data.workspaceId,
+            retryLimit: 3,
+          },
+        );
+      }
+
+      this.logger.log(
+        `Materialized ${createdEnrollmentIds.length} enrollment(s) for sequence campaign ${campaign.id}`,
+      );
+    }, authContext);
+  }
+
+  async pauseSequence({
+    workspaceId,
+    campaignId,
+  }: {
+    workspaceId: string;
+    campaignId: string;
+  }): Promise<{ campaignId: string; status: MessageCampaignStatus }> {
+    const authContext = buildSystemAuthContext(workspaceId);
+
+    return this.workspaceOrmManager.executeInWorkspaceContext(async () => {
+      const campaignRepo =
+        this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(
+          MessageCampaignWorkspaceEntity,
+        );
+      const campaign = await campaignRepo.findOneBy({ id: campaignId });
+
+      if (!isDefined(campaign)) {
+        throw new EmailingDomainException(
+          `Campaign ${campaignId} not found`,
+          EmailingDomainExceptionCode.MESSAGE_CAMPAIGN_NOT_FOUND,
+        );
+      }
+
+      if (campaign.status !== MessageCampaignStatus.ACTIVE) {
+        throw new EmailingDomainException(
+          `Only ACTIVE campaigns can be paused (current: ${campaign.status})`,
+          EmailingDomainExceptionCode.MESSAGE_CAMPAIGN_NOT_SENDABLE,
+        );
+      }
+
+      await campaignRepo.update(campaign.id, {
+        status: MessageCampaignStatus.PAUSED,
+      });
+
+      const enrollmentRepo =
+        this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(
+          CampaignEnrollmentWorkspaceEntity,
+          { shouldSkipEventEmission: true },
+        );
+
+      const activeEnrollments = await enrollmentRepo.find({
+        where: {
+          campaignId: campaign.id,
+          status: In(PAUSABLE_ENROLLMENT_STATUSES),
+        },
+        select: ['id', 'status'],
+      });
+
+      for (const enrollment of activeEnrollments) {
+        await enrollmentRepo.update(enrollment.id, {
+          status: 'PAUSED',
+          pausedPriorStatus: enrollment.status,
+        });
+
+        await this.pendingWakeUpService.cancel({
+          workspaceId,
+          owner: {
+            type: CAMPAIGN_ENROLLMENT_WAKE_UP_OWNER_TYPE,
+            id: enrollment.id,
+          },
+        });
+      }
+
+      return {
+        campaignId: campaign.id,
+        status: MessageCampaignStatus.PAUSED,
+      };
+    }, authContext);
+  }
+
+  async resumeSequence({
+    workspaceId,
+    campaignId,
+  }: {
+    workspaceId: string;
+    campaignId: string;
+  }): Promise<{ campaignId: string; status: MessageCampaignStatus }> {
+    const authContext = buildSystemAuthContext(workspaceId);
+
+    return this.workspaceOrmManager.executeInWorkspaceContext(async () => {
+      const campaignRepo =
+        this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(
+          MessageCampaignWorkspaceEntity,
+        );
+      const campaign = await campaignRepo.findOneBy({ id: campaignId });
+
+      if (!isDefined(campaign)) {
+        throw new EmailingDomainException(
+          `Campaign ${campaignId} not found`,
+          EmailingDomainExceptionCode.MESSAGE_CAMPAIGN_NOT_FOUND,
+        );
+      }
+
+      if (campaign.status !== MessageCampaignStatus.PAUSED) {
+        throw new EmailingDomainException(
+          `Only PAUSED campaigns can be resumed (current: ${campaign.status})`,
+          EmailingDomainExceptionCode.MESSAGE_CAMPAIGN_NOT_SENDABLE,
+        );
+      }
+
+      await campaignRepo.update(campaign.id, {
+        status: MessageCampaignStatus.ACTIVE,
+      });
+
+      const enrollmentRepo =
+        this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(
+          CampaignEnrollmentWorkspaceEntity,
+          { shouldSkipEventEmission: true },
+        );
+
+      const pausedEnrollments = await enrollmentRepo.find({
+        where: {
+          campaignId: campaign.id,
+          status: 'PAUSED',
+        },
+      });
+
+      const now = new Date();
+
+      for (const enrollment of pausedEnrollments) {
+        const restoredStatus: CampaignEnrollmentStatus =
+          enrollment.pausedPriorStatus ?? 'ACTIVE';
+
+        if (
+          restoredStatus === 'WAITING_DELAY' &&
+          isDefined(enrollment.nextExecutionAt) &&
+          enrollment.nextExecutionAt.getTime() > now.getTime() &&
+          isDefined(enrollment.currentStepId)
+        ) {
+          await enrollmentRepo.update(enrollment.id, {
+            status: 'WAITING_DELAY',
+            pausedPriorStatus: null,
+          });
+
+          await this.pendingWakeUpService.arm({
+            workspaceId,
+            owner: {
+              type: CAMPAIGN_ENROLLMENT_WAKE_UP_OWNER_TYPE,
+              id: enrollment.id,
+              key: `${enrollment.currentStepId}:delay`,
+            },
+            condition: {
+              type: 'TIME',
+              resumeAt: enrollment.nextExecutionAt.toISOString(),
+            },
+            payload: {
+              campaignId: campaign.id,
+              stepId: enrollment.currentStepId,
+              purpose: 'DELAY',
+            },
+          });
+
+          continue;
+        }
+
+        // Past-due delays or send slots re-enter AdvanceCampaignEnrollmentJob so the
+        // Redis pacer re-spaces them cleanly instead of bursting on resume.
+        await enrollmentRepo.update(enrollment.id, {
+          status: 'ACTIVE',
+          pausedPriorStatus: null,
+          currentStepPhase:
+            restoredStatus === 'WAITING_DELAY' ? 'EXECUTING' : null,
+        });
+
+        await this.campaignStepQueueService.add<AdvanceCampaignEnrollmentJobData>(
+          ADVANCE_CAMPAIGN_ENROLLMENT_JOB,
+          {
+            workspaceId,
+            enrollmentId: enrollment.id,
+            expectedStepId: enrollment.currentStepId ?? undefined,
+            resumedFromPurpose:
+              restoredStatus === 'WAITING_DELAY' ? 'DELAY' : undefined,
+          },
+          {
+            isWorkspaceJob: true,
+            workspaceId,
+            retryLimit: 3,
+          },
+        );
+      }
+
+      return {
+        campaignId: campaign.id,
+        status: MessageCampaignStatus.ACTIVE,
+      };
+    }, authContext);
+  }
+
+  async cancelSequence({
+    workspaceId,
+    campaignId,
+  }: {
+    workspaceId: string;
+    campaignId: string;
+  }): Promise<{ campaignId: string; status: MessageCampaignStatus }> {
+    const authContext = buildSystemAuthContext(workspaceId);
+
+    return this.workspaceOrmManager.executeInWorkspaceContext(async () => {
+      const campaignRepo =
+        this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(
+          MessageCampaignWorkspaceEntity,
+        );
+      const campaign = await campaignRepo.findOneBy({ id: campaignId });
+
+      if (!isDefined(campaign)) {
+        throw new EmailingDomainException(
+          `Campaign ${campaignId} not found`,
+          EmailingDomainExceptionCode.MESSAGE_CAMPAIGN_NOT_FOUND,
+        );
+      }
+
+      const nextStatus =
+        campaign.status === MessageCampaignStatus.SCHEDULED
+          ? MessageCampaignStatus.DRAFT
+          : MessageCampaignStatus.CANCELED;
+
+      await campaignRepo.update(campaign.id, {
+        status: nextStatus,
+        scheduledAt: null,
+      });
+
+      const enrollmentRepo =
+        this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(
+          CampaignEnrollmentWorkspaceEntity,
+          { shouldSkipEventEmission: true },
+        );
+
+      const nonTerminal = await enrollmentRepo.find({
+        where: {
+          campaignId: campaign.id,
+          status: In([...PAUSABLE_ENROLLMENT_STATUSES, 'PAUSED']),
+        },
+        select: ['id'],
+      });
+
+      const now = new Date();
+
+      for (const enrollment of nonTerminal) {
+        await enrollmentRepo.update(enrollment.id, {
+          status: 'CANCELED',
+          exitReason: 'CAMPAIGN_CANCELED',
+          completedAt: now,
+          nextExecutionAt: null,
+        });
+
+        await this.pendingWakeUpService.cancel({
+          workspaceId,
+          owner: {
+            type: CAMPAIGN_ENROLLMENT_WAKE_UP_OWNER_TYPE,
+            id: enrollment.id,
+          },
+        });
+      }
+
+      await this.executionService.refreshCampaignProgress({
+        workspaceId,
+        campaignId: campaign.id,
+      });
+
+      return {
+        campaignId: campaign.id,
+        status: nextStatus,
+      };
+    }, authContext);
+  }
+
+  async stopEnrollment({
+    workspaceId,
+    enrollmentId,
+  }: {
+    workspaceId: string;
+    enrollmentId: string;
+  }): Promise<boolean> {
+    const authContext = buildSystemAuthContext(workspaceId);
+
+    return this.workspaceOrmManager.executeInWorkspaceContext(async () => {
+      const enrollmentRepo =
+        this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(
+          CampaignEnrollmentWorkspaceEntity,
+          { shouldSkipEventEmission: true },
+        );
+
+      const enrollment = await enrollmentRepo.findOneBy({ id: enrollmentId });
+
+      if (!isDefined(enrollment)) {
+        return false;
+      }
+
+      await enrollmentRepo.update(enrollment.id, {
+        status: 'CANCELED',
+        exitReason: 'MANUAL_STOP',
+        completedAt: new Date(),
+        nextExecutionAt: null,
+      });
+
+      await this.pendingWakeUpService.cancel({
+        workspaceId,
+        owner: {
+          type: CAMPAIGN_ENROLLMENT_WAKE_UP_OWNER_TYPE,
+          id: enrollment.id,
+        },
+      });
+
+      await this.executionService.refreshCampaignProgress({
+        workspaceId,
+        campaignId: enrollment.campaignId,
+      });
+
+      return true;
+    }, authContext);
+  }
+
+  async getStepMetrics({
+    workspaceId,
+    campaignId,
+  }: {
+    workspaceId: string;
+    campaignId: string;
+  }): Promise<CampaignStepMetrics[]> {
+    const authContext = buildSystemAuthContext(workspaceId);
+
+    return this.workspaceOrmManager.executeInWorkspaceContext(async () => {
+      const campaign = await this.workspaceOrmManager
+        .getRepositoryWithoutPermissionChecks(MessageCampaignWorkspaceEntity)
+        .findOneBy({ id: campaignId });
+
+      if (!isDefined(campaign)) {
+        return [];
+      }
+
+      const sequence =
+        campaign.publishedSequenceDefinition ?? campaign.sequenceDefinition;
+
+      if (!isDefined(sequence)) {
+        return [];
+      }
+
+      const [enrollments, deliveries] = await Promise.all([
+        this.workspaceOrmManager
+          .getRepositoryWithoutPermissionChecks(
+            CampaignEnrollmentWorkspaceEntity,
+            { shouldSkipEventEmission: true },
+          )
+          .find({
+            where: { campaignId },
+            select: ['currentStepId', 'status', 'stepHistory'],
+          }),
+        this.workspaceOrmManager
+          .getRepositoryWithoutPermissionChecks(
+            CampaignDeliveryWorkspaceEntity,
+            { shouldSkipEventEmission: true },
+          )
+          .find({
+            where: { campaignId },
+            select: [
+              'stepId',
+              'state',
+              'deliveredAt',
+              'openedAt',
+              'clickedAt',
+              'repliedAt',
+              'acceptedAt',
+            ],
+          }),
+      ]);
+
+      const metricsByStepId = new Map<string, CampaignStepMetrics>();
+      const branchCountMaps = new Map<string, Map<string, number>>();
+
+      for (const step of sequence.steps) {
+        metricsByStepId.set(step.id, {
+          stepId: step.id,
+          enrolledCount: 0,
+          waitingDelayCount: 0,
+          waitingSendSlotCount: 0,
+          sentCount: 0,
+          deliveredCount: 0,
+          openedCount: 0,
+          clickedCount: 0,
+          repliedCount: 0,
+          acceptedCount: 0,
+          failedCount: 0,
+          skippedCount: 0,
+          branches: [],
+        });
+
+        if (step.type === 'CONDITION') {
+          branchCountMaps.set(
+            step.id,
+            new Map(step.settings.branches.map((branch) => [branch.id, 0])),
+          );
+        }
+      }
+
+      for (const enrollment of enrollments) {
+        if (isDefined(enrollment.currentStepId)) {
+          const metric = metricsByStepId.get(enrollment.currentStepId);
+
+          if (isDefined(metric)) {
+            if (enrollment.status === 'WAITING_DELAY') {
+              metric.waitingDelayCount += 1;
+            } else if (enrollment.status === 'WAITING_SEND_SLOT') {
+              metric.waitingSendSlotCount += 1;
+            }
+          }
+        }
+
+        const seenStepIds = new Set<string>();
+
+        for (const entry of enrollment.stepHistory ?? []) {
+          seenStepIds.add(entry.stepId);
+
+          if (isDefined(entry.branchId)) {
+            const branchMap = branchCountMaps.get(entry.stepId);
+
+            if (isDefined(branchMap)) {
+              branchMap.set(
+                entry.branchId,
+                (branchMap.get(entry.branchId) ?? 0) + 1,
+              );
+            }
+          }
+        }
+
+        if (isDefined(enrollment.currentStepId)) {
+          seenStepIds.add(enrollment.currentStepId);
+        }
+
+        for (const stepId of seenStepIds) {
+          const metric = metricsByStepId.get(stepId);
+
+          if (isDefined(metric)) {
+            metric.enrolledCount += 1;
+          }
+        }
+      }
+
+      for (const delivery of deliveries) {
+        const metric = metricsByStepId.get(delivery.stepId);
+
+        if (!isDefined(metric)) {
+          continue;
+        }
+
+        if (delivery.state === CAMPAIGN_DELIVERY_STATE.SENT) {
+          metric.sentCount += 1;
+        } else if (delivery.state === CAMPAIGN_DELIVERY_STATE.FAILED) {
+          metric.failedCount += 1;
+        } else if (delivery.state === CAMPAIGN_DELIVERY_STATE.SKIPPED) {
+          metric.skippedCount += 1;
+        }
+
+        if (isDefined(delivery.deliveredAt)) {
+          metric.deliveredCount += 1;
+        }
+
+        if (isDefined(delivery.openedAt)) {
+          metric.openedCount += 1;
+        }
+
+        if (isDefined(delivery.clickedAt)) {
+          metric.clickedCount += 1;
+        }
+
+        if (isDefined(delivery.repliedAt)) {
+          metric.repliedCount += 1;
+        }
+
+        if (isDefined(delivery.acceptedAt)) {
+          metric.acceptedCount += 1;
+        }
+      }
+
+      for (const [stepId, branchMap] of branchCountMaps.entries()) {
+        const metric = metricsByStepId.get(stepId);
+
+        if (isDefined(metric)) {
+          metric.branches = [...branchMap.entries()].map(([branchId, count]) => ({
+            branchId,
+            count,
+          }));
+        }
+      }
+
+      return [...metricsByStepId.values()];
+    }, authContext);
+  }
+}

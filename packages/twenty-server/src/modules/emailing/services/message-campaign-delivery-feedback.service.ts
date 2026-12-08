@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 
 import { WorkspaceOrmManager } from 'src/engine/twenty-orm/workspace-orm.manager';
 import { CampaignDeliveryWorkspaceEntity } from 'src/modules/emailing/standard-objects/campaign-delivery.workspace-entity';
@@ -6,6 +6,8 @@ import { buildSystemAuthContext } from 'src/engine/twenty-orm/utils/build-system
 import { type CampaignProviderOutcome } from 'src/engine/core-modules/emailing-domain/types/campaign-provider-outcome.type';
 import { buildCampaignDeliveryOutcomeUpdate } from 'src/engine/core-modules/emailing-domain/utils/build-campaign-delivery-outcome-update.util';
 import { MessageCampaignStatisticsService } from 'src/modules/emailing/services/message-campaign-statistics.service';
+import { CampaignEngagementSignalService } from 'src/modules/emailing/sequence/services/campaign-engagement-signal.service';
+import { CAMPAIGN_PROVIDER_OUTCOME } from 'src/engine/core-modules/emailing-domain/constants/campaign-provider-outcome.constant';
 import { isDefined } from 'twenty-shared/utils';
 
 @Injectable()
@@ -13,6 +15,8 @@ export class MessageCampaignDeliveryFeedbackService {
   constructor(
     private readonly workspaceOrmManager: WorkspaceOrmManager,
     private readonly messageCampaignStatisticsService: MessageCampaignStatisticsService,
+    @Optional()
+    private readonly campaignEngagementSignalService?: CampaignEngagementSignalService,
   ) {}
 
   async recordProviderOutcomeByProviderMessageId({
@@ -46,12 +50,19 @@ export class MessageCampaignDeliveryFeedbackService {
           { shouldSkipEventEmission: true },
         );
       return campaignDeliveryRepository.update({ providerMessageId }, update, {
-        columnsToReturn: ['campaignId'],
+        columnsToReturn: ['id', 'campaignId'],
       });
     }, buildSystemAuthContext(workspaceId));
 
     if (!isDefined(updatedDelivery)) {
       return;
+    }
+
+    if (outcome === CAMPAIGN_PROVIDER_OUTCOME.BOUNCED) {
+      await this.campaignEngagementSignalService?.onHardBounce({
+        workspaceId,
+        deliveryId: updatedDelivery.id,
+      });
     }
 
     await this.messageCampaignStatisticsService.scheduleRefresh({

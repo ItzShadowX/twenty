@@ -8,6 +8,7 @@ export const STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS = {
   agentMessagePart: '214bacb0-df89-494e-be42-e5b11c99cff6',
   agentMessageReaction: '7d34e524-cbaf-4a53-b021-eb0313397f22',
   campaignDelivery: '0c76066d-26f7-4f57-b0bd-0eb61465fb1a',
+  campaignEnrollment: '86e480a5-e78f-47ce-bc6b-7654b0d67992',
   messageSuppression: '41410724-723c-48ab-8312-9b85131b4d84',
   timelineActivity: '20202020-6736-4337-b5c4-8b39fae325a5',
   attachment: '20202020-bd3d-4c60-8dca-571c71d4447a',

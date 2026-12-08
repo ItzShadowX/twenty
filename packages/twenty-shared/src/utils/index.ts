@@ -29,6 +29,44 @@ export { readLruEntry } from './cache/readLruEntry';
 export { writeLruEntry } from './cache/writeLruEntry';
 export { isCallRecordingTranscriptStatusMarker } from './callRecording/isCallRecordingTranscriptStatusMarker';
 export { parseCallRecordingTranscriptEntries } from './callRecording/parseCallRecordingTranscriptEntries';
+export {
+  CAMPAIGN_SEQUENCE_SCHEMA_VERSION,
+  LEGACY_SINGLE_STEP_ID,
+  DEFAULT_CAMPAIGN_SENDING_SCHEDULE,
+  buildDefaultCampaignSendingSchedule,
+  buildDefaultCampaignStep,
+  buildDefaultOneStepEmailSequence,
+  convertLegacyDraftToOneStepSequence,
+  getCampaignStepOutgoingStepIds,
+  getCampaignStepAncestors,
+  formatCampaignStepDelayLabel,
+} from './campaign/build-default-campaign-sequence.util';
+export {
+  campaignSendingWindowSchema,
+  campaignPacingConfigSchema,
+  campaignExitConditionsSchema,
+  campaignOpenTrackingPolicySchema,
+  campaignSendingScheduleSchema,
+  campaignStepDelaySchema,
+  campaignStepPositionSchema,
+  campaignSendEmailStepSchema,
+  campaignSendLinkedInConnectionStepSchema,
+  campaignSendLinkedInDmStepSchema,
+  campaignConditionPredicateSchema,
+  campaignConditionBranchSchema,
+  campaignConditionStepSchema,
+  campaignStepSchema,
+  campaignSequenceDefinitionSchema,
+} from './campaign/campaign-sequence-schema';
+export type {
+  CampaignSequenceValidationIssueCode,
+  CampaignSequenceValidationIssue,
+} from './campaign/validate-campaign-sequence.util';
+export {
+  LINKEDIN_CONNECTION_NOTE_MAX_LENGTH,
+  validateCampaignSendingSchedule,
+  validateCampaignSequence,
+} from './campaign/validate-campaign-sequence.util';
 export { canAccessThroughAllRecordsOrRlsPermission } from './canAccessThroughAllRecordsOrRlsPermission';
 export { canAccessThroughAllRecordsPermission } from './canAccessThroughAllRecordsPermission';
 export { canAccessThroughRlsPermission } from './canAccessThroughRlsPermission';

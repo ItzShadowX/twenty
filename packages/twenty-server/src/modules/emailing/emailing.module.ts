@@ -11,6 +11,10 @@ import { BillingModule } from 'src/engine/core-modules/billing/billing.module';
 import { EmailingDomainModule } from 'src/engine/core-modules/emailing-domain/emailing-domain.module';
 import { ShortLinkModule } from 'src/engine/core-modules/short-link/short-link.module';
 import { LinkedInChannelModule } from 'src/modules/messaging/linkedin/linkedin-channel.module';
+import { PendingWakeUpModule } from 'src/engine/core-modules/pending-wake-up/pending-wake-up.module';
+import { RedisClientModule } from 'src/engine/core-modules/redis-client/redis-client.module';
+import { ToolModule } from 'src/engine/core-modules/tool/tool.module';
+import { MessagingSendManagerModule } from 'src/modules/messaging/message-outbound-manager/messaging-send-manager.module';
 import { ClickHouseModule } from 'src/database/clickhouse/clickhouse.module';
 import { MetricsModule } from 'src/engine/core-modules/metrics/metrics.module';
 import { UnsubscribeTopicEntity } from 'src/engine/core-modules/emailing-domain/unsubscribe-topic.entity';
@@ -65,6 +69,21 @@ import { PreviewCampaignSendTool } from 'src/modules/emailing/tools/preview-camp
 import { SaveCampaignTool } from 'src/modules/emailing/tools/save-campaign-tool';
 import { SendCampaignTestTool } from 'src/modules/emailing/tools/send-campaign-test.tool';
 import { SendCampaignTool } from 'src/modules/emailing/tools/send-campaign.tool';
+import { AdvanceCampaignEnrollmentJob } from 'src/modules/emailing/sequence/jobs/advance-campaign-enrollment.job';
+import { DetectCampaignRepliesJob } from 'src/modules/emailing/sequence/jobs/detect-campaign-replies.job';
+import { MaterializeCampaignEnrollmentsJob } from 'src/modules/emailing/sequence/jobs/materialize-campaign-enrollments.job';
+import { CampaignSequenceResolver } from 'src/modules/emailing/sequence/resolvers/campaign-sequence.resolver';
+import { CampaignConditionEvaluatorService } from 'src/modules/emailing/sequence/services/campaign-condition-evaluator.service';
+import { CampaignEngagementSignalService } from 'src/modules/emailing/sequence/services/campaign-engagement-signal.service';
+import { CAMPAIGN_ENGAGEMENT_SIGNAL_TOKEN } from 'src/modules/emailing/sequence/constants/campaign-sequence.constants';
+import { CampaignEnrollmentWakeUpHandler } from 'src/modules/emailing/sequence/services/campaign-enrollment-wake-up.handler';
+import { CampaignLinkedInAcceptanceService } from 'src/modules/emailing/sequence/services/campaign-linkedin-acceptance.service';
+import { CampaignReplyDetectionService } from 'src/modules/emailing/sequence/services/campaign-reply-detection.service';
+import { CampaignScheduleWindowService } from 'src/modules/emailing/sequence/services/campaign-schedule-window.service';
+import { CampaignSendPacerService } from 'src/modules/emailing/sequence/services/campaign-send-pacer.service';
+import { CampaignSequenceExecutionService } from 'src/modules/emailing/sequence/services/campaign-sequence-execution.service';
+import { CampaignSequenceLifecycleService } from 'src/modules/emailing/sequence/services/campaign-sequence-lifecycle.service';
+import { CampaignStepDispatchService } from 'src/modules/emailing/sequence/services/campaign-step-dispatch.service';
 
 @Module({
   imports: [
@@ -85,6 +104,10 @@ import { SendCampaignTool } from 'src/modules/emailing/tools/send-campaign.tool'
     MetricsModule,
     ShortLinkModule,
     LinkedInChannelModule,
+    PendingWakeUpModule,
+    RedisClientModule,
+    ToolModule,
+    MessagingSendManagerModule,
     TypeOrmModule.forFeature([
       MessageChannelEntity,
       UnsubscribeTopicEntity,
@@ -135,6 +158,24 @@ import { SendCampaignTool } from 'src/modules/emailing/tools/send-campaign.tool'
     RecoverWorkspaceStaleCampaignsJob,
     ReconcileCampaignStatsCronCommand,
     ReconcileCampaignStatsCronJob,
+    CampaignScheduleWindowService,
+    CampaignSendPacerService,
+    CampaignConditionEvaluatorService,
+    CampaignStepDispatchService,
+    CampaignSequenceExecutionService,
+    CampaignSequenceLifecycleService,
+    CampaignEnrollmentWakeUpHandler,
+    CampaignEngagementSignalService,
+    {
+      provide: CAMPAIGN_ENGAGEMENT_SIGNAL_TOKEN,
+      useExisting: CampaignEngagementSignalService,
+    },
+    CampaignReplyDetectionService,
+    CampaignLinkedInAcceptanceService,
+    AdvanceCampaignEnrollmentJob,
+    MaterializeCampaignEnrollmentsJob,
+    DetectCampaignRepliesJob,
+    CampaignSequenceResolver,
   ],
   exports: [
     AddPeopleToMessageListService,
@@ -146,6 +187,13 @@ import { SendCampaignTool } from 'src/modules/emailing/tools/send-campaign.tool'
     MessageCampaignMaterializationService,
     MessageCampaignStatisticsService,
     MessageSuppressionService,
+    CampaignSequenceLifecycleService,
+    CampaignSequenceExecutionService,
+    CampaignEngagementSignalService,
+    {
+      provide: CAMPAIGN_ENGAGEMENT_SIGNAL_TOKEN,
+      useExisting: CampaignEngagementSignalService,
+    },
     SaveCampaignTool,
     EmailingOngoingStaleCronCommand,
     ReconcileCampaignStatsCronCommand,

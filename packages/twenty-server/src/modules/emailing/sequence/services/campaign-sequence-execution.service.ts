@@ -1,0 +1,708 @@
+import { Injectable, Logger } from '@nestjs/common';
+
+import {
+  type CampaignEnrollmentContext,
+  type CampaignEnrollmentStatus,
+  type CampaignEnrollmentStepHistoryEntry,
+  type CampaignSendingSchedule,
+  type CampaignSequenceDefinition,
+  type CampaignStep,
+  MessageCampaignStatus,
+} from 'twenty-shared/types';
+import {
+  buildDefaultCampaignSendingSchedule,
+  isDefined,
+} from 'twenty-shared/utils';
+import { In } from 'typeorm';
+
+import { CacheLockService } from 'src/engine/core-modules/cache-lock/cache-lock.service';
+import { InjectMessageQueue } from 'src/engine/core-modules/message-queue/decorators/message-queue.decorator';
+import { MessageQueue } from 'src/engine/core-modules/message-queue/message-queue.constants';
+import { MessageQueueService } from 'src/engine/core-modules/message-queue/services/message-queue.service';
+import { PendingWakeUpService } from 'src/engine/core-modules/pending-wake-up/services/pending-wake-up.service';
+import { buildSystemAuthContext } from 'src/engine/twenty-orm/utils/build-system-auth-context.util';
+import { WorkspaceOrmManager } from 'src/engine/twenty-orm/workspace-orm.manager';
+import {
+  ADVANCE_CAMPAIGN_ENROLLMENT_JOB,
+  CAMPAIGN_ENROLLMENT_WAKE_UP_OWNER_TYPE,
+} from 'src/modules/emailing/sequence/constants/campaign-sequence.constants';
+import { CampaignConditionEvaluatorService } from 'src/modules/emailing/sequence/services/campaign-condition-evaluator.service';
+import { CampaignScheduleWindowService } from 'src/modules/emailing/sequence/services/campaign-schedule-window.service';
+import { CampaignSendPacerService } from 'src/modules/emailing/sequence/services/campaign-send-pacer.service';
+import { CampaignStepDispatchService } from 'src/modules/emailing/sequence/services/campaign-step-dispatch.service';
+import { type AdvanceCampaignEnrollmentJobData } from 'src/modules/emailing/sequence/types/advance-campaign-enrollment-job-data.type';
+import { MessageCampaignStatisticsService } from 'src/modules/emailing/services/message-campaign-statistics.service';
+import { CampaignEnrollmentWorkspaceEntity } from 'src/modules/emailing/standard-objects/campaign-enrollment.workspace-entity';
+import { MessageCampaignWorkspaceEntity } from 'src/modules/emailing/standard-objects/message-campaign.workspace-entity';
+import { PersonWorkspaceEntity } from 'src/modules/person/standard-objects/person.workspace-entity';
+
+const NON_TERMINAL_ENROLLMENT_STATUSES: CampaignEnrollmentStatus[] = [
+  'ENROLLED',
+  'ACTIVE',
+  'WAITING_DELAY',
+  'WAITING_SEND_SLOT',
+  'PAUSED',
+];
+
+const IMMEDIATE_SEND_THRESHOLD_MS = 2_000;
+const MAX_SYNCHRONOUS_STEPS_PER_JOB = 10;
+
+@Injectable()
+export class CampaignSequenceExecutionService {
+  private readonly logger = new Logger(CampaignSequenceExecutionService.name);
+
+  constructor(
+    private readonly workspaceOrmManager: WorkspaceOrmManager,
+    private readonly cacheLockService: CacheLockService,
+    private readonly pendingWakeUpService: PendingWakeUpService,
+    private readonly scheduleWindowService: CampaignScheduleWindowService,
+    private readonly sendPacerService: CampaignSendPacerService,
+    private readonly conditionEvaluatorService: CampaignConditionEvaluatorService,
+    private readonly stepDispatchService: CampaignStepDispatchService,
+    private readonly statisticsService: MessageCampaignStatisticsService,
+    @InjectMessageQueue(MessageQueue.campaignStepQueue)
+    private readonly campaignStepQueueService: MessageQueueService,
+  ) {}
+
+  async advanceEnrollment(data: AdvanceCampaignEnrollmentJobData): Promise<void> {
+    const lockKey = `campaign-enrollment:${data.workspaceId}:${data.enrollmentId}`;
+
+    await this.cacheLockService.withLock(
+      () => this.advanceEnrollmentLocked(data),
+      lockKey,
+      { ms: 20_000, maxRetries: 5 },
+    );
+  }
+
+  private async advanceEnrollmentLocked(
+    data: AdvanceCampaignEnrollmentJobData,
+  ): Promise<void> {
+    const authContext = buildSystemAuthContext(data.workspaceId);
+
+    await this.workspaceOrmManager.executeInWorkspaceContext(async () => {
+      const enrollmentRepo =
+        this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(
+          CampaignEnrollmentWorkspaceEntity,
+          { shouldSkipEventEmission: true },
+        );
+      const campaignRepo =
+        this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(
+          MessageCampaignWorkspaceEntity,
+          { shouldSkipEventEmission: true },
+        );
+
+      const enrollment = await enrollmentRepo.findOneBy({
+        id: data.enrollmentId,
+      });
+
+      if (!isDefined(enrollment)) {
+        return;
+      }
+
+      if (
+        enrollment.status === 'PAUSED' ||
+        !NON_TERMINAL_ENROLLMENT_STATUSES.includes(enrollment.status)
+      ) {
+        return;
+      }
+
+      if (
+        isDefined(data.expectedStepId) &&
+        enrollment.currentStepId !== data.expectedStepId
+      ) {
+        return;
+      }
+
+      const campaign = await campaignRepo.findOneBy({
+        id: enrollment.campaignId,
+      });
+
+      if (!isDefined(campaign) || campaign.status !== MessageCampaignStatus.ACTIVE) {
+        return;
+      }
+
+      const sequence: CampaignSequenceDefinition | null =
+        campaign.publishedSequenceDefinition ?? campaign.sequenceDefinition;
+      const schedule: CampaignSendingSchedule =
+        campaign.sendingSchedule ?? buildDefaultCampaignSendingSchedule('UTC');
+
+      if (!isDefined(sequence) || sequence.steps.length === 0) {
+        await this.completeEnrollment({
+          workspaceId: data.workspaceId,
+          enrollment,
+          campaignId: campaign.id,
+        });
+
+        return;
+      }
+
+      const stepById = new Map(sequence.steps.map((step) => [step.id, step]));
+
+      let currentStepId = enrollment.currentStepId ?? sequence.entryStepId;
+      let currentPhase = enrollment.currentStepPhase;
+      let resumedPurpose = data.resumedFromPurpose;
+      let context: CampaignEnrollmentContext = enrollment.context ?? {
+        stepThreads: {},
+      };
+      const stepHistory: CampaignEnrollmentStepHistoryEntry[] = [
+        ...(enrollment.stepHistory ?? []),
+      ];
+
+      const person = await this.workspaceOrmManager
+        .getRepositoryWithoutPermissionChecks(PersonWorkspaceEntity, {
+          shouldSkipEventEmission: true,
+        })
+        .findOneBy({ id: enrollment.personId });
+
+      if (!isDefined(person)) {
+        await enrollmentRepo.update(enrollment.id, {
+          status: 'CANCELED',
+          exitReason: 'PERSON_DELETED',
+          completedAt: new Date(),
+          nextExecutionAt: null,
+        });
+        await this.refreshCampaignProgress({
+          workspaceId: data.workspaceId,
+          campaignId: campaign.id,
+        });
+
+        return;
+      }
+
+      for (
+        let stepIterations = 0;
+        stepIterations < MAX_SYNCHRONOUS_STEPS_PER_JOB;
+        stepIterations++
+      ) {
+        if (!isDefined(currentStepId)) {
+          await this.completeEnrollment({
+            workspaceId: data.workspaceId,
+            enrollment,
+            campaignId: campaign.id,
+            context,
+            stepHistory,
+          });
+
+          return;
+        }
+
+        const step = stepById.get(currentStepId);
+
+        if (!isDefined(step)) {
+          await this.completeEnrollment({
+            workspaceId: data.workspaceId,
+            enrollment,
+            campaignId: campaign.id,
+            context,
+            stepHistory,
+          });
+
+          return;
+        }
+
+        const now = new Date();
+
+        // Phase 1: Per-step delayBefore (shared across actions and condition steps).
+        const hasCompletedDelay =
+          resumedPurpose === 'DELAY' ||
+          resumedPurpose === 'SEND_SLOT' ||
+          currentPhase === 'WAITING_SEND_SLOT' ||
+          currentPhase === 'EXECUTING';
+
+        if (!hasCompletedDelay && step.delayBefore.mode !== 'IMMEDIATE') {
+          const resumeAt = this.scheduleWindowService.computeDelayResumeAt({
+            now,
+            delayBefore: step.delayBefore,
+            schedule,
+          });
+
+          if (resumeAt.getTime() > now.getTime() + IMMEDIATE_SEND_THRESHOLD_MS) {
+            await enrollmentRepo.update(enrollment.id, {
+              status: 'WAITING_DELAY',
+              currentStepId: step.id,
+              currentStepPhase: 'WAITING_DELAY',
+              nextExecutionAt: resumeAt,
+              context,
+              stepHistory,
+            });
+
+            await this.pendingWakeUpService.arm({
+              workspaceId: data.workspaceId,
+              owner: {
+                type: CAMPAIGN_ENROLLMENT_WAKE_UP_OWNER_TYPE,
+                id: enrollment.id,
+                key: `${step.id}:delay`,
+              },
+              condition: {
+                type: 'TIME',
+                resumeAt: resumeAt.toISOString(),
+              },
+              payload: {
+                campaignId: campaign.id,
+                stepId: step.id,
+                purpose: 'DELAY',
+              },
+            });
+
+            return;
+          }
+        }
+
+        // Phase 2: Condition steps evaluate immediately once delayBefore elapses.
+        if (step.type === 'CONDITION') {
+          const enteredAt = now.toISOString();
+          const matchedBranch =
+            await this.conditionEvaluatorService.evaluateConditionStep({
+              step,
+              enrollment,
+              person,
+              schedule,
+            });
+
+          stepHistory.push({
+            stepId: step.id,
+            stepType: step.type,
+            status: 'COMPLETED',
+            enteredAt,
+            finishedAt: new Date().toISOString(),
+            branchId: matchedBranch.id,
+          });
+
+          currentStepId = matchedBranch.nextStepIds[0] ?? null;
+          currentPhase = null;
+          resumedPurpose = undefined;
+
+          await enrollmentRepo.update(enrollment.id, {
+            status: 'ACTIVE',
+            currentStepId,
+            currentStepPhase: null,
+            nextExecutionAt: null,
+            context,
+            stepHistory,
+          });
+
+          continue;
+        }
+
+        // Phase 3: Outbound action steps respect sending windows and per-sender interval pacing.
+        const isResumedForReservedSlot = resumedPurpose === 'SEND_SLOT';
+
+        if (!isResumedForReservedSlot) {
+          const senderKey = this.stepDispatchService.resolveSenderKey(step);
+          const slot = await this.sendPacerService.reserveSlot({
+            workspaceId: data.workspaceId,
+            senderKey,
+            schedule,
+            now,
+          });
+
+          if (!slot.admitted) {
+            await this.armSendSlotWakeUp({
+              workspaceId: data.workspaceId,
+              campaignId: campaign.id,
+              enrollmentId: enrollment.id,
+              stepId: step.id,
+              resumeAt: slot.retryAt,
+              context,
+              stepHistory,
+            });
+
+            return;
+          }
+
+          if (
+            slot.executeAt.getTime() >
+            now.getTime() + IMMEDIATE_SEND_THRESHOLD_MS
+          ) {
+            await this.armSendSlotWakeUp({
+              workspaceId: data.workspaceId,
+              campaignId: campaign.id,
+              enrollmentId: enrollment.id,
+              stepId: step.id,
+              resumeAt: slot.executeAt,
+              context,
+              stepHistory,
+            });
+
+            return;
+          }
+        } else if (
+          !this.scheduleWindowService.isWithinSendingWindow({ now, schedule })
+        ) {
+          // If the reserved slot slipped past the window edge, defer cleanly to next window.
+          const nextWindowAt =
+            this.scheduleWindowService.computeNextEligibleSendTime({
+              now,
+              schedule,
+            });
+
+          await this.armSendSlotWakeUp({
+            workspaceId: data.workspaceId,
+            campaignId: campaign.id,
+            enrollmentId: enrollment.id,
+            stepId: step.id,
+            resumeAt: nextWindowAt,
+            context,
+            stepHistory,
+          });
+
+          return;
+        }
+
+        await enrollmentRepo.update(enrollment.id, {
+          status: 'ACTIVE',
+          currentStepId: step.id,
+          currentStepPhase: 'EXECUTING',
+          nextExecutionAt: null,
+        });
+
+        const enteredAt = new Date().toISOString();
+        const dispatchResult = await this.dispatchOutboundStep({
+          workspaceId: data.workspaceId,
+          campaign,
+          enrollment: { ...enrollment, context },
+          step,
+          person,
+          schedule,
+        });
+
+        if (dispatchResult.outcome === 'DEFER') {
+          await this.armSendSlotWakeUp({
+            workspaceId: data.workspaceId,
+            campaignId: campaign.id,
+            enrollmentId: enrollment.id,
+            stepId: step.id,
+            resumeAt: dispatchResult.retryAt,
+            context,
+            stepHistory,
+          });
+
+          return;
+        }
+
+        if (dispatchResult.outcome === 'FAILED') {
+          stepHistory.push({
+            stepId: step.id,
+            stepType: step.type,
+            status: 'FAILED',
+            enteredAt,
+            finishedAt: new Date().toISOString(),
+            deliveryId: dispatchResult.deliveryId,
+            error: dispatchResult.error,
+          });
+
+          context = {
+            ...context,
+            lastError: dispatchResult.error,
+          };
+
+          await enrollmentRepo.update(enrollment.id, {
+            status: 'FAILED',
+            currentStepId: step.id,
+            currentStepPhase: null,
+            completedAt: new Date(),
+            nextExecutionAt: null,
+            exitReason: 'STEP_FAILED',
+            context,
+            stepHistory,
+          });
+
+          await this.refreshCampaignProgress({
+            workspaceId: data.workspaceId,
+            campaignId: campaign.id,
+          });
+
+          return;
+        }
+
+        if (dispatchResult.outcome === 'SKIPPED') {
+          stepHistory.push({
+            stepId: step.id,
+            stepType: step.type,
+            status: 'SKIPPED',
+            enteredAt,
+            finishedAt: new Date().toISOString(),
+            deliveryId: dispatchResult.deliveryId,
+            error: dispatchResult.reason,
+          });
+
+          if (!dispatchResult.continueSequence) {
+            await enrollmentRepo.update(enrollment.id, {
+              status:
+                dispatchResult.reason === 'SUPPRESSED'
+                  ? 'EXITED_UNSUBSCRIBED'
+                  : 'COMPLETED',
+              currentStepId: step.id,
+              currentStepPhase: null,
+              completedAt: new Date(),
+              nextExecutionAt: null,
+              exitReason: dispatchResult.reason,
+              context,
+              stepHistory,
+            });
+            await this.refreshCampaignProgress({
+              workspaceId: data.workspaceId,
+              campaignId: campaign.id,
+            });
+
+            return;
+          }
+        } else {
+          if (
+            isDefined(dispatchResult.headerMessageId) ||
+            isDefined(dispatchResult.messageThreadId)
+          ) {
+            context = {
+              ...context,
+              stepThreads: {
+                ...context.stepThreads,
+                [step.id]: {
+                  messageId: dispatchResult.messageId ?? null,
+                  headerMessageId: dispatchResult.headerMessageId ?? null,
+                  messageThreadId: dispatchResult.messageThreadId ?? null,
+                },
+              },
+            };
+          }
+
+          stepHistory.push({
+            stepId: step.id,
+            stepType: step.type,
+            status: 'COMPLETED',
+            enteredAt,
+            finishedAt: new Date().toISOString(),
+            deliveryId: dispatchResult.deliveryId,
+          });
+        }
+
+        currentStepId = step.nextStepIds[0] ?? null;
+        currentPhase = null;
+        resumedPurpose = undefined;
+
+        await enrollmentRepo.update(enrollment.id, {
+          status: 'ACTIVE',
+          currentStepId,
+          currentStepPhase: null,
+          nextExecutionAt: null,
+          context,
+          stepHistory,
+        });
+
+        await this.statisticsService
+          .scheduleRefresh({
+            workspaceId: data.workspaceId,
+            campaignId: campaign.id,
+          })
+          .catch(() => undefined);
+      }
+
+      // Yield after MAX_SYNCHRONOUS_STEPS_PER_JOB to prevent starving other workspaces.
+      await this.campaignStepQueueService.add<AdvanceCampaignEnrollmentJobData>(
+        ADVANCE_CAMPAIGN_ENROLLMENT_JOB,
+        {
+          workspaceId: data.workspaceId,
+          enrollmentId: enrollment.id,
+        },
+        { isWorkspaceJob: true, workspaceId: data.workspaceId, retryLimit: 3 },
+      );
+    }, authContext);
+  }
+
+  private async dispatchOutboundStep({
+    workspaceId,
+    campaign,
+    enrollment,
+    step,
+    person,
+    schedule,
+  }: {
+    workspaceId: string;
+    campaign: MessageCampaignWorkspaceEntity;
+    enrollment: CampaignEnrollmentWorkspaceEntity;
+    step: Exclude<CampaignStep, { type: 'CONDITION' }>;
+    person: PersonWorkspaceEntity;
+    schedule: CampaignSendingSchedule;
+  }) {
+    switch (step.type) {
+      case 'SEND_EMAIL':
+        return this.stepDispatchService.dispatchSendEmailStep({
+          workspaceId,
+          campaign,
+          enrollment,
+          step,
+          person,
+          schedule,
+        });
+
+      case 'SEND_LINKEDIN_CONNECTION':
+        return this.stepDispatchService.dispatchLinkedInConnectionStep({
+          workspaceId,
+          campaign,
+          enrollment,
+          step,
+          person,
+          schedule,
+        });
+
+      case 'SEND_LINKEDIN_DM':
+        return this.stepDispatchService.dispatchLinkedInDmStep({
+          workspaceId,
+          campaign,
+          enrollment,
+          step,
+          person,
+          schedule,
+        });
+    }
+  }
+
+  private async armSendSlotWakeUp({
+    workspaceId,
+    campaignId,
+    enrollmentId,
+    stepId,
+    resumeAt,
+    context,
+    stepHistory,
+  }: {
+    workspaceId: string;
+    campaignId: string;
+    enrollmentId: string;
+    stepId: string;
+    resumeAt: Date;
+    context: CampaignEnrollmentContext;
+    stepHistory: CampaignEnrollmentStepHistoryEntry[];
+  }): Promise<void> {
+    await this.workspaceOrmManager
+      .getRepositoryWithoutPermissionChecks(CampaignEnrollmentWorkspaceEntity, {
+        shouldSkipEventEmission: true,
+      })
+      .update(enrollmentId, {
+        status: 'WAITING_SEND_SLOT',
+        currentStepId: stepId,
+        currentStepPhase: 'WAITING_SEND_SLOT',
+        nextExecutionAt: resumeAt,
+        context,
+        stepHistory,
+      });
+
+    await this.pendingWakeUpService.arm({
+      workspaceId,
+      owner: {
+        type: CAMPAIGN_ENROLLMENT_WAKE_UP_OWNER_TYPE,
+        id: enrollmentId,
+        key: `${stepId}:slot`,
+      },
+      condition: {
+        type: 'TIME',
+        resumeAt: resumeAt.toISOString(),
+      },
+      payload: {
+        campaignId,
+        stepId,
+        purpose: 'SEND_SLOT',
+      },
+    });
+  }
+
+  private async completeEnrollment({
+    workspaceId,
+    enrollment,
+    campaignId,
+    context,
+    stepHistory,
+  }: {
+    workspaceId: string;
+    enrollment: CampaignEnrollmentWorkspaceEntity;
+    campaignId: string;
+    context?: CampaignEnrollmentContext;
+    stepHistory?: CampaignEnrollmentStepHistoryEntry[];
+  }): Promise<void> {
+    await this.workspaceOrmManager
+      .getRepositoryWithoutPermissionChecks(CampaignEnrollmentWorkspaceEntity, {
+        shouldSkipEventEmission: true,
+      })
+      .update(enrollment.id, {
+        status: 'COMPLETED',
+        currentStepId: null,
+        currentStepPhase: null,
+        completedAt: new Date(),
+        nextExecutionAt: null,
+        ...(isDefined(context) ? { context } : {}),
+        ...(isDefined(stepHistory) ? { stepHistory } : {}),
+      });
+
+    await this.refreshCampaignProgress({ workspaceId, campaignId });
+  }
+
+  async refreshCampaignProgress({
+    workspaceId,
+    campaignId,
+  }: {
+    workspaceId: string;
+    campaignId: string;
+  }): Promise<void> {
+    const enrollmentRepo =
+      this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(
+        CampaignEnrollmentWorkspaceEntity,
+        { shouldSkipEventEmission: true },
+      );
+
+    const hasRemaining = await enrollmentRepo.existsBy({
+      campaignId,
+      status: In(NON_TERMINAL_ENROLLMENT_STATUSES),
+    });
+
+    const enrollments = await enrollmentRepo.find({
+      where: { campaignId },
+      select: ['status', 'repliedAt'],
+    });
+
+    const enrolledCount = enrollments.length;
+    const activeEnrollmentCount = enrollments.filter((row) =>
+      NON_TERMINAL_ENROLLMENT_STATUSES.includes(row.status),
+    ).length;
+    const completedEnrollmentCount = enrollments.filter(
+      (row) => row.status === 'COMPLETED',
+    ).length;
+    const repliedCount = enrollments.filter(
+      (row) => isDefined(row.repliedAt) || row.status === 'EXITED_REPLIED',
+    ).length;
+    const unsubscribedCount = enrollments.filter(
+      (row) => row.status === 'EXITED_UNSUBSCRIBED',
+    ).length;
+    const replyRate =
+      enrolledCount > 0 ? Math.round((repliedCount / enrolledCount) * 1000) / 10 : 0;
+
+    const campaignRepo =
+      this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(
+        MessageCampaignWorkspaceEntity,
+        { shouldSkipEventEmission: true },
+      );
+
+    await campaignRepo.update(campaignId, {
+      enrolledCount,
+      activeEnrollmentCount,
+      completedEnrollmentCount,
+      repliedCount,
+      replyRate,
+      unsubscribedCount,
+      ...(!hasRemaining && enrolledCount > 0
+        ? {
+            status: MessageCampaignStatus.COMPLETED,
+            sentAt: new Date(),
+          }
+        : {}),
+    });
+
+    await this.statisticsService
+      .scheduleRefresh({ workspaceId, campaignId })
+      .catch((error) => {
+        this.logger.warn(
+          `Failed scheduling stats refresh for sequence campaign ${campaignId}: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+      });
+  }
+}
