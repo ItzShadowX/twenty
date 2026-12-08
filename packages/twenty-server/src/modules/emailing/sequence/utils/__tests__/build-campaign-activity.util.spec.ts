@@ -1,0 +1,108 @@
+import { type CampaignSequenceDefinition } from 'twenty-shared/types';
+
+import { buildCampaignActivity } from 'src/modules/emailing/sequence/utils/build-campaign-activity.util';
+import { type CampaignDeliveryWorkspaceEntity } from 'src/modules/emailing/standard-objects/campaign-delivery.workspace-entity';
+import { type CampaignEnrollmentWorkspaceEntity } from 'src/modules/emailing/standard-objects/campaign-enrollment.workspace-entity';
+
+const at = (minute: number) => new Date(Date.UTC(2026, 0, 1, 0, minute));
+
+const sequence = {
+  schemaVersion: 1,
+  entryStepId: 'email',
+  steps: [
+    { id: 'email', name: 'Intro email', type: 'SEND_EMAIL' },
+    { id: 'form', name: 'Qualify', type: 'WORKFLOW_ACTION' },
+    {
+      id: 'condition',
+      name: 'Replied',
+      type: 'CONDITION',
+      settings: {
+        branches: [
+          { id: 'yes', predicate: { kind: 'REPLIED' } },
+          { id: 'no', predicate: { kind: 'ELSE' } },
+        ],
+      },
+    },
+  ],
+} as unknown as CampaignSequenceDefinition;
+
+const delivery = {
+  id: 'delivery',
+  personId: 'person',
+  stepId: 'email',
+  state: 'SENT',
+  sentAt: at(1),
+  openedAt: at(4),
+} as CampaignDeliveryWorkspaceEntity;
+
+const enrollment = {
+  id: 'enrollment',
+  personId: 'person',
+  status: 'WAITING_DELAY',
+  enrolledAt: at(0),
+  completedAt: null,
+  stepHistory: [
+    {
+      stepId: 'email',
+      status: 'COMPLETED',
+      deliveryId: 'delivery',
+      finishedAt: at(1).toISOString(),
+    },
+    {
+      stepId: 'condition',
+      status: 'COMPLETED',
+      branchId: 'no',
+      finishedAt: at(2).toISOString(),
+    },
+  ],
+  context: {
+    stepThreads: {},
+    pendingWorkflowRun: {
+      stepId: 'form',
+      workflowRunId: 'run',
+      pollCount: 3,
+      startedAt: at(3).toISOString(),
+    },
+  },
+} as unknown as CampaignEnrollmentWorkspaceEntity;
+
+describe('buildCampaignActivity', () => {
+  it('merges deliveries and step history, newest first, without repeats', () => {
+    const activity = buildCampaignActivity({
+      sequence,
+      enrollments: [enrollment],
+      deliveries: [delivery],
+      limit: 10,
+    });
+
+    expect(
+      activity.map(({ type, stepName }) => [type, stepName]),
+    ).toStrictEqual([
+      ['OPENED', 'Intro email'],
+      ['WAITING', 'Qualify'],
+      ['CONDITION_NOT_MET', 'Replied'],
+      ['SENT', 'Intro email'],
+      ['ENROLLED', null],
+    ]);
+    expect(activity[1].workflowRunId).toBe('run');
+  });
+
+  it('reports how a contact left the campaign', () => {
+    const activity = buildCampaignActivity({
+      sequence,
+      enrollments: [
+        {
+          ...enrollment,
+          status: 'EXITED_REPLIED',
+          completedAt: at(9),
+        },
+      ],
+      deliveries: [],
+      limit: 1,
+    });
+
+    expect(activity).toStrictEqual([
+      expect.objectContaining({ type: 'EXITED', detail: 'EXITED_REPLIED' }),
+    ]);
+  });
+});

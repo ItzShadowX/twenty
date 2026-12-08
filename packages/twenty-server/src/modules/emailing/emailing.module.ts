@@ -84,6 +84,7 @@ import { CampaignScheduleWindowService } from 'src/modules/emailing/sequence/ser
 import { CampaignSendPacerService } from 'src/modules/emailing/sequence/services/campaign-send-pacer.service';
 import { CampaignSequenceExecutionService } from 'src/modules/emailing/sequence/services/campaign-sequence-execution.service';
 import { CampaignSequenceLifecycleService } from 'src/modules/emailing/sequence/services/campaign-sequence-lifecycle.service';
+import { CampaignSequenceReportService } from 'src/modules/emailing/sequence/services/campaign-sequence-report.service';
 import { CampaignStepDispatchService } from 'src/modules/emailing/sequence/services/campaign-step-dispatch.service';
 import { CampaignWorkflowActionService } from 'src/modules/emailing/sequence/services/campaign-workflow-action.service';
 import { WorkflowVersionValidationModule } from 'src/modules/workflow/workflow-builder/workflow-validation/workflow-version-validation.module';
@@ -172,6 +173,7 @@ import { WorkflowRunModule } from 'src/modules/workflow/workflow-runner/workflow
     CampaignWorkflowActionService,
     CampaignSequenceExecutionService,
     CampaignSequenceLifecycleService,
+    CampaignSequenceReportService,
     CampaignEnrollmentWakeUpHandler,
     CampaignEngagementSignalService,
     {

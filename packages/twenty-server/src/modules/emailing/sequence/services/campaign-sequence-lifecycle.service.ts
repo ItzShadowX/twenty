@@ -4,6 +4,7 @@ import { msg } from '@lingui/core/macro';
 import {
   type CampaignEnrollmentStarter,
   type CampaignEnrollmentStatus,
+  type CampaignLaunchCheck,
   type CampaignSendingSchedule,
   type CampaignSequenceDefinition,
   type CampaignStepMetrics,
@@ -32,6 +33,7 @@ import { CoreWorkflowListService } from 'src/engine/core-modules/workflow/servic
 import { CoreWorkflowMutationWorkspaceService } from 'src/engine/core-modules/workflow/services/core-workflow-mutation.workspace-service';
 import { CoreWorkflowVersionMutationWorkspaceService } from 'src/engine/core-modules/workflow/services/core-workflow-version-mutation.workspace-service';
 import { type WorkflowAction } from 'src/modules/workflow/workflow-executor/workflow-actions/types/workflow-action.type';
+import { CustomException } from 'src/utils/custom-exception';
 import { type WorkflowTrigger } from 'src/modules/workflow/workflow-trigger/types/workflow-trigger.type';
 
 import { CacheLockService } from 'src/engine/core-modules/cache-lock/cache-lock.service';
@@ -503,36 +505,17 @@ export class CampaignSequenceLifecycleService {
         );
       }
 
-      if (!isDefined(campaign.listId)) {
-        throw buildCampaignNotReadyException(
-          'Select an audience list before launching the campaign',
-        );
+      const { recipientCount, schedule, issues } =
+        await this.inspectAudienceAndSchedule(campaign);
+
+      if (issues.length > 0) {
+        throw buildCampaignNotReadyException(issues[0]);
       }
 
       const sequence = await this.compileSequenceOrThrow({
         workspaceId,
         campaign,
       });
-
-      const schedule =
-        campaign.sendingSchedule ?? buildDefaultCampaignSendingSchedule('UTC');
-      const scheduleIssues = validateCampaignSendingSchedule(schedule);
-
-      if (scheduleIssues.length > 0) {
-        throw buildCampaignNotReadyException(
-          scheduleIssues.map((issue) => issue.message).join('; '),
-        );
-      }
-
-      const listMemberCount = await this.workspaceOrmManager
-        .getRepositoryWithoutPermissionChecks(MessageListMemberWorkspaceEntity)
-        .countBy({ listId: campaign.listId });
-
-      if (listMemberCount === 0) {
-        throw buildCampaignNotReadyException(
-          'Selected audience list has no recipients',
-        );
-      }
 
       const isFutureSchedule =
         isDefined(scheduledAt) && scheduledAt.getTime() > Date.now() + 5_000;
@@ -571,9 +554,81 @@ export class CampaignSequenceLifecycleService {
       return {
         campaignId: campaign.id,
         status: nextStatus,
-        enrolledCount: listMemberCount,
+        enrolledCount: recipientCount,
       };
     }, authContext);
+  }
+
+  async getLaunchCheck({
+    workspaceId,
+    campaignId,
+  }: {
+    workspaceId: string;
+    campaignId: string;
+  }): Promise<CampaignLaunchCheck> {
+    return this.workspaceOrmManager.executeInWorkspaceContext(async () => {
+      const campaign = await this.workspaceOrmManager
+        .getRepositoryWithoutPermissionChecks(MessageCampaignWorkspaceEntity)
+        .findOneBy({ id: campaignId });
+
+      if (!isDefined(campaign)) {
+        throw new EmailingDomainException(
+          `Campaign ${campaignId} not found`,
+          EmailingDomainExceptionCode.MESSAGE_CAMPAIGN_NOT_FOUND,
+        );
+      }
+
+      const { recipientCount, issues } =
+        await this.inspectAudienceAndSchedule(campaign);
+
+      try {
+        const sequence = await this.compileSequenceOrThrow({
+          workspaceId,
+          campaign,
+        });
+
+        return { recipientCount, stepCount: sequence.steps.length, issues };
+      } catch (error) {
+        if (!(error instanceof CustomException)) {
+          throw error;
+        }
+
+        return {
+          recipientCount,
+          stepCount: 0,
+          issues: [...issues, ...error.message.split('; ')],
+        };
+      }
+    }, buildSystemAuthContext(workspaceId));
+  }
+
+  private async inspectAudienceAndSchedule(
+    campaign: MessageCampaignWorkspaceEntity,
+  ): Promise<{
+    recipientCount: number;
+    schedule: CampaignSendingSchedule;
+    issues: string[];
+  }> {
+    const schedule =
+      campaign.sendingSchedule ?? buildDefaultCampaignSendingSchedule('UTC');
+    const recipientCount = isDefined(campaign.listId)
+      ? await this.workspaceOrmManager
+          .getRepositoryWithoutPermissionChecks(
+            MessageListMemberWorkspaceEntity,
+          )
+          .countBy({ listId: campaign.listId })
+      : 0;
+    const issues = validateCampaignSendingSchedule(schedule).map(
+      (issue) => issue.message,
+    );
+
+    if (!isDefined(campaign.listId)) {
+      issues.unshift('Select an audience list before launching the campaign');
+    } else if (recipientCount === 0) {
+      issues.unshift('Selected audience list has no recipients');
+    }
+
+    return { recipientCount, schedule, issues };
   }
 
   async materializeEnrollments(
@@ -1158,6 +1213,17 @@ export class CampaignSequenceLifecycleService {
                 entry.branchId,
                 (branchMap.get(entry.branchId) ?? 0) + 1,
               );
+            }
+          }
+
+          // Failures with a delivery are counted from the delivery below.
+          const metric = metricsByStepId.get(entry.stepId);
+
+          if (isDefined(metric) && !isDefined(entry.deliveryId)) {
+            if (entry.status === 'FAILED') {
+              metric.failedCount += 1;
+            } else if (entry.status === 'SKIPPED') {
+              metric.skippedCount += 1;
             }
           }
         }

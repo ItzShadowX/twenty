@@ -232,6 +232,7 @@ export type CampaignPendingWorkflowRun = {
   stepId: string;
   workflowRunId: string;
   pollCount: number;
+  startedAt?: string;
 };
 
 export type CampaignEnrollmentContext = {
@@ -273,4 +274,58 @@ export type CampaignStepMetrics = {
   failedCount: number;
   skippedCount: number;
   branches: CampaignBranchMetrics[];
+};
+
+export type CampaignOverviewStep = {
+  stepId: string;
+  name: string;
+  type: CampaignStepType;
+  reachedCount: number;
+  waitingCount: number;
+  sentCount: number;
+  openedCount: number;
+  clickedCount: number;
+  repliedCount: number;
+  failedCount: number;
+};
+
+export type CampaignOverview = {
+  enrolledCount: number;
+  inProgressCount: number;
+  completedCount: number;
+  repliedCount: number;
+  steps: CampaignOverviewStep[];
+};
+
+export type CampaignActivityType =
+  | 'ENROLLED'
+  | 'SENT'
+  | 'OPENED'
+  | 'CLICKED'
+  | 'REPLIED'
+  | 'CONNECTION_ACCEPTED'
+  | 'BOUNCED'
+  | 'COMPLETED'
+  | 'SKIPPED'
+  | 'FAILED'
+  | 'CONDITION_MET'
+  | 'CONDITION_NOT_MET'
+  | 'WAITING'
+  | 'FINISHED'
+  | 'EXITED';
+
+export type CampaignActivityEvent = {
+  id: string;
+  personId: string;
+  type: CampaignActivityType;
+  occurredAt: string;
+  stepName: string | null;
+  detail: string | null;
+  workflowRunId: string | null;
+};
+
+export type CampaignLaunchCheck = {
+  recipientCount: number;
+  stepCount: number;
+  issues: string[];
 };

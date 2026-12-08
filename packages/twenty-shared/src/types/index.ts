@@ -69,6 +69,11 @@ export type {
   CampaignEnrollmentStepHistoryEntry,
   CampaignBranchMetrics,
   CampaignStepMetrics,
+  CampaignOverviewStep,
+  CampaignOverview,
+  CampaignActivityType,
+  CampaignActivityEvent,
+  CampaignLaunchCheck,
 } from './CampaignSequence';
 export type { CommandMenuConfirmationModalResult } from './CommandMenuConfirmationModalResult';
 export type { CommandMenuConfirmationModalResultBrowserEventDetail } from './CommandMenuConfirmationModalResultBrowserEventDetail';

@@ -39,7 +39,9 @@ export const useCampaignSequenceActions = () => {
     }>(ENSURE_MESSAGE_CAMPAIGN_WORKFLOW);
   const [saveMutation, { loading: isSaving }] = useMutation<{
     saveMessageCampaignSequence: ActionOutput;
-  }>(SAVE_MESSAGE_CAMPAIGN_SEQUENCE);
+  }>(SAVE_MESSAGE_CAMPAIGN_SEQUENCE, {
+    refetchQueries: ['MessageCampaignLaunchCheck'],
+  });
   const [launchMutation, { loading: isLaunching }] = useMutation<{
     launchMessageCampaignSequence: ActionOutput;
   }>(LAUNCH_MESSAGE_CAMPAIGN_SEQUENCE);

@@ -3,8 +3,10 @@ import { Field, InputType, Int, ObjectType } from '@nestjs/graphql';
 import { IsDate, IsOptional, IsUUID } from 'class-validator';
 import GraphQLJSON from 'graphql-type-json';
 import {
+  type CampaignActivityType,
   type CampaignSendingSchedule,
   type CampaignSequenceDefinition,
+  type CampaignStepType,
 } from 'twenty-shared/types';
 
 import { UUIDScalarType } from 'src/engine/api/graphql/workspace-schema-builder/graphql-types/scalars';
@@ -156,4 +158,91 @@ export class CampaignEnrollmentItemDTO {
 
   @Field(() => GraphQLJSON, { nullable: true })
   stepHistory: unknown;
+}
+
+@ObjectType('CampaignOverviewStep')
+export class CampaignOverviewStepDTO {
+  @Field(() => String)
+  stepId: string;
+
+  @Field(() => String)
+  name: string;
+
+  @Field(() => String)
+  type: CampaignStepType;
+
+  @Field(() => Int)
+  reachedCount: number;
+
+  @Field(() => Int)
+  waitingCount: number;
+
+  @Field(() => Int)
+  sentCount: number;
+
+  @Field(() => Int)
+  openedCount: number;
+
+  @Field(() => Int)
+  clickedCount: number;
+
+  @Field(() => Int)
+  repliedCount: number;
+
+  @Field(() => Int)
+  failedCount: number;
+}
+
+@ObjectType('CampaignOverview')
+export class CampaignOverviewDTO {
+  @Field(() => Int)
+  enrolledCount: number;
+
+  @Field(() => Int)
+  inProgressCount: number;
+
+  @Field(() => Int)
+  completedCount: number;
+
+  @Field(() => Int)
+  repliedCount: number;
+
+  @Field(() => [CampaignOverviewStepDTO])
+  steps: CampaignOverviewStepDTO[];
+}
+
+@ObjectType('CampaignActivityEvent')
+export class CampaignActivityEventDTO {
+  @Field(() => String)
+  id: string;
+
+  @Field(() => UUIDScalarType)
+  personId: string;
+
+  @Field(() => String)
+  type: CampaignActivityType;
+
+  @Field(() => Date)
+  occurredAt: Date;
+
+  @Field(() => String, { nullable: true })
+  stepName: string | null;
+
+  @Field(() => String, { nullable: true })
+  detail: string | null;
+
+  @Field(() => UUIDScalarType, { nullable: true })
+  workflowRunId: string | null;
+}
+
+@ObjectType('CampaignLaunchCheck')
+export class CampaignLaunchCheckDTO {
+  @Field(() => Int)
+  recipientCount: number;
+
+  @Field(() => Int)
+  stepCount: number;
+
+  @Field(() => [String])
+  issues: string[];
 }

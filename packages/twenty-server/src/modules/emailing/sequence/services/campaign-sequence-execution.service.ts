@@ -738,7 +738,13 @@ export class CampaignSequenceExecutionService {
         nextExecutionAt: resumeAt,
         context: {
           ...context,
-          pendingWorkflowRun: { stepId, workflowRunId, pollCount },
+          pendingWorkflowRun: {
+            stepId,
+            workflowRunId,
+            pollCount,
+            startedAt:
+              context.pendingWorkflowRun?.startedAt ?? new Date().toISOString(),
+          },
         },
         stepHistory,
       });
@@ -894,7 +900,13 @@ export class CampaignSequenceExecutionService {
     });
 
     if (!hasRemaining && enrolledCount > 0) {
-      await campaignRepo.update(
+      // Emits so an open campaign page sees it complete.
+      const completionRepo =
+        this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(
+          MessageCampaignWorkspaceEntity,
+        );
+
+      await completionRepo.update(
         {
           id: campaignId,
           status: In([

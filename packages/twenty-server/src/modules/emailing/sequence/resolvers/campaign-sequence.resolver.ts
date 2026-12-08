@@ -22,7 +22,10 @@ import { MESSAGE_CAMPAIGN_READ_ACCESS_POLICY } from 'src/modules/emailing/consta
 import { MESSAGE_CAMPAIGN_SEND_ACCESS_POLICY } from 'src/modules/emailing/constants/message-campaign-send-access-policy.constant';
 import { MESSAGE_CAMPAIGN_WRITE_ACCESS_POLICY } from 'src/modules/emailing/constants/message-campaign-write-access-policy.constant';
 import {
+  CampaignActivityEventDTO,
   CampaignEnrollmentItemDTO,
+  CampaignLaunchCheckDTO,
+  CampaignOverviewDTO,
   CampaignSequenceActionOutputDTO,
   CampaignStepMetricsDTO,
   EnsureMessageCampaignWorkflowOutputDTO,
@@ -32,6 +35,7 @@ import {
   StopCampaignEnrollmentInput,
 } from 'src/modules/emailing/sequence/dtos/campaign-sequence.dto';
 import { CampaignSequenceLifecycleService } from 'src/modules/emailing/sequence/services/campaign-sequence-lifecycle.service';
+import { CampaignSequenceReportService } from 'src/modules/emailing/sequence/services/campaign-sequence-report.service';
 import { CampaignEnrollmentWorkspaceEntity } from 'src/modules/emailing/standard-objects/campaign-enrollment.workspace-entity';
 
 @UseFilters(
@@ -45,6 +49,7 @@ import { CampaignEnrollmentWorkspaceEntity } from 'src/modules/emailing/standard
 export class CampaignSequenceResolver {
   constructor(
     private readonly lifecycleService: CampaignSequenceLifecycleService,
+    private readonly reportService: CampaignSequenceReportService,
     private readonly workspaceOrmManager: WorkspaceOrmManager,
   ) {}
 
@@ -156,6 +161,42 @@ export class CampaignSequenceResolver {
     });
   }
 
+  @Query(() => CampaignOverviewDTO)
+  @UseGuards(AccessPolicyGuard(MESSAGE_CAMPAIGN_READ_ACCESS_POLICY))
+  async messageCampaignOverview(
+    @Args('campaignId', { type: () => UUIDScalarType }) campaignId: string,
+    @AuthWorkspace() currentWorkspace: WorkspaceEntity,
+  ): Promise<CampaignOverviewDTO> {
+    return this.reportService.getOverview({
+      workspaceId: currentWorkspace.id,
+      campaignId,
+    });
+  }
+
+  @Query(() => [CampaignActivityEventDTO])
+  @UseGuards(AccessPolicyGuard(MESSAGE_CAMPAIGN_READ_ACCESS_POLICY))
+  async messageCampaignActivity(
+    @Args('campaignId', { type: () => UUIDScalarType }) campaignId: string,
+    @AuthWorkspace() currentWorkspace: WorkspaceEntity,
+  ): Promise<CampaignActivityEventDTO[]> {
+    return this.reportService.getActivity({
+      workspaceId: currentWorkspace.id,
+      campaignId,
+    });
+  }
+
+  @Query(() => CampaignLaunchCheckDTO)
+  @UseGuards(AccessPolicyGuard(MESSAGE_CAMPAIGN_READ_ACCESS_POLICY))
+  async messageCampaignLaunchCheck(
+    @Args('campaignId', { type: () => UUIDScalarType }) campaignId: string,
+    @AuthWorkspace() currentWorkspace: WorkspaceEntity,
+  ): Promise<CampaignLaunchCheckDTO> {
+    return this.lifecycleService.getLaunchCheck({
+      workspaceId: currentWorkspace.id,
+      campaignId,
+    });
+  }
+
   @Query(() => [CampaignEnrollmentItemDTO])
   @UseGuards(AccessPolicyGuard(MESSAGE_CAMPAIGN_READ_ACCESS_POLICY))
   async messageCampaignEnrollments(
@@ -177,7 +218,11 @@ export class CampaignSequenceResolver {
           where: {
             campaignId,
             ...(isDefined(stepId) ? { currentStepId: stepId } : {}),
-            ...(isDefined(status) ? { status: status as CampaignEnrollmentWorkspaceEntity['status'] } : {}),
+            ...(isDefined(status)
+              ? {
+                  status: status as CampaignEnrollmentWorkspaceEntity['status'],
+                }
+              : {}),
           },
           order: { updatedAt: 'DESC' },
           take: Math.min(limit ?? 100, 500),

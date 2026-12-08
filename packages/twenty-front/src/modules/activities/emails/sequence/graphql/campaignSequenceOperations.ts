@@ -95,3 +95,50 @@ export const GET_MESSAGE_CAMPAIGN_STEP_METRICS = gql`
     }
   }
 `;
+
+export const GET_MESSAGE_CAMPAIGN_OVERVIEW = gql`
+  query MessageCampaignOverview($campaignId: UUID!) {
+    messageCampaignOverview(campaignId: $campaignId) {
+      enrolledCount
+      inProgressCount
+      completedCount
+      repliedCount
+      steps {
+        stepId
+        name
+        type
+        reachedCount
+        waitingCount
+        sentCount
+        openedCount
+        clickedCount
+        repliedCount
+        failedCount
+      }
+    }
+  }
+`;
+
+export const GET_MESSAGE_CAMPAIGN_ACTIVITY = gql`
+  query MessageCampaignActivity($campaignId: UUID!) {
+    messageCampaignActivity(campaignId: $campaignId) {
+      id
+      personId
+      type
+      occurredAt
+      stepName
+      detail
+      workflowRunId
+    }
+  }
+`;
+
+export const GET_MESSAGE_CAMPAIGN_LAUNCH_CHECK = gql`
+  query MessageCampaignLaunchCheck($campaignId: UUID!) {
+    messageCampaignLaunchCheck(campaignId: $campaignId) {
+      recipientCount
+      stepCount
+      issues
+    }
+  }
+`;
