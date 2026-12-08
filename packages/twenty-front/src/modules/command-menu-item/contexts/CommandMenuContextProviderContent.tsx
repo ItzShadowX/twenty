@@ -36,6 +36,14 @@ const INBOX_HEADER_UNPINNED_COMMANDS = new Set<EngineComponentKey>([
   EngineComponentKey.REMOVE_FROM_FAVORITES,
 ]);
 
+const LEGACY_SINGLE_MESSAGE_CAMPAIGN_COMMANDS = new Set<EngineComponentKey>([
+  EngineComponentKey.SEND_MESSAGE_CAMPAIGN,
+  EngineComponentKey.SEND_MESSAGE_CAMPAIGN_TEST,
+  EngineComponentKey.EMAIL_BLOCK_SETTINGS,
+  EngineComponentKey.EMAIL_PAGE_STYLE,
+  EngineComponentKey.CANCEL_MESSAGE_CAMPAIGN,
+]);
+
 const WORKSPACE_DEFINITION_COMMANDS = new Set<EngineComponentKey>([
   EngineComponentKey.ADD_TO_FAVORITES,
   EngineComponentKey.REMOVE_FROM_FAVORITES,
@@ -112,7 +120,20 @@ export const CommandMenuContextProviderContent = ({
         StandardObjectNameSingular.AgentChatThread &&
       (commandMenuContextApi.featureFlags.IS_AI_CHAT_INBOX_ENABLED ?? false);
 
+    const isSequenceMessageCampaignSelection =
+      commandMenuContextApi.objectMetadataItem.nameSingular ===
+        StandardObjectNameSingular.MessageCampaign &&
+      commandMenuContextApiForAvailability.selectedRecords.some(
+        (record) =>
+          record.mode !== 'SINGLE_MESSAGE' || record.status === 'DRAFT',
+      );
+
     const contextCommandMenuItems = commandMenuItemsToDisplay
+      .filter(
+        (item) =>
+          !isSequenceMessageCampaignSelection ||
+          !LEGACY_SINGLE_MESSAGE_CAMPAIGN_COMMANDS.has(item.engineComponentKey),
+      )
       .filter(
         (item) =>
           !isCoreWorkflowIndex ||

@@ -11,7 +11,7 @@ export const buildCampaignDeliveryStandardFlatIndexMetadatas = (
     ...args,
     context: {
       indexName: 'campaignPersonUniqueIndex',
-      relatedFieldNames: ['campaignId', 'personId'],
+      relatedFieldNames: ['campaignId', 'personId', 'stepId'],
       isUnique: true,
       indexWhereClause: null,
     },
@@ -49,6 +49,42 @@ export const buildCampaignDeliveryStandardFlatIndexMetadatas = (
       indexName: 'providerMessageIdUniqueIndex',
       relatedFieldNames: ['providerMessageId'],
       isUnique: true,
+      indexWhereClause: null,
+    },
+  }),
+  enrollmentStepIndex: createStandardIndexFlatMetadata({
+    ...args,
+    context: {
+      indexName: 'enrollmentStepIndex',
+      relatedFieldNames: ['enrollmentId', 'stepId'],
+      isUnique: false,
+      indexWhereClause: null,
+    },
+  }),
+  headerMessageIdIndex: createStandardIndexFlatMetadata({
+    ...args,
+    context: {
+      indexName: 'headerMessageIdIndex',
+      relatedFieldNames: ['headerMessageId'],
+      isUnique: false,
+      indexWhereClause: null,
+    },
+  }),
+  messageThreadIdIndex: createStandardIndexFlatMetadata({
+    ...args,
+    context: {
+      indexName: 'messageThreadIdIndex',
+      relatedFieldNames: ['messageThreadId'],
+      isUnique: false,
+      indexWhereClause: null,
+    },
+  }),
+  linkedInPendingAcceptanceIndex: createStandardIndexFlatMetadata({
+    ...args,
+    context: {
+      indexName: 'linkedInPendingAcceptanceIndex',
+      relatedFieldNames: ['channel', 'state', 'acceptedAt'],
+      isUnique: false,
       indexWhereClause: null,
     },
   }),

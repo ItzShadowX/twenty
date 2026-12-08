@@ -1,4 +1,9 @@
-import { type MessageCampaignStatus } from 'twenty-shared/types';
+import {
+  type CampaignMode,
+  type CampaignSendingSchedule,
+  type CampaignSequenceDefinition,
+  type MessageCampaignStatus,
+} from 'twenty-shared/types';
 
 export type MessageCampaign = {
   __typename: 'MessageCampaign';
@@ -10,6 +15,12 @@ export type MessageCampaign = {
   unsubscribeTopicId: string | null;
   listId: string | null;
   status: MessageCampaignStatus;
+  mode?: CampaignMode | null;
+  coreWorkflowId?: string | null;
+  sequenceDefinition?: CampaignSequenceDefinition | null;
+  publishedSequenceDefinition?: CampaignSequenceDefinition | null;
+  sequenceVersionNumber?: number | null;
+  sendingSchedule?: CampaignSendingSchedule | null;
   scheduledAt: string | null;
   sentAt: string | null;
   sentCount: number;
@@ -22,4 +33,10 @@ export type MessageCampaign = {
   clickRate: number;
   uniqueOpenCount: number;
   openRate: number;
+  enrolledCount?: number;
+  activeEnrollmentCount?: number;
+  completedEnrollmentCount?: number;
+  repliedCount?: number;
+  replyRate?: number;
+  unsubscribedCount?: number;
 };

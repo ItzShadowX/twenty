@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { campaignConditionPredicateSchema } from '@/utils/campaign/campaign-sequence-schema';
 import { baseWorkflowActionSettingsSchema } from './base-workflow-action-settings-schema';
 import { stepFilterGroupSchema } from './step-filter-group-schema';
 import { stepFilterSchema } from './step-filter-schema';
@@ -7,6 +8,8 @@ export const stepIfElseBranchSchema = z.object({
   id: z.string(),
   nextStepIds: z.array(z.string()),
   filterGroupId: z.string().optional(),
+  label: z.string().optional(),
+  campaignPredicate: campaignConditionPredicateSchema.optional(),
 });
 
 export const workflowIfElseActionSettingsSchema =

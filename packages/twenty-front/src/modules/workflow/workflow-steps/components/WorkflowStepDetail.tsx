@@ -1,3 +1,5 @@
+import { CampaignTriggerScheduleDetail } from '@/activities/emails/sequence/components/CampaignTriggerScheduleDetail';
+import { useCampaignIdForCurrentWorkflow } from '@/activities/emails/sequence/hooks/useCampaignIdForCurrentWorkflow';
 import {
   type WorkflowAction,
   type WorkflowTrigger,
@@ -58,6 +60,7 @@ export const WorkflowStepDetail = ({
   steps,
   ...props
 }: WorkflowStepDetailProps) => {
+  const { campaignId, isCampaignWorkflow } = useCampaignIdForCurrentWorkflow();
   const stepDefinition = getStepDefinitionOrThrow({
     stepId,
     trigger,
@@ -70,6 +73,10 @@ export const WorkflowStepDetail = ({
 
   switch (stepDefinition.type) {
     case 'trigger': {
+      if (isCampaignWorkflow && isDefined(campaignId)) {
+        return <CampaignTriggerScheduleDetail campaignId={campaignId} />;
+      }
+
       switch (stepDefinition.definition.type) {
         case 'DATABASE_EVENT': {
           return (

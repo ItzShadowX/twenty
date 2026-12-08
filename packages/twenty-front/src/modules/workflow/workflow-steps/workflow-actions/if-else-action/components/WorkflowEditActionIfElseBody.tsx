@@ -1,3 +1,6 @@
+import { CampaignIfElseBranchEditor } from '@/activities/emails/sequence/components/CampaignIfElseBranchEditor';
+import { useCampaignIdForCurrentWorkflow } from '@/activities/emails/sequence/hooks/useCampaignIdForCurrentWorkflow';
+import { CampaignStepDelaySection } from '@/side-panel/pages/campaign-sequence/components/CampaignStepDelaySection';
 import { InputLabel } from '@/ui/input/components/internal/InputLabel/InputLabel';
 import { useAtomComponentStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomComponentStateValue';
 import { useSetAtomComponentState } from '@/ui/utilities/state/jotai/hooks/useSetAtomComponentState';
@@ -20,6 +23,7 @@ import { getBranchesToDelete } from '@/workflow/workflow-steps/workflow-actions/
 import { useStepsOutputSchema } from '@/workflow/workflow-variables/hooks/useStepsOutputSchema';
 import { styled } from '@linaria/react';
 import { Fragment } from 'react';
+import { type CampaignConditionPredicate } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
 import { type StepIfElseBranch } from 'twenty-shared/workflow';
 import { IconPlus } from 'twenty-ui/icon';
@@ -52,6 +56,7 @@ export const WorkflowEditActionIfElseBody = ({
   actionOptions,
 }: WorkflowEditActionIfElseBodyProps) => {
   const { t } = useLingui();
+  const { isCampaignWorkflow } = useCampaignIdForCurrentWorkflow();
   const branches = action.settings.input.branches;
   const stepFilterGroups = action.settings.input.stepFilterGroups ?? [];
   const stepFilters = action.settings.input.stepFilters ?? [];
@@ -213,6 +218,71 @@ export const WorkflowEditActionIfElseBody = ({
       },
     });
   };
+
+  const handleUpdateCampaignBranchPredicate = (
+    branchId: string,
+    campaignPredicate: CampaignConditionPredicate,
+  ) => {
+    if (actionOptions.readonly) {
+      return;
+    }
+
+    const updatedBranches = branches.map((branch) =>
+      branch.id === branchId ? { ...branch, campaignPredicate } : branch,
+    );
+
+    actionOptions.onActionUpdate({
+      ...action,
+      settings: {
+        ...action.settings,
+        input: {
+          ...action.settings.input,
+          branches: updatedBranches,
+        },
+      },
+    });
+  };
+
+  if (isCampaignWorkflow) {
+    return (
+      <WorkflowStepBody>
+        <CampaignStepDelaySection
+          delayBefore={action.settings.delayBefore ?? { mode: 'IMMEDIATE' }}
+          readonly={isReadonly}
+          onChange={(delayBefore) => {
+            if (actionOptions.readonly) {
+              return;
+            }
+
+            actionOptions.onActionUpdate({
+              ...action,
+              settings: {
+                ...action.settings,
+                delayBefore,
+              },
+            });
+          }}
+        />
+        {branches
+          .filter((branch) => isDefined(branch.filterGroupId))
+          .map((branch) => (
+            <CampaignIfElseBranchEditor
+              key={branch.id}
+              branch={branch}
+              allSteps={flow?.steps ?? []}
+              currentStepId={action.id}
+              readonly={isReadonly}
+              onUpdatePredicate={(campaignPredicate) =>
+                handleUpdateCampaignBranchPredicate(
+                  branch.id,
+                  campaignPredicate,
+                )
+              }
+            />
+          ))}
+      </WorkflowStepBody>
+    );
+  }
 
   return (
     <WorkflowStepBody rowGap={themeCssVariables.spacing[2]}>

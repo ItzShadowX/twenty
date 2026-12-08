@@ -1685,6 +1685,37 @@ export const STANDARD_OBJECTS = {
       providerMessageIdUniqueIndex: {
         universalIdentifier: '4de6f73d-ef3a-4c80-b71a-88739213f1c0',
       },
+      enrollmentStepIndex: {
+        universalIdentifier: '2b870e66-9992-47b8-8a0c-0ffb2313f7cc',
+      },
+      headerMessageIdIndex: {
+        universalIdentifier: '09bb689a-689a-4468-9b56-717a32204e0d',
+      },
+      messageThreadIdIndex: {
+        universalIdentifier: 'c5d568cc-b60d-42ec-8a8d-8a1fac38389f',
+      },
+      linkedInPendingAcceptanceIndex: {
+        universalIdentifier: '2c3d7fb2-7309-4641-a0c0-5d4cfe52d6c4',
+      },
+    },
+  },
+  campaignEnrollment: {
+    universalIdentifier:
+      STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS.campaignEnrollment,
+    fields: STANDARD_OBJECT_FIELDS.campaignEnrollment,
+    indexes: {
+      campaignPersonUniqueIndex: {
+        universalIdentifier: '3e132f49-9765-40c3-9a22-e933f7849255',
+      },
+      campaignStatusIndex: {
+        universalIdentifier: '7288ea86-09eb-45a3-97cf-b2b89237033e',
+      },
+      campaignStepStatusIndex: {
+        universalIdentifier: '47a34d5b-3aed-4af5-8747-ad049ea18a30',
+      },
+      personStatusIndex: {
+        universalIdentifier: '423cbc19-3d52-4502-8374-afeb40cefcc1',
+      },
     },
   },
   messageSuppression: {

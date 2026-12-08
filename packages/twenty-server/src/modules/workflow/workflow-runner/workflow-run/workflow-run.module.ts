@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { forwardRef, Module } from '@nestjs/common';
 
 import { WorkspaceIteratorModule } from 'src/database/commands/command-runners/workspace-iterator.module';
 import { CacheLockModule } from 'src/engine/core-modules/cache-lock/cache-lock.module';
@@ -18,7 +18,7 @@ import { WorkspaceCacheModule } from 'src/engine/workspace-cache/workspace-cache
     CacheLockModule,
     MetricsModule,
     WorkspaceIteratorModule,
-    AiAgentExecutionModule,
+    forwardRef(() => AiAgentExecutionModule),
     WorkflowStepWaitModule,
     WorkspaceCacheModule,
   ],

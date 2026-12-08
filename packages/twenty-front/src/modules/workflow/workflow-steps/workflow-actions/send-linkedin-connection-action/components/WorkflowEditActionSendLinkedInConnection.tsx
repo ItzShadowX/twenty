@@ -7,9 +7,12 @@ import {
 import { isDefined } from 'twenty-shared/utils';
 import { useDebouncedCallback } from 'use-debounce';
 
+import { CampaignVariablePicker } from '@/activities/emails/components/CampaignVariablePicker';
+import { useCampaignIdForCurrentWorkflow } from '@/activities/emails/sequence/hooks/useCampaignIdForCurrentWorkflow';
 import { FormSingleRecordPicker } from '@/object-record/record-field/ui/form-types/components/FormSingleRecordPicker';
 import { FormTextFieldInput } from '@/object-record/record-field/ui/form-types/components/FormTextFieldInput';
 import { useMyMessageChannels } from '@/settings/accounts/hooks/useMyMessageChannels';
+import { CampaignStepDelaySection } from '@/side-panel/pages/campaign-sequence/components/CampaignStepDelaySection';
 import { Select } from '@/ui/input/components/Select';
 import { GenericDropdownContentWidth } from '@/ui/layout/dropdown/constants/GenericDropdownContentWidth';
 import { type WorkflowSendLinkedInConnectionAction } from '@/workflow/types/Workflow';
@@ -37,6 +40,7 @@ export const WorkflowEditActionSendLinkedInConnection = ({
   actionOptions,
 }: WorkflowEditActionSendLinkedInConnectionProps) => {
   const { t } = useLingui();
+  const { isCampaignWorkflow } = useCampaignIdForCurrentWorkflow();
   const { channels: allChannels } = useMyMessageChannels();
   const channels = useMemo(
     () =>
@@ -84,7 +88,8 @@ export const WorkflowEditActionSendLinkedInConnection = ({
       | 'messageChannelId'
       | 'recipientPersonId'
       | 'recipientLinkedInUrl'
-      | 'note',
+      | 'note'
+      | 'ifAlreadyConnected',
     value: string,
   ) => {
     updateFormData({ ...formData, [fieldName]: value });
@@ -137,9 +142,32 @@ export const WorkflowEditActionSendLinkedInConnection = ({
       ? t`Static note exceeds LinkedIn's 300-character limit (${noteText.length}/300)`
       : `${noteText.length}/300`;
 
+  const variablePicker = isCampaignWorkflow
+    ? CampaignVariablePicker
+    : WorkflowVariablePicker;
+
   return (
     <>
       <WorkflowStepBody>
+        {isCampaignWorkflow && (
+          <CampaignStepDelaySection
+            delayBefore={action.settings.delayBefore ?? { mode: 'IMMEDIATE' }}
+            readonly={actionOptions.readonly ?? false}
+            onChange={(delayBefore) => {
+              if (actionOptions.readonly) {
+                return;
+              }
+
+              actionOptions.onActionUpdate({
+                ...action,
+                settings: {
+                  ...action.settings,
+                  delayBefore,
+                },
+              });
+            }}
+          />
+        )}
         <Select
           dropdownId={`workflow-send-linkedin-connection-channel-${action.id}`}
           label={t`LinkedIn Account`}
@@ -151,25 +179,31 @@ export const WorkflowEditActionSendLinkedInConnection = ({
           dropdownSideOffset={4}
           dropdownWidth={GenericDropdownContentWidth.ExtraLarge}
         />
-        <FormSingleRecordPicker
-          label={t`Recipient (Person)`}
-          objectNameSingulars={[StandardObjectNameSingular.Person]}
-          defaultValue={formData.recipientPersonId}
-          onChange={(personId) =>
-            handleFieldChange('recipientPersonId', personId ?? '')
-          }
-          disabled={actionOptions.readonly}
-          testId="workflow-edit-action-send-linkedin-connection-recipient"
-          VariablePicker={WorkflowVariablePicker}
-        />
-        <FormTextFieldInput
-          label={t`Or LinkedIn Profile URL`}
-          placeholder={t`https://www.linkedin.com/in/...`}
-          readonly={actionOptions.readonly}
-          defaultValue={formData.recipientLinkedInUrl}
-          onChange={(value) => handleFieldChange('recipientLinkedInUrl', value)}
-          VariablePicker={WorkflowVariablePicker}
-        />
+        {!isCampaignWorkflow && (
+          <>
+            <FormSingleRecordPicker
+              label={t`Recipient (Person)`}
+              objectNameSingulars={[StandardObjectNameSingular.Person]}
+              defaultValue={formData.recipientPersonId}
+              onChange={(personId) =>
+                handleFieldChange('recipientPersonId', personId ?? '')
+              }
+              disabled={actionOptions.readonly}
+              testId="workflow-edit-action-send-linkedin-connection-recipient"
+              VariablePicker={WorkflowVariablePicker}
+            />
+            <FormTextFieldInput
+              label={t`Or LinkedIn Profile URL`}
+              placeholder={t`https://www.linkedin.com/in/...`}
+              readonly={actionOptions.readonly}
+              defaultValue={formData.recipientLinkedInUrl}
+              onChange={(value) =>
+                handleFieldChange('recipientLinkedInUrl', value)
+              }
+              VariablePicker={WorkflowVariablePicker}
+            />
+          </>
+        )}
         <FormTextFieldInput
           label={t`Connection Note (optional, ${noteHint})`}
           placeholder={t`Add an optional note with your invitation (supports {{variables}})`}
@@ -177,8 +211,23 @@ export const WorkflowEditActionSendLinkedInConnection = ({
           readonly={actionOptions.readonly}
           defaultValue={formData.note}
           onChange={(value) => handleFieldChange('note', value)}
-          VariablePicker={WorkflowVariablePicker}
+          VariablePicker={variablePicker}
+          enableTemplateVariableFallback={isCampaignWorkflow}
         />
+        {isCampaignWorkflow && (
+          <Select
+            dropdownId={`campaign-linkedin-connection-already-${action.id}`}
+            label={t`If already connected`}
+            fullWidth
+            disabled={actionOptions.readonly}
+            value={formData.ifAlreadyConnected ?? 'SKIP_TO_NEXT'}
+            options={[
+              { label: t`Skip to next step`, value: 'SKIP_TO_NEXT' },
+              { label: t`Continue`, value: 'CONTINUE' },
+            ]}
+            onChange={(value) => handleFieldChange('ifAlreadyConnected', value)}
+          />
+        )}
       </WorkflowStepBody>
       {!actionOptions.readonly && <WorkflowStepFooter stepId={action.id} />}
     </>

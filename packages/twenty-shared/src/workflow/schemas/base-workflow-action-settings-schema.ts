@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { campaignStepDelaySchema } from '@/utils/campaign/campaign-sequence-schema';
 import { STEP_RETRY_DELAYS_MS } from '@/workflow/constants/StepRetryDelaysMs';
 
 export const baseWorkflowActionSettingsSchema = z.object({
@@ -13,6 +14,7 @@ export const baseWorkflowActionSettingsSchema = z.object({
     .describe(
       'Schema defining the output data structure. This data can be referenced in subsequent steps using {{stepId.fieldName}}.',
     ),
+  delayBefore: campaignStepDelaySchema.optional(),
   errorHandlingOptions: z.object({
     retryOnFailure: z.object({
       value: z.preprocess(

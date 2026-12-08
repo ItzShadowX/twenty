@@ -1,3 +1,5 @@
+import { CampaignConditionMenuItems } from '@/activities/emails/sequence/components/CampaignConditionMenuItems';
+import { useCampaignIdForCurrentWorkflow } from '@/activities/emails/sequence/hooks/useCampaignIdForCurrentWorkflow';
 import { aiEvaluationModelsState } from '@/client-config/states/aiEvaluationModelsState';
 import { isWorkspaceCustomApplication } from '@/applications/utils/isWorkspaceCustomApplication';
 import { currentWorkspaceState } from '@/auth/states/currentWorkspaceState';
@@ -43,6 +45,7 @@ export const SidePanelWorkflowSelectAction = ({
   onActionSelected: (selection: WorkflowActionSelection) => void;
 }) => {
   const { t } = useLingui();
+  const { isCampaignWorkflow } = useCampaignIdForCurrentWorkflow();
 
   const aiEvaluationModels = useAtomStateValue(aiEvaluationModelsState);
   const isJevAvailable = aiEvaluationModels.some(
@@ -134,8 +137,50 @@ export const SidePanelWorkflowSelectAction = ({
     });
   };
 
+  const isOutreachAction = ({ type }: { type: WorkflowActionType }) =>
+    type === 'SEND_EMAIL' ||
+    type === 'SEND_LINKEDIN_CONNECTION' ||
+    type === 'SEND_LINKEDIN_DM';
+
+  // Campaigns replace If/else with named conditions and Delay with a per-step wait.
+  const flowActions = isCampaignWorkflow
+    ? FLOW_ACTIONS.filter(
+        (action) => action.type !== 'IF_ELSE' && action.type !== 'DELAY',
+      )
+    : FLOW_ACTIONS;
+
+  const coreActions = isCampaignWorkflow
+    ? CORE_ACTIONS.filter((action) => !isOutreachAction(action))
+    : CORE_ACTIONS;
+
   return (
     <SidePanelStepListContainer>
+      {isCampaignWorkflow && (
+        <>
+          <SidePanelWorkflowSelectStepTitle>
+            {t`Outreach`}
+          </SidePanelWorkflowSelectStepTitle>
+          <WorkflowActionMenuItems
+            actions={CORE_ACTIONS.filter(
+              (action) => isOutreachAction(action) && isActionEnabled(action),
+            )}
+            onClick={handleActionClick}
+          />
+
+          <SidePanelWorkflowSelectStepTitle>
+            {t`Conditions`}
+          </SidePanelWorkflowSelectStepTitle>
+          <CampaignConditionMenuItems
+            onSelect={(campaignPredicate) =>
+              onActionSelected({
+                type: 'IF_ELSE',
+                defaultSettings: { input: { campaignPredicate } },
+              })
+            }
+          />
+        </>
+      )}
+
       <SidePanelWorkflowSelectStepTitle>
         {t`Data`}
       </SidePanelWorkflowSelectStepTitle>
@@ -171,7 +216,7 @@ export const SidePanelWorkflowSelectAction = ({
         {t`Flow`}
       </SidePanelWorkflowSelectStepTitle>
       <WorkflowActionMenuItems
-        actions={FLOW_ACTIONS.filter(isActionEnabled)}
+        actions={flowActions.filter(isActionEnabled)}
         onClick={handleActionClick}
       />
 
@@ -179,7 +224,7 @@ export const SidePanelWorkflowSelectAction = ({
         {t`Core`}
       </SidePanelWorkflowSelectStepTitle>
       <WorkflowActionMenuItems
-        actions={CORE_ACTIONS.filter(isActionEnabled)}
+        actions={coreActions.filter(isActionEnabled)}
         onClick={handleActionClick}
       />
 

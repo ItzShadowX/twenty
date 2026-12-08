@@ -48,6 +48,9 @@ export const generateNodesAndEdgesForDefaultNode = ({
       ...(step.type === 'LOGIC_FUNCTION'
         ? { logicFunctionId: step.settings.input.logicFunctionId }
         : {}),
+      ...(isDefined(step.settings?.delayBefore)
+        ? { delayBefore: step.settings.delayBefore }
+        : {}),
       hasNextStepIds:
         isDefined(step.nextStepIds) && step.nextStepIds.length > 0,
       stepId: step.id,

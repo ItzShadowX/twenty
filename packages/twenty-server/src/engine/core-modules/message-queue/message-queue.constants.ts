@@ -12,6 +12,7 @@ export enum MessageQueue {
   emailQueue = 'email-queue',
   campaignQueue = 'campaign-queue',
   campaignSendQueue = 'campaign-send-queue',
+  campaignStepQueue = 'campaign-step-queue',
   campaignEngagementQueue = 'campaign-engagement-queue',
   calendarQueue = 'calendar-queue',
   connectedAccountSyncWebhookQueue = 'connected-account-sync-webhook-queue',

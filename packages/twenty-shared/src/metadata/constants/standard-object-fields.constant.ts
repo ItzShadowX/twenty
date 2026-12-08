@@ -315,6 +315,89 @@ export const STANDARD_OBJECT_FIELDS = {
     renderingFailedAt: {
       universalIdentifier: 'eca2b84e-a8d0-4641-bf16-48005e1826bd',
     },
+    enrollmentId: {
+      universalIdentifier: '1fc177f8-8f2e-4aa2-9ca0-8ec6fdc5b2d7',
+    },
+    stepId: {
+      universalIdentifier: '4c866ff3-6fd9-4bda-97dc-5a6c8cbeb3cc',
+    },
+    channel: {
+      universalIdentifier: 'f3ad28e6-6f39-4a25-afc9-44d2bdf3dba2',
+    },
+    senderKey: {
+      universalIdentifier: '796ba82a-050a-4523-be40-7740a64dc756',
+    },
+    messageId: {
+      universalIdentifier: 'caf14bac-d87b-4016-bbe7-2cac19ae0d13',
+    },
+    messageThreadId: {
+      universalIdentifier: '3f6262b1-7b36-4209-be44-c1ea72943790',
+    },
+    headerMessageId: {
+      universalIdentifier: '1c0a8ffd-ddea-45ac-b621-19f24cc56752',
+    },
+    openedAt: {
+      universalIdentifier: '9b677ffb-a9a1-4b4f-80ab-8be9ccb20b26',
+    },
+    privacyProxyOpenedAt: {
+      universalIdentifier: '1d6cd8a8-a8c3-4677-9c03-fe45533e2a39',
+    },
+    clickedAt: {
+      universalIdentifier: 'c99320be-8e4d-4c61-8ce9-aad574a592ec',
+    },
+    repliedAt: {
+      universalIdentifier: '2500ea46-a42a-4983-b7cb-69fc7be89ff9',
+    },
+    acceptedAt: {
+      universalIdentifier: 'ea9654b6-4b7c-45bf-8083-a317fa1aacd0',
+    },
+  },
+  campaignEnrollment: {
+    ...buildStandardObjectBaseFields(
+      STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS.campaignEnrollment,
+    ),
+    campaignId: {
+      universalIdentifier: 'be073f12-b810-4159-b100-b2668039cf14',
+    },
+    personId: {
+      universalIdentifier: 'c0c861be-67ef-4cd4-8c6f-4a6541981197',
+    },
+    sequenceVersionNumber: {
+      universalIdentifier: '067d6e3e-83ae-4704-aa3b-a089b92c731a',
+    },
+    status: {
+      universalIdentifier: '3076dbed-8e8d-4b72-ac25-e6d0f047682d',
+    },
+    currentStepId: {
+      universalIdentifier: 'ee0a44ae-8c69-404e-bc4a-67b97a759f5a',
+    },
+    currentStepPhase: {
+      universalIdentifier: '8cab1095-2b89-404f-a87f-0ebe050d3d9e',
+    },
+    nextExecutionAt: {
+      universalIdentifier: '7c8a515a-6e9a-4535-8ac0-6b0f95eef74e',
+    },
+    enrolledAt: {
+      universalIdentifier: 'f3afdb8b-0686-4ae9-94a7-08a0441ebb86',
+    },
+    completedAt: {
+      universalIdentifier: 'a1b17c3c-ae4f-44f0-b8a1-842be1148320',
+    },
+    exitReason: {
+      universalIdentifier: '10d775c2-cc0b-41dd-9afa-32f0f5e9a71e',
+    },
+    repliedAt: {
+      universalIdentifier: 'eee1207d-72f8-4800-b5c4-2eb9c2c95458',
+    },
+    pausedPriorStatus: {
+      universalIdentifier: '41f66e8c-24f9-4d8a-a52d-753964ce183b',
+    },
+    context: {
+      universalIdentifier: '9b653383-3479-4242-b18e-72b0b44a0d4e',
+    },
+    stepHistory: {
+      universalIdentifier: '712bf588-6a75-4a7f-ad8f-182773600341',
+    },
   },
   messageSuppression: {
     ...buildStandardObjectBaseFields(
@@ -914,6 +997,42 @@ export const STANDARD_OBJECT_FIELDS = {
     },
     unsubscribeTopicId: {
       universalIdentifier: '0648e7ad-1769-4ff6-a4d5-72da79ef169c',
+    },
+    mode: {
+      universalIdentifier: 'ee7793c1-95cd-4796-b6a5-ebe3d3526d43',
+    },
+    coreWorkflowId: {
+      universalIdentifier: 'f3b72e19-6c44-4d8a-9b21-8e5c0a4d7192',
+    },
+    sequenceDefinition: {
+      universalIdentifier: '8958dbfc-f5f1-48a9-a76e-5bdc8f4341bf',
+    },
+    publishedSequenceDefinition: {
+      universalIdentifier: 'a48ac85d-f164-4ead-8af7-bf436ebd99c8',
+    },
+    sequenceVersionNumber: {
+      universalIdentifier: '12d3c572-c55f-43f7-99b7-d18bf245c07a',
+    },
+    sendingSchedule: {
+      universalIdentifier: '13991bb5-2bb7-485d-87cd-ae6599736af0',
+    },
+    enrolledCount: {
+      universalIdentifier: 'b3986ce3-8784-4e7d-8fd2-deeda6f0e640',
+    },
+    activeEnrollmentCount: {
+      universalIdentifier: 'b8176ef4-d2f9-4a53-9cc1-f0719857220a',
+    },
+    completedEnrollmentCount: {
+      universalIdentifier: '4ef7fa04-0bad-406f-8a0c-79848ed72878',
+    },
+    repliedCount: {
+      universalIdentifier: '95018093-e9a6-4199-816f-2e5597dab687',
+    },
+    replyRate: {
+      universalIdentifier: '0fa9a6b9-a831-467c-bdd9-8d49af18c85e',
+    },
+    unsubscribedCount: {
+      universalIdentifier: '136db3fc-9306-4931-8cd5-9100b44e8475',
     },
     list: { universalIdentifier: 'cb24dcdf-f0e8-4c71-8cff-70b714e86530' },
     timelineActivities: {

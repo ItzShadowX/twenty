@@ -1,4 +1,9 @@
-import { type EmailsMetadata } from 'twenty-shared/types';
+import {
+  type CampaignMode,
+  type CampaignSendingSchedule,
+  type CampaignSequenceDefinition,
+  type EmailsMetadata,
+} from 'twenty-shared/types';
 
 import { BaseWorkspaceEntity } from 'src/engine/twenty-orm/base.workspace-entity';
 import { type EntityRelation } from 'src/engine/workspace-manager/workspace-migration/types/entity-relation.interface';
@@ -12,6 +17,12 @@ export class MessageCampaignWorkspaceEntity extends BaseWorkspaceEntity {
   bodyTemplate: string | null;
   fromAddress: EmailsMetadata | null;
   status: string;
+  mode: CampaignMode;
+  coreWorkflowId: string | null;
+  sequenceDefinition: CampaignSequenceDefinition | null;
+  publishedSequenceDefinition: CampaignSequenceDefinition | null;
+  sequenceVersionNumber: number;
+  sendingSchedule: CampaignSendingSchedule | null;
   scheduledAt: Date | null;
   sentAt: Date | null;
   sentCount: number;
@@ -24,6 +35,12 @@ export class MessageCampaignWorkspaceEntity extends BaseWorkspaceEntity {
   clickRate: number;
   uniqueOpenCount: number;
   openRate: number;
+  enrolledCount: number;
+  activeEnrollmentCount: number;
+  completedEnrollmentCount: number;
+  repliedCount: number;
+  replyRate: number;
+  unsubscribedCount: number;
   unsubscribeTopicId: string | null;
   list: EntityRelation<MessageListWorkspaceEntity> | null;
   listId: string | null;

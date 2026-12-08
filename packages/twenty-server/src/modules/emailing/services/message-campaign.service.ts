@@ -42,6 +42,7 @@ import { WorkspaceOrmManager } from 'src/engine/twenty-orm/workspace-orm.manager
 import { buildSystemAuthContext } from 'src/engine/twenty-orm/utils/build-system-auth-context.util';
 import { CampaignVariableService } from 'src/modules/emailing/services/campaign-variable.service';
 import { EmailBillingService } from 'src/modules/emailing/services/email-billing.service';
+import { buildCampaignHasSequenceException } from 'src/modules/emailing/utils/build-campaign-has-sequence-exception.util';
 import { buildCampaignNotSendableExceptions } from 'src/modules/emailing/utils/build-campaign-not-sendable-exceptions.util';
 import { buildCampaignSendRefusalException } from 'src/modules/emailing/utils/build-campaign-send-refusal-exception.util';
 import { EmailingDomainSenderService } from 'src/modules/emailing/services/emailing-domain-sender.service';
@@ -702,6 +703,10 @@ export class MessageCampaignService {
         `Campaign ${campaignId} not found`,
         EmailingDomainExceptionCode.MESSAGE_CAMPAIGN_NOT_FOUND,
       );
+    }
+
+    if (isDefined(campaign.coreWorkflowId)) {
+      throw buildCampaignHasSequenceException(campaignId);
     }
 
     const isListInTrash =

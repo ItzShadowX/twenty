@@ -24,7 +24,9 @@ import { styled } from '@linaria/react';
 import { useLingui } from '@lingui/react/macro';
 import { Position } from '@xyflow/react';
 import { useState } from 'react';
-import { isDefined } from 'twenty-shared/utils';
+import { formatCampaignStepDelayLabel, isDefined } from 'twenty-shared/utils';
+import { IconClock } from 'twenty-ui/icon';
+import { Tag } from 'twenty-ui/primitives/data-display';
 
 const StyledAddStepButtonContainer = styled.div`
   align-items: center;
@@ -95,6 +97,13 @@ export const WorkflowDiagramStepNodeEditableContent = ({
     !isDefined(workflowInsertStepIds.nextStepId) &&
     workflowInsertStepIds.parentStepId === data.stepId;
 
+  const delayLabel =
+    data.nodeType === 'action' &&
+    isDefined(data.delayBefore) &&
+    data.delayBefore.mode !== 'IMMEDIATE'
+      ? formatCampaignStepDelayLabel(data.delayBefore)
+      : null;
+
   return (
     <>
       <WorkflowNodeContainer
@@ -120,6 +129,11 @@ export const WorkflowDiagramStepNodeEditableContent = ({
             <WorkflowNodeLabel selected={selected}>
               {nodeLabel}
             </WorkflowNodeLabel>
+            {isDefined(delayLabel) && (
+              <Tag color="gray" startIcon={<IconClock size={12} />}>
+                {delayLabel}
+              </Tag>
+            )}
           </WorkflowNodeLabelWithCounterPart>
 
           <WorkflowNodeTitle

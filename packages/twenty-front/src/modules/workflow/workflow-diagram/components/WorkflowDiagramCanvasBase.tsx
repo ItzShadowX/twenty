@@ -1,3 +1,4 @@
+import { useCampaignIdForCurrentWorkflow } from '@/activities/emails/sequence/hooks/useCampaignIdForCurrentWorkflow';
 import { CommandMenuContext } from '@/command-menu-item/contexts/CommandMenuContext';
 import { isSidePanelOpenedState } from '@/side-panel/states/isSidePanelOpenedState';
 import { sidePanelWidthState } from '@/side-panel/states/sidePanelWidthState';
@@ -184,6 +185,7 @@ export const WorkflowDiagramCanvasBase = ({
   const allowPageScroll = useContext(WorkflowDiagramAllowPageScrollContext);
   const store = useStore();
   const reactflow = useReactFlow();
+  const { isCampaignWorkflow } = useCampaignIdForCurrentWorkflow();
 
   const workflowDiagram = useAtomComponentStateValue(
     workflowDiagramComponentState,
@@ -717,9 +719,11 @@ export const WorkflowDiagramCanvasBase = ({
         <WorkflowDiagramRightClickCommandMenu />
       )}
 
-      <StyledStatusTagContainer data-testid={tagContainerTestId}>
-        <Tag color={tagColor}>{tagText}</Tag>
-      </StyledStatusTagContainer>
+      {!isCampaignWorkflow && (
+        <StyledStatusTagContainer data-testid={tagContainerTestId}>
+          <Tag color={tagColor}>{tagText}</Tag>
+        </StyledStatusTagContainer>
+      )}
     </StyledResetReactflowStyles>
   );
 };

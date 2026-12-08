@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 
 import { Repository } from 'typeorm';
@@ -10,6 +10,7 @@ import { WorkspaceOrmManager } from 'src/engine/twenty-orm/workspace-orm.manager
 import { MessageCampaignStatisticsService } from 'src/modules/emailing/services/message-campaign-statistics.service';
 import { MessageSuppressionService } from 'src/modules/emailing/services/message-suppression.service';
 import { CampaignEngagementEventService } from 'src/modules/emailing/services/campaign-engagement-event.service';
+import { CampaignEngagementSignalService } from 'src/modules/emailing/sequence/services/campaign-engagement-signal.service';
 import { CampaignDeliveryWorkspaceEntity } from 'src/modules/emailing/standard-objects/campaign-delivery.workspace-entity';
 import { type CampaignEngagementObservation } from 'src/modules/emailing/types/campaign-engagement-observation.type';
 import { buildCampaignClickEvent } from 'src/modules/emailing/utils/build-campaign-click-event.util';
@@ -26,6 +27,8 @@ export class CampaignEngagementRecordingService {
     private readonly campaignEngagementEventService: CampaignEngagementEventService,
     private readonly messageSuppressionService: MessageSuppressionService,
     private readonly messageCampaignStatisticsService: MessageCampaignStatisticsService,
+    @Optional()
+    private readonly campaignEngagementSignalService?: CampaignEngagementSignalService,
   ) {}
 
   async record(observation: CampaignEngagementObservation): Promise<void> {
@@ -75,6 +78,12 @@ export class CampaignEngagementRecordingService {
           return;
         }
 
+        await this.campaignEngagementSignalService?.onLinkClicked({
+          workspaceId: observation.workspaceId,
+          deliveryId: delivery.id,
+          occurredAt: new Date(observation.occurredAt),
+        });
+
         await this.scheduleStatisticsRefresh({
           workspaceId: observation.workspaceId,
           campaignId: delivery.campaignId,
@@ -102,9 +111,27 @@ export class CampaignEngagementRecordingService {
           activityClass,
         });
 
+        if (activityClass === 'PRIVACY_PROXY') {
+          await this.campaignEngagementSignalService?.onEmailOpened({
+            workspaceId: observation.workspaceId,
+            deliveryId: delivery.id,
+            occurredAt: new Date(observation.occurredAt),
+            isPrivacyProxy: true,
+          });
+
+          return;
+        }
+
         if (activityClass !== 'UNCLASSIFIED') {
           return;
         }
+
+        await this.campaignEngagementSignalService?.onEmailOpened({
+          workspaceId: observation.workspaceId,
+          deliveryId: delivery.id,
+          occurredAt: new Date(observation.occurredAt),
+          isPrivacyProxy: false,
+        });
 
         await this.scheduleStatisticsRefresh({
           workspaceId: observation.workspaceId,

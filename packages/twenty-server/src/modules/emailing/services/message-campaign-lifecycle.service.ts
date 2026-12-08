@@ -50,6 +50,14 @@ export class MessageCampaignLifecycleService {
   }: CampaignStatusTransition): Promise<boolean> {
     const update: Partial<MessageCampaignWorkspaceEntity> = { status: to };
 
+    // Only the single send path moves a campaign through these transitions.
+    if (
+      to === MessageCampaignStatus.SENDING ||
+      to === MessageCampaignStatus.SCHEDULED
+    ) {
+      update.mode = 'SINGLE_MESSAGE';
+    }
+
     if (scheduledAt !== undefined) {
       update.scheduledAt = scheduledAt;
     }

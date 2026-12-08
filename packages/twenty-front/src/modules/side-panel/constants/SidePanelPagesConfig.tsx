@@ -25,6 +25,7 @@ import { SidePanelRecordCreationFormSettingsPage } from '@/side-panel/pages/reco
 import { SidePanelRecordUpdateFormPage } from '@/side-panel/pages/record-update-form/components/SidePanelRecordUpdateFormPage';
 import { SidePanelSendCampaignPage } from '@/side-panel/pages/send-campaign/components/SidePanelSendCampaignPage';
 import { SidePanelSendCampaignTestPage } from '@/side-panel/pages/send-campaign-test/components/SidePanelSendCampaignTestPage';
+import { SidePanelCampaignScheduleSettingsPage } from '@/side-panel/pages/campaign-sequence/components/SidePanelCampaignScheduleSettingsPage';
 import { SidePanelStartAppConversationPage } from '@/side-panel/pages/start-app-conversation/components/SidePanelStartAppConversationPage';
 import { SidePanelShareRecordPage } from '@/side-panel/pages/share-record/components/SidePanelShareRecordPage';
 import { SidePanelSnoozeAiChatPage } from '@/side-panel/pages/snooze-ai-chat/components/SidePanelSnoozeAiChatPage';
@@ -127,6 +128,10 @@ export const SIDE_PANEL_PAGES_CONFIG = new Map<
   [SidePanelPages.RecordUpdateForm, <SidePanelRecordUpdateFormPage />],
   [SidePanelPages.SendCampaign, <SidePanelSendCampaignPage />],
   [SidePanelPages.SendCampaignTest, <SidePanelSendCampaignTestPage />],
+  [
+    SidePanelPages.CampaignScheduleSettings,
+    <SidePanelCampaignScheduleSettingsPage />,
+  ],
   [SidePanelPages.AddToMessageList, <SidePanelAddToMessageListPage />],
   [SidePanelPages.EmailBlockSettings, <SidePanelEmailDesignPage />],
   [SidePanelPages.EmailBlockStyle, <SidePanelEmailBlockSettingsPage />],

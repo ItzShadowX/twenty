@@ -5,6 +5,7 @@ import { isDefined } from 'twenty-shared/utils';
 import { type CoreWorkflowConnectionDTO } from 'src/engine/core-modules/workflow/dtos/core-workflow-connection.dto';
 import { type CoreWorkflowDTO } from 'src/engine/core-modules/workflow/dtos/core-workflow.dto';
 import { type CoreWorkflowWithCurrentVersionDTO } from 'src/engine/core-modules/workflow/dtos/core-workflow-with-current-version.dto';
+import { CoreWorkflowFilterFieldKey } from 'src/engine/core-modules/workflow/dtos/core-workflow-filter.input';
 import { type CoreWorkflowsArgs } from 'src/engine/core-modules/workflow/dtos/core-workflows.input';
 import { type WorkflowStatus } from 'src/engine/core-modules/workflow/enums/workflow-status.enum';
 import { CoreWorkflowAccessService } from 'src/engine/core-modules/workflow/services/core-workflow-access.service';
@@ -122,7 +123,16 @@ export class CoreWorkflowListService {
       caller,
     });
 
-    const matchingFlatWorkflows = visibleFlatWorkflows.filter(filterPredicate);
+    const hasExplicitIsSystemRule =
+      filter?.rules?.some(
+        (rule) => rule.fieldKey === CoreWorkflowFilterFieldKey.IS_SYSTEM,
+      ) ?? false;
+
+    const matchingFlatWorkflows = visibleFlatWorkflows.filter(
+      (workflow) =>
+        (hasExplicitIsSystemRule || !workflow.isSystem) &&
+        filterPredicate(workflow),
+    );
 
     const page = paginateMetadataItemsByKeyset({
       items: matchingFlatWorkflows,

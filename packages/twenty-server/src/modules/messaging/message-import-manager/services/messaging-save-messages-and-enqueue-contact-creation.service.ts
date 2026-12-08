@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 
 import {
   type ActorMetadata,
@@ -37,6 +37,9 @@ import { type MessageParticipantWorkspaceEntity } from 'src/modules/messaging/co
 import { type MessageWithParticipants } from 'src/modules/messaging/message-import-manager/types/message.type';
 import { isGroupEmail } from 'src/modules/messaging/message-import-manager/utils/is-group-email';
 import { MessagingMessageParticipantService } from 'src/modules/messaging/message-participant-manager/services/messaging-message-participant.service';
+import { MessageDirection } from 'src/modules/messaging/common/enums/message-direction.enum';
+import { DETECT_CAMPAIGN_REPLIES_JOB } from 'src/modules/emailing/sequence/constants/campaign-sequence.constants';
+import { type DetectCampaignRepliesJobData } from 'src/modules/emailing/sequence/types/advance-campaign-enrollment-job-data.type';
 import { type PersonHandleField } from 'src/modules/match-participant/person-handle-field/types/person-handle-field.type';
 
 @Injectable()
@@ -50,6 +53,9 @@ export class MessagingSaveMessagesAndEnqueueContactCreationService {
     private readonly messageAttachmentService: MessagingMessageAttachmentService,
     private readonly workspaceOrmManager: WorkspaceOrmManager,
     private readonly workspaceCacheService: WorkspaceCacheService,
+    @Optional()
+    @InjectMessageQueue(MessageQueue.campaignEngagementQueue)
+    private readonly campaignEngagementQueueService?: MessageQueueService,
   ) {}
 
   async saveMessagesAndEnqueueContactCreation({
@@ -345,6 +351,16 @@ export class MessagingSaveMessagesAndEnqueueContactCreationService {
       });
     }
 
+    await this.enqueueCampaignReplyDetection({
+      workspaceId,
+      messageChannel,
+      messagesToSave,
+      messageExternalIdsAndIdsMap:
+        savedMessagesResult.messageExternalIdsAndIdsMap,
+      messageExternalIdToMessageThreadIdMap:
+        savedMessagesResult.messageExternalIdToMessageThreadIdMap,
+    });
+
     return {
       messageExternalIdsAndIdsMap:
         savedMessagesResult.messageExternalIdsAndIdsMap,
@@ -404,5 +420,128 @@ export class MessagingSaveMessagesAndEnqueueContactCreationService {
       buildSystemAuthContext(workspaceId),
       { lite: true },
     );
+  }
+
+  private async enqueueCampaignReplyDetection({
+    workspaceId,
+    messageChannel,
+    messagesToSave,
+    messageExternalIdsAndIdsMap,
+    messageExternalIdToMessageThreadIdMap,
+  }: {
+    workspaceId: string;
+    messageChannel: MessageChannelEntity;
+    messagesToSave: MessageWithParticipants[];
+    messageExternalIdsAndIdsMap: Map<string, string>;
+    messageExternalIdToMessageThreadIdMap: Map<string, string>;
+  }): Promise<void> {
+    if (!isDefined(this.campaignEngagementQueueService)) {
+      return;
+    }
+
+    const incomingCandidates = messagesToSave.filter(
+      (message) =>
+        message.direction === MessageDirection.INCOMING &&
+        !message.isDraft &&
+        messageExternalIdsAndIdsMap.has(message.externalId),
+    );
+
+    if (incomingCandidates.length === 0) {
+      return;
+    }
+
+    const incomingMessageIds = incomingCandidates
+      .map((message) => messageExternalIdsAndIdsMap.get(message.externalId))
+      .filter(isDefined);
+
+    const senderParticipants = await this.workspaceOrmManager
+      .executeInWorkspaceContext(
+        () =>
+          this.workspaceOrmManager
+            .getRepositoryWithoutPermissionChecks<MessageParticipantWorkspaceEntity>(
+              'messageParticipant',
+            )
+            .find({
+              where: {
+                messageId: Any(incomingMessageIds),
+                role: MessageParticipantRole.FROM,
+              },
+              select: ['messageId', 'personId'],
+            }),
+        buildSystemAuthContext(workspaceId),
+        { lite: true },
+      )
+      .catch(() => []);
+
+    const senderPersonIdsByMessageId = new Map<string, string[]>();
+
+    for (const participant of senderParticipants) {
+      if (!isDefined(participant.personId)) {
+        continue;
+      }
+
+      const existing =
+        senderPersonIdsByMessageId.get(participant.messageId) ?? [];
+
+      existing.push(participant.personId);
+      senderPersonIdsByMessageId.set(participant.messageId, existing);
+    }
+
+    const channelType: 'EMAIL' | 'LINKEDIN' =
+      messageChannel.type === MessageChannelType.APP ? 'LINKEDIN' : 'EMAIL';
+
+    const incomingMessages: DetectCampaignRepliesJobData['incomingMessages'] =
+      incomingCandidates.flatMap((message) => {
+        const messageId = messageExternalIdsAndIdsMap.get(message.externalId);
+
+        if (!isDefined(messageId)) {
+          return [];
+        }
+
+        const headers = message.messageHeaders ?? [];
+        const findHeader = (name: string) =>
+          headers.find(
+            (header) => header.name.toLowerCase() === name.toLowerCase(),
+          )?.value ?? null;
+        const referencesRaw = findHeader('references');
+        const referencesHeaders = referencesRaw
+          ? referencesRaw.split(/\s+/).filter(Boolean)
+          : [];
+
+        return [
+          {
+            messageId,
+            messageThreadId:
+              messageExternalIdToMessageThreadIdMap.get(message.externalId) ??
+              null,
+            messageChannelId: messageChannel.id,
+            channelType,
+            senderPersonIds: senderPersonIdsByMessageId.get(messageId) ?? [],
+            inReplyToHeader: findHeader('in-reply-to'),
+            referencesHeaders,
+            subject: message.subject ?? null,
+            autoSubmittedHeader: findHeader('auto-submitted'),
+            precedenceHeader: findHeader('precedence'),
+            receivedAt: isDefined(message.receivedAt)
+              ? new Date(message.receivedAt).toISOString()
+              : null,
+          },
+        ];
+      });
+
+    if (incomingMessages.length === 0) {
+      return;
+    }
+
+    await this.campaignEngagementQueueService
+      .add<DetectCampaignRepliesJobData>(
+        DETECT_CAMPAIGN_REPLIES_JOB,
+        {
+          workspaceId,
+          incomingMessages,
+        },
+        { isWorkspaceJob: true, workspaceId, retryLimit: 3 },
+      )
+      .catch(() => undefined);
   }
 }

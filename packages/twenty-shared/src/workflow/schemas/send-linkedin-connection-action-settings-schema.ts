@@ -9,5 +9,6 @@ export const workflowSendLinkedInConnectionActionSettingsSchema =
       recipientPersonId: z.string().optional(),
       recipientLinkedInUrl: z.string().optional(),
       note: z.string().optional(),
+      ifAlreadyConnected: z.enum(['CONTINUE', 'SKIP_TO_NEXT']).optional(),
     }),
   });

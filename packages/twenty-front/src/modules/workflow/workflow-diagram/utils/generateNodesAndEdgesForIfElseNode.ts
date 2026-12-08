@@ -49,6 +49,9 @@ export const generateNodesAndEdgesForIfElseNode = ({
       nodeType: 'action',
       actionType: step.type,
       name: getWorkflowStepDisplayName({ name: step.name, type: step.type }),
+      ...(isDefined(step.settings?.delayBefore)
+        ? { delayBefore: step.settings.delayBefore }
+        : {}),
       hasNextStepIds: true,
       stepId: step.id,
     } satisfies WorkflowDiagramStepNodeData,

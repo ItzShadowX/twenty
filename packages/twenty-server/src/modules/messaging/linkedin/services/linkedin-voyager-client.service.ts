@@ -595,6 +595,54 @@ export class LinkedInVoyagerClientService {
     return { invitationUrn };
   }
 
+  async fetchRecentConnections(
+    credentials: LinkedInCredentials,
+    count = 40,
+    options?: LinkedInClientOptions,
+  ): Promise<
+    Array<{ publicIdentifier: string | null; memberUrn: string | null }>
+  > {
+    const data = await this.request<unknown>({
+      method: 'GET',
+      path: `/voyagerRelationshipsDashConnections?decorationId=com.linkedin.voyager.dash.deco.web.mynetwork.ConnectionListWithProfile-16&count=${count}&q=search&sortType=RECENTLY_ADDED&start=0`,
+      credentials,
+      options,
+    });
+
+    const root = isPlainObject(data) ? data : null;
+    const included =
+      isDefined(root) && Array.isArray(root.included) ? root.included : [];
+
+    const results: Array<{
+      publicIdentifier: string | null;
+      memberUrn: string | null;
+    }> = [];
+
+    for (const item of included) {
+      if (!isPlainObject(item)) {
+        continue;
+      }
+
+      const publicIdentifier =
+        typeof item.publicIdentifier === 'string' && item.publicIdentifier
+          ? item.publicIdentifier.toLowerCase()
+          : null;
+      const entityUrn =
+        typeof item.entityUrn === 'string' && item.entityUrn
+          ? item.entityUrn
+          : null;
+
+      if (isDefined(publicIdentifier) || isDefined(entityUrn)) {
+        results.push({
+          publicIdentifier,
+          memberUrn: entityUrn,
+        });
+      }
+    }
+
+    return results;
+  }
+
   private async request<TResponse>({
     method,
     path,

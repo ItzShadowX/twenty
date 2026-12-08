@@ -18,6 +18,7 @@ import { type WorkspaceAuthContext } from 'src/engine/core-modules/auth/types/wo
 import { WorkspaceOrmManager } from 'src/engine/twenty-orm/workspace-orm.manager';
 import { CampaignVariableService } from 'src/modules/emailing/services/campaign-variable.service';
 import { MessageCampaignWorkspaceEntity } from 'src/modules/emailing/standard-objects/message-campaign.workspace-entity';
+import { buildCampaignHasSequenceException } from 'src/modules/emailing/utils/build-campaign-has-sequence-exception.util';
 import { collectCampaignVariableNamesOrThrow } from 'src/modules/emailing/utils/collect-campaign-variable-names-or-throw.util';
 import { collectCampaignVariableNamesFromStringOrThrow } from 'src/modules/emailing/utils/collect-campaign-variable-names-from-string-or-throw.util';
 
@@ -90,6 +91,7 @@ export class MessageCampaignDraftService {
           id: createdCampaignId,
           name: campaignName,
           status: MessageCampaignStatus.DRAFT,
+          mode: 'SINGLE_MESSAGE',
           ...(isDefined(subject) && { subject }),
           ...(isDefined(stampedDocument) && {
             bodyTemplate: JSON.stringify(stampedDocument),
@@ -128,6 +130,10 @@ export class MessageCampaignDraftService {
           `Campaign ${campaignId} is ${campaign.status}; only draft campaigns can be edited`,
           EmailingDomainExceptionCode.MESSAGE_CAMPAIGN_NOT_SENDABLE,
         );
+      }
+
+      if (isDefined(campaign.coreWorkflowId)) {
+        throw buildCampaignHasSequenceException(campaignId);
       }
 
       const { affected } = await campaignRepository.update(

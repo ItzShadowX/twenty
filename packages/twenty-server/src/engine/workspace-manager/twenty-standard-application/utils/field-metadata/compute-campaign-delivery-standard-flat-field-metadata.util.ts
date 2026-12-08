@@ -400,6 +400,293 @@ export const buildCampaignDeliveryStandardFlatFieldMetadatas = (
       PLATFORM_WRITTEN_DISABLED_FIELD_PERMISSION_ACTIONS,
     isAuditLogged: false,
   },
+  enrollmentId: {
+    ...createStandardFieldFlatMetadata({
+      ...args,
+      context: {
+        fieldName: 'enrollmentId',
+        type: FieldMetadataType.UUID,
+        label: i18nLabel(
+          msg({ message: 'Enrollment ID', context: 'fieldMetadata.label' }),
+        ),
+        description: i18nLabel(
+          msg({
+            message: 'Enrollment ID',
+            context: 'fieldMetadata.description',
+          }),
+        ),
+        icon: 'IconId',
+        isSystem: true,
+        isUIEditable: false,
+        isNullable: true,
+      },
+    }),
+    disabledFieldPermissionActions:
+      PLATFORM_WRITTEN_DISABLED_FIELD_PERMISSION_ACTIONS,
+    isAuditLogged: false,
+  },
+  stepId: {
+    ...createStandardFieldFlatMetadata({
+      ...args,
+      context: {
+        fieldName: 'stepId',
+        type: FieldMetadataType.TEXT,
+        label: i18nLabel(
+          msg({ message: 'Step ID', context: 'fieldMetadata.label' }),
+        ),
+        description: i18nLabel(
+          msg({ message: 'Step ID', context: 'fieldMetadata.description' }),
+        ),
+        icon: 'IconSettingsAutomation',
+        isSystem: true,
+        isUIEditable: false,
+        isNullable: false,
+        defaultValue: "'legacy-single-step'",
+      },
+    }),
+    disabledFieldPermissionActions:
+      PLATFORM_WRITTEN_DISABLED_FIELD_PERMISSION_ACTIONS,
+    isAuditLogged: false,
+  },
+  channel: {
+    ...createStandardFieldFlatMetadata({
+      ...args,
+      context: {
+        fieldName: 'channel',
+        type: FieldMetadataType.TEXT,
+        label: i18nLabel(
+          msg({ message: 'Channel', context: 'fieldMetadata.label' }),
+        ),
+        description: i18nLabel(
+          msg({ message: 'Channel', context: 'fieldMetadata.description' }),
+        ),
+        icon: 'IconSend',
+        isSystem: true,
+        isUIEditable: false,
+        isNullable: false,
+        defaultValue: "'EMAIL'",
+      },
+    }),
+    disabledFieldPermissionActions:
+      PLATFORM_WRITTEN_DISABLED_FIELD_PERMISSION_ACTIONS,
+    isAuditLogged: false,
+  },
+  senderKey: {
+    ...createStandardFieldFlatMetadata({
+      ...args,
+      context: {
+        fieldName: 'senderKey',
+        type: FieldMetadataType.TEXT,
+        label: i18nLabel(
+          msg({ message: 'Sender Key', context: 'fieldMetadata.label' }),
+        ),
+        description: i18nLabel(
+          msg({ message: 'Sender Key', context: 'fieldMetadata.description' }),
+        ),
+        icon: 'IconAt',
+        isSystem: true,
+        isUIEditable: false,
+        isNullable: true,
+      },
+    }),
+    disabledFieldPermissionActions:
+      PLATFORM_WRITTEN_DISABLED_FIELD_PERMISSION_ACTIONS,
+    isAuditLogged: false,
+  },
+  messageId: {
+    ...createStandardFieldFlatMetadata({
+      ...args,
+      context: {
+        fieldName: 'messageId',
+        type: FieldMetadataType.UUID,
+        label: i18nLabel(
+          msg({ message: 'Message ID', context: 'fieldMetadata.label' }),
+        ),
+        description: i18nLabel(
+          msg({ message: 'Message ID', context: 'fieldMetadata.description' }),
+        ),
+        icon: 'IconMessage',
+        isSystem: true,
+        isUIEditable: false,
+        isNullable: true,
+      },
+    }),
+    disabledFieldPermissionActions:
+      PLATFORM_WRITTEN_DISABLED_FIELD_PERMISSION_ACTIONS,
+    isAuditLogged: false,
+  },
+  messageThreadId: {
+    ...createStandardFieldFlatMetadata({
+      ...args,
+      context: {
+        fieldName: 'messageThreadId',
+        type: FieldMetadataType.UUID,
+        label: i18nLabel(
+          msg({
+            message: 'Message Thread ID',
+            context: 'fieldMetadata.label',
+          }),
+        ),
+        description: i18nLabel(
+          msg({
+            message: 'Message Thread ID',
+            context: 'fieldMetadata.description',
+          }),
+        ),
+        icon: 'IconMessages',
+        isSystem: true,
+        isUIEditable: false,
+        isNullable: true,
+      },
+    }),
+    disabledFieldPermissionActions:
+      PLATFORM_WRITTEN_DISABLED_FIELD_PERMISSION_ACTIONS,
+    isAuditLogged: false,
+  },
+  headerMessageId: {
+    ...createStandardFieldFlatMetadata({
+      ...args,
+      context: {
+        fieldName: 'headerMessageId',
+        type: FieldMetadataType.TEXT,
+        label: i18nLabel(
+          msg({
+            message: 'Header Message ID',
+            context: 'fieldMetadata.label',
+          }),
+        ),
+        description: i18nLabel(
+          msg({
+            message: 'Header Message ID',
+            context: 'fieldMetadata.description',
+          }),
+        ),
+        icon: 'IconId',
+        isSystem: true,
+        isUIEditable: false,
+        isNullable: true,
+      },
+    }),
+    disabledFieldPermissionActions:
+      PLATFORM_WRITTEN_DISABLED_FIELD_PERMISSION_ACTIONS,
+    isAuditLogged: false,
+  },
+  openedAt: {
+    ...createStandardFieldFlatMetadata({
+      ...args,
+      context: {
+        fieldName: 'openedAt',
+        type: FieldMetadataType.DATE_TIME,
+        label: i18nLabel(
+          msg({ message: 'Opened At', context: 'fieldMetadata.label' }),
+        ),
+        description: i18nLabel(
+          msg({ message: 'Opened At', context: 'fieldMetadata.description' }),
+        ),
+        icon: 'IconEye',
+        isSystem: true,
+        isUIEditable: false,
+        isNullable: true,
+      },
+    }),
+    disabledFieldPermissionActions:
+      PLATFORM_WRITTEN_DISABLED_FIELD_PERMISSION_ACTIONS,
+    isAuditLogged: false,
+  },
+  privacyProxyOpenedAt: {
+    ...createStandardFieldFlatMetadata({
+      ...args,
+      context: {
+        fieldName: 'privacyProxyOpenedAt',
+        type: FieldMetadataType.DATE_TIME,
+        label: i18nLabel(
+          msg({
+            message: 'Privacy Proxy Opened At',
+            context: 'fieldMetadata.label',
+          }),
+        ),
+        description: i18nLabel(
+          msg({
+            message: 'Privacy Proxy Opened At',
+            context: 'fieldMetadata.description',
+          }),
+        ),
+        icon: 'IconEye',
+        isSystem: true,
+        isUIEditable: false,
+        isNullable: true,
+      },
+    }),
+    disabledFieldPermissionActions:
+      PLATFORM_WRITTEN_DISABLED_FIELD_PERMISSION_ACTIONS,
+    isAuditLogged: false,
+  },
+  clickedAt: {
+    ...createStandardFieldFlatMetadata({
+      ...args,
+      context: {
+        fieldName: 'clickedAt',
+        type: FieldMetadataType.DATE_TIME,
+        label: i18nLabel(
+          msg({ message: 'Clicked At', context: 'fieldMetadata.label' }),
+        ),
+        description: i18nLabel(
+          msg({ message: 'Clicked At', context: 'fieldMetadata.description' }),
+        ),
+        icon: 'IconClick',
+        isSystem: true,
+        isUIEditable: false,
+        isNullable: true,
+      },
+    }),
+    disabledFieldPermissionActions:
+      PLATFORM_WRITTEN_DISABLED_FIELD_PERMISSION_ACTIONS,
+    isAuditLogged: false,
+  },
+  repliedAt: {
+    ...createStandardFieldFlatMetadata({
+      ...args,
+      context: {
+        fieldName: 'repliedAt',
+        type: FieldMetadataType.DATE_TIME,
+        label: i18nLabel(
+          msg({ message: 'Replied At', context: 'fieldMetadata.label' }),
+        ),
+        description: i18nLabel(
+          msg({ message: 'Replied At', context: 'fieldMetadata.description' }),
+        ),
+        icon: 'IconArrowBackUp',
+        isSystem: true,
+        isUIEditable: false,
+        isNullable: true,
+      },
+    }),
+    disabledFieldPermissionActions:
+      PLATFORM_WRITTEN_DISABLED_FIELD_PERMISSION_ACTIONS,
+    isAuditLogged: false,
+  },
+  acceptedAt: {
+    ...createStandardFieldFlatMetadata({
+      ...args,
+      context: {
+        fieldName: 'acceptedAt',
+        type: FieldMetadataType.DATE_TIME,
+        label: i18nLabel(
+          msg({ message: 'Accepted At', context: 'fieldMetadata.label' }),
+        ),
+        description: i18nLabel(
+          msg({ message: 'Accepted At', context: 'fieldMetadata.description' }),
+        ),
+        icon: 'IconCheck',
+        isSystem: true,
+        isUIEditable: false,
+        isNullable: true,
+      },
+    }),
+    disabledFieldPermissionActions:
+      PLATFORM_WRITTEN_DISABLED_FIELD_PERMISSION_ACTIONS,
+    isAuditLogged: false,
+  },
   createdAt: {
     ...createStandardFieldFlatMetadata({
       ...args,

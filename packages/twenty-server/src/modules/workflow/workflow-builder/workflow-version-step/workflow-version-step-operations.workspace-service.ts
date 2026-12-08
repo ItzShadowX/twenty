@@ -16,6 +16,8 @@ import {
   isDefined,
   isPlainObject,
   isValidUuid,
+  CAMPAIGN_CONDITION_STEP_NAMES,
+  campaignConditionPredicateSchema,
 } from 'twenty-shared/utils';
 import {
   WORKFLOW_ACTION_FEATURE_FLAGS,
@@ -664,11 +666,21 @@ export class WorkflowVersionStepOperationsWorkspaceService {
           this.buildEmptyNodesForIfElseStep();
 
         const initialFilterId = v4();
+        const campaignPredicate = campaignConditionPredicateSchema.safeParse(
+          (
+            defaultSettings?.input as
+              | { campaignPredicate?: unknown }
+              | undefined
+          )?.campaignPredicate,
+        ).data;
 
         return {
           builtStep: {
             ...baseStep,
-            name: 'If/Else',
+            name:
+              (isDefined(campaignPredicate) &&
+                CAMPAIGN_CONDITION_STEP_NAMES[campaignPredicate.kind]) ||
+              'If/Else',
             type: WorkflowActionType.IF_ELSE,
             settings: {
               ...BASE_STEP_DEFINITION,
@@ -690,7 +702,11 @@ export class WorkflowVersionStepOperationsWorkspaceService {
                     positionInStepFilterGroup: 0,
                   },
                 ],
-                branches,
+                branches: isDefined(campaignPredicate)
+                  ? branches.map((branch, index) =>
+                      index === 0 ? { ...branch, campaignPredicate } : branch,
+                    )
+                  : branches,
               },
             },
           },

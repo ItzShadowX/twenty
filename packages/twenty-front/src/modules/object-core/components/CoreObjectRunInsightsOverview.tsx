@@ -17,10 +17,13 @@ const StyledOverview = styled.div`
   padding: ${themeCssVariables.spacing[4]};
 `;
 
-const StyledStatGrid = styled.div`
+const StyledStatGrid = styled.div<{ minimumColumnWidth: number }>`
   display: grid;
   gap: ${themeCssVariables.spacing[4]};
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(${({ minimumColumnWidth }) => minimumColumnWidth}px, 1fr)
+  );
 `;
 
 const StyledPanelGrid = styled.div`
@@ -35,6 +38,7 @@ type CoreObjectRunInsightsOverviewProps = {
   hasError: boolean;
   stats: { title: string; value: string; suffix?: string }[];
   panels: { title: string; content: ReactNode }[];
+  statMinimumWidth?: number;
 };
 
 export const CoreObjectRunInsightsOverview = ({
@@ -43,6 +47,7 @@ export const CoreObjectRunInsightsOverview = ({
   hasError,
   stats,
   panels,
+  statMinimumWidth = 180,
 }: CoreObjectRunInsightsOverviewProps) => {
   const { t } = useLingui();
 
@@ -69,7 +74,7 @@ export const CoreObjectRunInsightsOverview = ({
 
   return (
     <StyledOverview>
-      <StyledStatGrid>
+      <StyledStatGrid minimumColumnWidth={statMinimumWidth}>
         {stats.map(({ title, value, suffix }) => (
           <CoreObjectOverviewWidget key={title} title={title}>
             <GraphWidgetAggregateChart value={value} suffix={suffix} />

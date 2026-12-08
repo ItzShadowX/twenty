@@ -1,3 +1,4 @@
+import { CampaignActionStepDelay } from '@/activities/emails/sequence/components/CampaignActionStepDelay';
 import { useAtomComponentStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomComponentStateValue';
 import { useFlowOrThrow } from '@/workflow/hooks/useFlowOrThrow';
 import { workflowSelectedNodeComponentState } from '@/workflow/workflow-diagram/states/workflowSelectedNodeComponentState';
@@ -28,6 +29,12 @@ export const SidePanelWorkflowEditStepContent = () => {
 
   return (
     <StyledContainer>
+      <CampaignActionStepDelay
+        stepId={workflowSelectedNode}
+        trigger={flow.trigger}
+        steps={flow.steps}
+        onActionUpdate={updateStep}
+      />
       <WorkflowStepDetail
         stepId={workflowSelectedNode}
         trigger={flow.trigger}
