@@ -71,7 +71,7 @@ const StyledDayPill = styled.button<{ active: boolean }>`
   cursor: pointer;
   display: inline-flex;
   font-size: ${themeCssVariables.font.size.xs};
-  font-weight: ${themeCssVariables.font.weight.semibold};
+  font-weight: ${themeCssVariables.font.weight.semiBold};
   height: 28px;
   justify-content: center;
   width: 34px;

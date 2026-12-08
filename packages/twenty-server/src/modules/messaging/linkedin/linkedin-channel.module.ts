@@ -53,6 +53,8 @@ import { LinkedInVoyagerClientService } from 'src/modules/messaging/linkedin/ser
     LinkedInMessagesFetchCronCommand,
   ],
   exports: [
+    LinkedInChannelCredentialsService,
+    LinkedInVoyagerClientService,
     LinkedInMessageSendService,
     LinkedInConnectionService,
     LinkedInChannelMetadataService,

@@ -3,7 +3,7 @@ import { useStore } from 'jotai';
 import { useCallback } from 'react';
 import { SidePanelPages } from 'twenty-shared/types';
 import {
-  IconCalendarClock,
+  IconClock,
   IconPlus,
   IconSettingsAutomation,
 } from 'twenty-ui/icon';
@@ -88,7 +88,7 @@ export const useOpenCampaignSequenceSidePanels = () => {
       navigateSidePanelMenu({
         page: SidePanelPages.CampaignScheduleSettings,
         pageTitle: t`Schedule & Settings`,
-        pageIcon: IconCalendarClock,
+        pageIcon: IconClock,
         pageId,
       });
     },

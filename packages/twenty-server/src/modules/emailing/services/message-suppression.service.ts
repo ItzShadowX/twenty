@@ -1,4 +1,5 @@
-import { Inject, Injectable, Optional } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 
 import { isNonEmptyString } from '@sniptt/guards';
 import {
@@ -79,8 +80,7 @@ export class MessageSuppressionService {
     private readonly workspaceOrmManager: WorkspaceOrmManager,
     private readonly unsubscribeTopicService: UnsubscribeTopicService,
     @Optional()
-    @Inject(CAMPAIGN_ENGAGEMENT_SIGNAL_TOKEN)
-    private readonly campaignEngagementSignalService?: CampaignEngagementSignalService,
+    private readonly moduleRef?: ModuleRef,
   ) {}
 
   async findSuppressions({
@@ -326,11 +326,13 @@ export class MessageSuppressionService {
       );
     }, buildSystemAuthContext(workspaceId));
 
-    if (
-      reason !== MessageSuppressionReason.TRACKING &&
-      isDefined(this.campaignEngagementSignalService)
-    ) {
-      await this.campaignEngagementSignalService.onUnsubscribed({
+    if (reason !== MessageSuppressionReason.TRACKING && isDefined(this.moduleRef)) {
+      const signalService = this.moduleRef.get<CampaignEngagementSignalService>(
+        CAMPAIGN_ENGAGEMENT_SIGNAL_TOKEN,
+        { strict: false },
+      );
+
+      await signalService?.onUnsubscribed({
         workspaceId,
         emailAddress: normalizedEmailAddress,
       });

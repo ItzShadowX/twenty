@@ -9,7 +9,7 @@ import {
 } from 'twenty-shared/types';
 import { isDefined, validateCampaignSequence } from 'twenty-shared/utils';
 import {
-  IconCalendarClock,
+  IconClock,
   IconPlayerPause,
   IconPlayerPlay,
   IconSend,
@@ -183,7 +183,7 @@ export const CampaignSequenceBuilder = ({
         </StyledBarGroup>
         <StyledBarGroup>
           <Button
-            startIcon={<IconCalendarClock />}
+            startIcon={<IconClock />}
             variant="outline"
             size="sm"
             onClick={() => openScheduleSettings(campaign.id)}
