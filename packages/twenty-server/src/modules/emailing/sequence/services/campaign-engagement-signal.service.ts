@@ -1,6 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
 
-import { type CampaignEnrollmentStatus } from 'twenty-shared/types';
 import {
   buildDefaultCampaignSendingSchedule,
   escapeForIlike,
@@ -11,21 +10,16 @@ import { ILike, In } from 'typeorm';
 import { PendingWakeUpService } from 'src/engine/core-modules/pending-wake-up/services/pending-wake-up.service';
 import { buildSystemAuthContext } from 'src/engine/twenty-orm/utils/build-system-auth-context.util';
 import { WorkspaceOrmManager } from 'src/engine/twenty-orm/workspace-orm.manager';
-import { CAMPAIGN_ENROLLMENT_WAKE_UP_OWNER_TYPE } from 'src/modules/emailing/sequence/constants/campaign-sequence.constants';
+import {
+  CAMPAIGN_ENROLLMENT_WAKE_UP_OWNER_TYPE,
+  NON_TERMINAL_CAMPAIGN_ENROLLMENT_STATUSES,
+} from 'src/modules/emailing/sequence/constants/campaign-sequence.constants';
 import { CampaignSequenceExecutionService } from 'src/modules/emailing/sequence/services/campaign-sequence-execution.service';
 import { CampaignWorkflowActionService } from 'src/modules/emailing/sequence/services/campaign-workflow-action.service';
 import { CampaignDeliveryWorkspaceEntity } from 'src/modules/emailing/standard-objects/campaign-delivery.workspace-entity';
 import { CampaignEnrollmentWorkspaceEntity } from 'src/modules/emailing/standard-objects/campaign-enrollment.workspace-entity';
 import { MessageCampaignWorkspaceEntity } from 'src/modules/emailing/standard-objects/message-campaign.workspace-entity';
 import { PersonWorkspaceEntity } from 'src/modules/person/standard-objects/person.workspace-entity';
-
-const EXITABLE_ENROLLMENT_STATUSES: CampaignEnrollmentStatus[] = [
-  'ENROLLED',
-  'ACTIVE',
-  'WAITING_DELAY',
-  'WAITING_SEND_SLOT',
-  'PAUSED',
-];
 
 @Injectable()
 export class CampaignEngagementSignalService {
@@ -191,7 +185,9 @@ export class CampaignEngagementSignalService {
         await enrollmentRepo.update(enrollment.id, { repliedAt: occurredAt });
       }
 
-      if (!EXITABLE_ENROLLMENT_STATUSES.includes(enrollment.status)) {
+      if (
+        !NON_TERMINAL_CAMPAIGN_ENROLLMENT_STATUSES.includes(enrollment.status)
+      ) {
         await this.executionService.refreshCampaignProgress({
           workspaceId,
           campaignId: enrollment.campaignId,
@@ -314,7 +310,7 @@ export class CampaignEngagementSignalService {
           .find({
             where: {
               personId: In(people.map((person) => person.id)),
-              status: In(EXITABLE_ENROLLMENT_STATUSES),
+              status: In(NON_TERMINAL_CAMPAIGN_ENROLLMENT_STATUSES),
             },
             select: ['id', 'campaignId'],
           });
@@ -360,7 +356,7 @@ export class CampaignEngagementSignalService {
     const updated = await enrollmentRepo.update(
       {
         id: enrollmentId,
-        status: In(EXITABLE_ENROLLMENT_STATUSES),
+        status: In(NON_TERMINAL_CAMPAIGN_ENROLLMENT_STATUSES),
       },
       {
         status,

@@ -2,7 +2,6 @@ import { Injectable, Logger } from '@nestjs/common';
 
 import {
   type CampaignEnrollmentContext,
-  type CampaignEnrollmentStatus,
   type CampaignEnrollmentStepHistoryEntry,
   type CampaignSendingSchedule,
   type CampaignSequenceDefinition,
@@ -25,8 +24,11 @@ import { WorkspaceOrmManager } from 'src/engine/twenty-orm/workspace-orm.manager
 import {
   ADVANCE_CAMPAIGN_ENROLLMENT_JOB,
   CAMPAIGN_ENROLLMENT_WAKE_UP_OWNER_TYPE,
+  NON_TERMINAL_CAMPAIGN_ENROLLMENT_STATUSES,
+  RUNNABLE_CAMPAIGN_ENROLLMENT_STATUSES,
 } from 'src/modules/emailing/sequence/constants/campaign-sequence.constants';
 import { CampaignConditionEvaluatorService } from 'src/modules/emailing/sequence/services/campaign-condition-evaluator.service';
+import { CampaignEnrollmentStateService } from 'src/modules/emailing/sequence/services/campaign-enrollment-state.service';
 import { CampaignScheduleWindowService } from 'src/modules/emailing/sequence/services/campaign-schedule-window.service';
 import { CampaignSendPacerService } from 'src/modules/emailing/sequence/services/campaign-send-pacer.service';
 import { CampaignStepDispatchService } from 'src/modules/emailing/sequence/services/campaign-step-dispatch.service';
@@ -36,14 +38,6 @@ import { MessageCampaignStatisticsService } from 'src/modules/emailing/services/
 import { CampaignEnrollmentWorkspaceEntity } from 'src/modules/emailing/standard-objects/campaign-enrollment.workspace-entity';
 import { MessageCampaignWorkspaceEntity } from 'src/modules/emailing/standard-objects/message-campaign.workspace-entity';
 import { PersonWorkspaceEntity } from 'src/modules/person/standard-objects/person.workspace-entity';
-
-const NON_TERMINAL_ENROLLMENT_STATUSES: CampaignEnrollmentStatus[] = [
-  'ENROLLED',
-  'ACTIVE',
-  'WAITING_DELAY',
-  'WAITING_SEND_SLOT',
-  'PAUSED',
-];
 
 const IMMEDIATE_SEND_THRESHOLD_MS = 2_000;
 const MAX_SYNCHRONOUS_STEPS_PER_JOB = 10;
@@ -64,6 +58,7 @@ export class CampaignSequenceExecutionService {
     private readonly conditionEvaluatorService: CampaignConditionEvaluatorService,
     private readonly stepDispatchService: CampaignStepDispatchService,
     private readonly workflowActionService: CampaignWorkflowActionService,
+    private readonly enrollmentStateService: CampaignEnrollmentStateService,
     private readonly statisticsService: MessageCampaignStatisticsService,
     @InjectMessageQueue(MessageQueue.campaignStepQueue)
     private readonly campaignStepQueueService: MessageQueueService,
@@ -106,10 +101,7 @@ export class CampaignSequenceExecutionService {
         return;
       }
 
-      if (
-        enrollment.status === 'PAUSED' ||
-        !NON_TERMINAL_ENROLLMENT_STATUSES.includes(enrollment.status)
-      ) {
+      if (!RUNNABLE_CAMPAIGN_ENROLLMENT_STATUSES.includes(enrollment.status)) {
         return;
       }
 
@@ -141,6 +133,8 @@ export class CampaignSequenceExecutionService {
           workspaceId: data.workspaceId,
           enrollment,
           campaignId: campaign.id,
+          context: enrollment.context ?? { stepThreads: {} },
+          stepHistory: enrollment.stepHistory ?? [],
         });
 
         return;
@@ -148,7 +142,8 @@ export class CampaignSequenceExecutionService {
 
       const stepById = new Map(sequence.steps.map((step) => [step.id, step]));
 
-      let currentStepId = enrollment.currentStepId ?? sequence.entryStepId;
+      // Enrollments start on the entry step, so no current step means finished.
+      let currentStepId = enrollment.currentStepId;
       let currentPhase = enrollment.currentStepPhase;
       let resumedPurpose = data.resumedFromPurpose;
       let context: CampaignEnrollmentContext = enrollment.context ?? {
@@ -165,11 +160,15 @@ export class CampaignSequenceExecutionService {
         .findOneBy({ id: enrollment.personId });
 
       if (!isDefined(person)) {
-        await enrollmentRepo.update(enrollment.id, {
-          status: 'CANCELED',
-          exitReason: 'PERSON_DELETED',
-          completedAt: new Date(),
-          nextExecutionAt: null,
+        await this.enrollmentStateService.finish({
+          enrollmentId: enrollment.id,
+          outcome: {
+            status: 'CANCELED',
+            exitReason: 'PERSON_DELETED',
+            currentStepId,
+            context,
+            stepHistory,
+          },
         });
         await this.refreshCampaignProgress({
           workspaceId: data.workspaceId,
@@ -230,14 +229,21 @@ export class CampaignSequenceExecutionService {
             resumeAt.getTime() >
             now.getTime() + IMMEDIATE_SEND_THRESHOLD_MS
           ) {
-            await enrollmentRepo.update(enrollment.id, {
-              status: 'WAITING_DELAY',
-              currentStepId: step.id,
-              currentStepPhase: 'WAITING_DELAY',
-              nextExecutionAt: resumeAt,
-              context,
-              stepHistory,
+            const saved = await this.enrollmentStateService.saveProgress({
+              enrollmentId: enrollment.id,
+              progress: {
+                status: 'WAITING_DELAY',
+                currentStepId: step.id,
+                currentStepPhase: 'WAITING_DELAY',
+                nextExecutionAt: resumeAt,
+                context,
+                stepHistory,
+              },
             });
+
+            if (saved !== 'SAVED') {
+              return;
+            }
 
             await this.pendingWakeUpService.arm({
               workspaceId: data.workspaceId,
@@ -285,14 +291,21 @@ export class CampaignSequenceExecutionService {
           currentPhase = null;
           resumedPurpose = undefined;
 
-          await enrollmentRepo.update(enrollment.id, {
-            status: 'ACTIVE',
-            currentStepId,
-            currentStepPhase: null,
-            nextExecutionAt: null,
-            context,
-            stepHistory,
+          const saved = await this.enrollmentStateService.saveProgress({
+            enrollmentId: enrollment.id,
+            progress: {
+              status: 'ACTIVE',
+              currentStepId,
+              currentStepPhase: null,
+              nextExecutionAt: null,
+              context,
+              stepHistory,
+            },
           });
+
+          if (saved !== 'SAVED') {
+            return;
+          }
 
           continue;
         }
@@ -321,6 +334,22 @@ export class CampaignSequenceExecutionService {
             let workflowRunId = pendingRun?.workflowRunId;
 
             if (!isDefined(workflowRunId)) {
+              const claimed = await this.enrollmentStateService.saveProgress({
+                enrollmentId: enrollment.id,
+                progress: {
+                  status: 'ACTIVE',
+                  currentStepId: step.id,
+                  currentStepPhase: 'EXECUTING',
+                  nextExecutionAt: null,
+                  context,
+                  stepHistory,
+                },
+              });
+
+              if (claimed !== 'SAVED') {
+                return;
+              }
+
               try {
                 workflowRunId = await this.workflowActionService.startRun({
                   workspaceId: data.workspaceId,
@@ -371,15 +400,15 @@ export class CampaignSequenceExecutionService {
               error,
             });
 
-            await enrollmentRepo.update(enrollment.id, {
-              status: 'FAILED',
-              currentStepId: step.id,
-              currentStepPhase: null,
-              completedAt: new Date(),
-              nextExecutionAt: null,
-              exitReason: 'STEP_FAILED',
-              context: { ...context, lastError: error },
-              stepHistory,
+            await this.enrollmentStateService.finish({
+              enrollmentId: enrollment.id,
+              outcome: {
+                status: 'FAILED',
+                currentStepId: step.id,
+                exitReason: 'STEP_FAILED',
+                context: { ...context, lastError: error },
+                stepHistory,
+              },
             });
             await this.refreshCampaignProgress({
               workspaceId: data.workspaceId,
@@ -413,17 +442,48 @@ export class CampaignSequenceExecutionService {
           currentPhase = null;
           resumedPurpose = undefined;
 
-          await enrollmentRepo.update(enrollment.id, {
-            status: 'ACTIVE',
-            currentStepId,
-            currentStepPhase: null,
-            nextExecutionAt: null,
-            context,
-            stepHistory,
+          const saved = await this.enrollmentStateService.saveProgress({
+            enrollmentId: enrollment.id,
+            progress: {
+              status: 'ACTIVE',
+              currentStepId,
+              currentStepPhase: null,
+              nextExecutionAt: null,
+              context,
+              stepHistory,
+            },
           });
+
+          if (saved !== 'SAVED') {
+            return;
+          }
 
           continue;
         }
+
+        // Checked before the pacer so a blocked send never uses up the daily cap.
+        const deferral = await this.stepDispatchService.findSendDeferral({
+          workspaceId: data.workspaceId,
+          step,
+          schedule,
+        });
+
+        if (isDefined(deferral)) {
+          await this.armSendSlotWakeUp({
+            workspaceId: data.workspaceId,
+            campaignId: campaign.id,
+            enrollmentId: enrollment.id,
+            stepId: step.id,
+            resumeAt: deferral.retryAt,
+            isSlotReserved: false,
+            context: { ...context, isHeldForCredits: true },
+            stepHistory,
+          });
+
+          return;
+        }
+
+        context = { ...context, isHeldForCredits: false };
 
         // Phase 3: Outbound action steps respect sending windows and per-sender interval pacing.
         const isResumedForReservedSlot = resumedPurpose === 'SEND_SLOT';
@@ -493,12 +553,21 @@ export class CampaignSequenceExecutionService {
           return;
         }
 
-        await enrollmentRepo.update(enrollment.id, {
-          status: 'ACTIVE',
-          currentStepId: step.id,
-          currentStepPhase: 'EXECUTING',
-          nextExecutionAt: null,
+        const claimed = await this.enrollmentStateService.saveProgress({
+          enrollmentId: enrollment.id,
+          progress: {
+            status: 'ACTIVE',
+            currentStepId: step.id,
+            currentStepPhase: 'EXECUTING',
+            nextExecutionAt: null,
+            context,
+            stepHistory,
+          },
         });
+
+        if (claimed !== 'SAVED') {
+          return;
+        }
 
         const enteredAt = new Date().toISOString();
         const dispatchResult = await this.dispatchOutboundStep({
@@ -541,15 +610,15 @@ export class CampaignSequenceExecutionService {
             lastError: dispatchResult.error,
           };
 
-          await enrollmentRepo.update(enrollment.id, {
-            status: 'FAILED',
-            currentStepId: step.id,
-            currentStepPhase: null,
-            completedAt: new Date(),
-            nextExecutionAt: null,
-            exitReason: 'STEP_FAILED',
-            context,
-            stepHistory,
+          await this.enrollmentStateService.finish({
+            enrollmentId: enrollment.id,
+            outcome: {
+              status: 'FAILED',
+              currentStepId: step.id,
+              exitReason: 'STEP_FAILED',
+              context,
+              stepHistory,
+            },
           });
 
           await this.refreshCampaignProgress({
@@ -572,18 +641,18 @@ export class CampaignSequenceExecutionService {
           });
 
           if (!dispatchResult.continueSequence) {
-            await enrollmentRepo.update(enrollment.id, {
-              status:
-                dispatchResult.reason === 'SUPPRESSED'
-                  ? 'EXITED_UNSUBSCRIBED'
-                  : 'COMPLETED',
-              currentStepId: step.id,
-              currentStepPhase: null,
-              completedAt: new Date(),
-              nextExecutionAt: null,
-              exitReason: dispatchResult.reason,
-              context,
-              stepHistory,
+            await this.enrollmentStateService.finish({
+              enrollmentId: enrollment.id,
+              outcome: {
+                status:
+                  dispatchResult.reason === 'SUPPRESSED'
+                    ? 'EXITED_UNSUBSCRIBED'
+                    : 'COMPLETED',
+                currentStepId: step.id,
+                exitReason: dispatchResult.reason,
+                context,
+                stepHistory,
+              },
             });
             await this.refreshCampaignProgress({
               workspaceId: data.workspaceId,
@@ -624,13 +693,16 @@ export class CampaignSequenceExecutionService {
         currentPhase = null;
         resumedPurpose = undefined;
 
-        await enrollmentRepo.update(enrollment.id, {
-          status: 'ACTIVE',
-          currentStepId,
-          currentStepPhase: null,
-          nextExecutionAt: null,
-          context,
-          stepHistory,
+        const saved = await this.enrollmentStateService.saveProgress({
+          enrollmentId: enrollment.id,
+          progress: {
+            status: 'ACTIVE',
+            currentStepId,
+            currentStepPhase: null,
+            nextExecutionAt: null,
+            context,
+            stepHistory,
+          },
         });
 
         await this.statisticsService
@@ -639,6 +711,10 @@ export class CampaignSequenceExecutionService {
             campaignId: campaign.id,
           })
           .catch(() => undefined);
+
+        if (saved !== 'SAVED') {
+          return;
+        }
       }
 
       // Yield after MAX_SYNCHRONOUS_STEPS_PER_JOB to prevent starving other workspaces.
@@ -727,27 +803,36 @@ export class CampaignSequenceExecutionService {
         ],
     );
 
-    await this.workspaceOrmManager
-      .getRepositoryWithoutPermissionChecks(CampaignEnrollmentWorkspaceEntity, {
-        shouldSkipEventEmission: true,
-      })
-      .update(enrollmentId, {
+    const pendingWorkflowRun = {
+      stepId,
+      workflowRunId,
+      pollCount,
+      startedAt:
+        context.pendingWorkflowRun?.startedAt ?? new Date().toISOString(),
+    };
+
+    const saved = await this.enrollmentStateService.saveProgress({
+      enrollmentId,
+      progress: {
         status: 'WAITING_DELAY',
         currentStepId: stepId,
         currentStepPhase: 'EXECUTING',
         nextExecutionAt: resumeAt,
-        context: {
-          ...context,
-          pendingWorkflowRun: {
-            stepId,
-            workflowRunId,
-            pollCount,
-            startedAt:
-              context.pendingWorkflowRun?.startedAt ?? new Date().toISOString(),
-          },
-        },
+        context: { ...context, pendingWorkflowRun },
         stepHistory,
+      },
+    });
+
+    if (saved === 'EXITED') {
+      await this.workflowActionService.stopRun({
+        workspaceId,
+        context: { ...context, pendingWorkflowRun },
       });
+    }
+
+    if (saved !== 'SAVED') {
+      return;
+    }
 
     await this.pendingWakeUpService.arm({
       workspaceId,
@@ -780,18 +865,21 @@ export class CampaignSequenceExecutionService {
     context: CampaignEnrollmentContext;
     stepHistory: CampaignEnrollmentStepHistoryEntry[];
   }): Promise<void> {
-    await this.workspaceOrmManager
-      .getRepositoryWithoutPermissionChecks(CampaignEnrollmentWorkspaceEntity, {
-        shouldSkipEventEmission: true,
-      })
-      .update(enrollmentId, {
+    const saved = await this.enrollmentStateService.saveProgress({
+      enrollmentId,
+      progress: {
         status: 'WAITING_SEND_SLOT',
         currentStepId: stepId,
         currentStepPhase: 'WAITING_SEND_SLOT',
         nextExecutionAt: resumeAt,
         context,
         stepHistory,
-      });
+      },
+    });
+
+    if (saved !== 'SAVED') {
+      return;
+    }
 
     await this.pendingWakeUpService.arm({
       workspaceId,
@@ -823,22 +911,18 @@ export class CampaignSequenceExecutionService {
     workspaceId: string;
     enrollment: CampaignEnrollmentWorkspaceEntity;
     campaignId: string;
-    context?: CampaignEnrollmentContext;
-    stepHistory?: CampaignEnrollmentStepHistoryEntry[];
+    context: CampaignEnrollmentContext;
+    stepHistory: CampaignEnrollmentStepHistoryEntry[];
   }): Promise<void> {
-    await this.workspaceOrmManager
-      .getRepositoryWithoutPermissionChecks(CampaignEnrollmentWorkspaceEntity, {
-        shouldSkipEventEmission: true,
-      })
-      .update(enrollment.id, {
+    await this.enrollmentStateService.finish({
+      enrollmentId: enrollment.id,
+      outcome: {
         status: 'COMPLETED',
         currentStepId: null,
-        currentStepPhase: null,
-        completedAt: new Date(),
-        nextExecutionAt: null,
-        ...(isDefined(context) ? { context } : {}),
-        ...(isDefined(stepHistory) ? { stepHistory } : {}),
-      });
+        context,
+        stepHistory,
+      },
+    });
 
     await this.refreshCampaignProgress({ workspaceId, campaignId });
   }
@@ -858,7 +942,7 @@ export class CampaignSequenceExecutionService {
 
     const hasRemaining = await enrollmentRepo.existsBy({
       campaignId,
-      status: In(NON_TERMINAL_ENROLLMENT_STATUSES),
+      status: In(NON_TERMINAL_CAMPAIGN_ENROLLMENT_STATUSES),
     });
 
     const enrollments = await enrollmentRepo.find({
@@ -868,7 +952,7 @@ export class CampaignSequenceExecutionService {
 
     const enrolledCount = enrollments.length;
     const activeEnrollmentCount = enrollments.filter((row) =>
-      NON_TERMINAL_ENROLLMENT_STATUSES.includes(row.status),
+      NON_TERMINAL_CAMPAIGN_ENROLLMENT_STATUSES.includes(row.status),
     ).length;
     const completedEnrollmentCount = enrollments.filter(
       (row) => row.status === 'COMPLETED',

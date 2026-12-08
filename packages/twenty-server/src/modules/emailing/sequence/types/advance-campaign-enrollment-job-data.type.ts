@@ -16,6 +16,7 @@ export type DetectCampaignRepliesJobData = {
   incomingMessages: Array<{
     messageId: string;
     messageThreadId: string | null;
+    messageChannelId: string;
     channelType: 'EMAIL' | 'LINKEDIN';
     senderPersonIds: string[];
     inReplyToHeader?: string | null;
@@ -23,6 +24,6 @@ export type DetectCampaignRepliesJobData = {
     subject?: string | null;
     autoSubmittedHeader?: string | null;
     precedenceHeader?: string | null;
-    receivedAt: string;
+    receivedAt: string | null;
   }>;
 };

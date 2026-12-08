@@ -77,6 +77,7 @@ import { CampaignSequenceResolver } from 'src/modules/emailing/sequence/resolver
 import { CampaignConditionEvaluatorService } from 'src/modules/emailing/sequence/services/campaign-condition-evaluator.service';
 import { CampaignEngagementSignalService } from 'src/modules/emailing/sequence/services/campaign-engagement-signal.service';
 import { CAMPAIGN_ENGAGEMENT_SIGNAL_TOKEN } from 'src/modules/emailing/sequence/constants/campaign-sequence.constants';
+import { CampaignEnrollmentStateService } from 'src/modules/emailing/sequence/services/campaign-enrollment-state.service';
 import { CampaignEnrollmentWakeUpHandler } from 'src/modules/emailing/sequence/services/campaign-enrollment-wake-up.handler';
 import { CampaignLinkedInAcceptanceService } from 'src/modules/emailing/sequence/services/campaign-linkedin-acceptance.service';
 import { CampaignReplyDetectionService } from 'src/modules/emailing/sequence/services/campaign-reply-detection.service';
@@ -171,6 +172,7 @@ import { WorkflowRunModule } from 'src/modules/workflow/workflow-runner/workflow
     CampaignConditionEvaluatorService,
     CampaignStepDispatchService,
     CampaignWorkflowActionService,
+    CampaignEnrollmentStateService,
     CampaignSequenceExecutionService,
     CampaignSequenceLifecycleService,
     CampaignSequenceReportService,

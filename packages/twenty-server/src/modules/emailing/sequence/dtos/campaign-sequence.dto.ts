@@ -207,6 +207,9 @@ export class CampaignOverviewDTO {
   @Field(() => Int)
   repliedCount: number;
 
+  @Field(() => Int)
+  heldForCreditsCount: number;
+
   @Field(() => [CampaignOverviewStepDTO])
   steps: CampaignOverviewStepDTO[];
 }

@@ -53,6 +53,8 @@ import {
   CAMPAIGN_ENROLLMENT_ID_NAMESPACE,
   CAMPAIGN_ENROLLMENT_WAKE_UP_OWNER_TYPE,
   MATERIALIZE_CAMPAIGN_ENROLLMENTS_JOB,
+  NON_TERMINAL_CAMPAIGN_ENROLLMENT_STATUSES,
+  RUNNABLE_CAMPAIGN_ENROLLMENT_STATUSES,
 } from 'src/modules/emailing/sequence/constants/campaign-sequence.constants';
 import { CampaignSequenceExecutionService } from 'src/modules/emailing/sequence/services/campaign-sequence-execution.service';
 import { CampaignStepDispatchService } from 'src/modules/emailing/sequence/services/campaign-step-dispatch.service';
@@ -69,13 +71,6 @@ import { WorkflowVersionValidationWorkspaceService } from 'src/modules/workflow/
 import { assertFormStepIsValid } from 'src/modules/workflow/workflow-trigger/utils/assert-form-step-is-valid.util';
 import { assertWaitForEventStepIsValid } from 'src/modules/workflow/workflow-trigger/utils/assert-wait-for-event-step-is-valid.util';
 import { WorkspaceMemberWorkspaceEntity } from 'src/modules/workspace-member/standard-objects/workspace-member.workspace-entity';
-
-const PAUSABLE_ENROLLMENT_STATUSES: CampaignEnrollmentStatus[] = [
-  'ENROLLED',
-  'ACTIVE',
-  'WAITING_DELAY',
-  'WAITING_SEND_SLOT',
-];
 
 const buildCampaignNotReadyException = (reason: string) =>
   new EmailingDomainException(
@@ -698,7 +693,7 @@ export class CampaignSequenceLifecycleService {
         );
 
       const now = new Date();
-      const createdEnrollmentIds: string[] = [];
+      let createdEnrollmentCount = 0;
       const startedBy = await this.findStarter({
         workspaceId: data.workspaceId,
         userWorkspaceId: data.userWorkspaceId,
@@ -730,7 +725,22 @@ export class CampaignSequenceLifecycleService {
           stepHistory: [],
         });
 
-        createdEnrollmentIds.push(enrollmentId);
+        createdEnrollmentCount++;
+      }
+
+      // The campaign can be canceled or paused while a large list is enrolled.
+      const latestCampaign = await campaignRepo.findOneBy({ id: campaign.id });
+
+      if (latestCampaign?.status === MessageCampaignStatus.CANCELED) {
+        await enrollmentRepo.update(
+          { campaignId: campaign.id, status: 'ENROLLED' },
+          {
+            status: 'CANCELED',
+            exitReason: 'CAMPAIGN_CANCELED',
+            completedAt: new Date(),
+            nextExecutionAt: null,
+          },
+        );
       }
 
       await this.executionService.refreshCampaignProgress({
@@ -738,25 +748,48 @@ export class CampaignSequenceLifecycleService {
         campaignId: campaign.id,
       });
 
-      for (const enrollmentId of createdEnrollmentIds) {
-        await this.campaignStepQueueService.add<AdvanceCampaignEnrollmentJobData>(
-          ADVANCE_CAMPAIGN_ENROLLMENT_JOB,
-          {
-            workspaceId: data.workspaceId,
-            enrollmentId,
-          },
-          {
-            isWorkspaceJob: true,
-            workspaceId: data.workspaceId,
-            retryLimit: 3,
-          },
-        );
+      if (latestCampaign?.status !== MessageCampaignStatus.ACTIVE) {
+        return;
+      }
+
+      // Includes rows a failed earlier attempt inserted but never queued.
+      const unstartedEnrollments = await enrollmentRepo.find({
+        where: { campaignId: campaign.id, status: 'ENROLLED' },
+        select: ['id'],
+      });
+
+      for (const { id } of unstartedEnrollments) {
+        await this.queueEnrollment({
+          workspaceId: data.workspaceId,
+          enrollmentId: id,
+        });
       }
 
       this.logger.log(
-        `Materialized ${createdEnrollmentIds.length} enrollment(s) for sequence campaign ${campaign.id}`,
+        `Materialized ${createdEnrollmentCount} enrollment(s) for sequence campaign ${campaign.id}`,
       );
     }, authContext);
+  }
+
+  private async queueEnrollment({
+    workspaceId,
+    enrollmentId,
+    expectedStepId,
+    resumedFromPurpose,
+  }: AdvanceCampaignEnrollmentJobData): Promise<void> {
+    await this.campaignStepQueueService.add<AdvanceCampaignEnrollmentJobData>(
+      ADVANCE_CAMPAIGN_ENROLLMENT_JOB,
+      { workspaceId, enrollmentId, expectedStepId, resumedFromPurpose },
+      {
+        isWorkspaceJob: true,
+        workspaceId,
+        retryLimit: 3,
+        deduplication: {
+          id: `campaign-enrollment:${workspaceId}:${enrollmentId}:${expectedStepId ?? 'start'}`,
+          keepLastIfActive: true,
+        },
+      },
+    );
   }
 
   async pauseSequence({
@@ -799,20 +832,24 @@ export class CampaignSequenceLifecycleService {
           { shouldSkipEventEmission: true },
         );
 
-      const activeEnrollments = await enrollmentRepo.find({
+      const runningEnrollments = await enrollmentRepo.find({
         where: {
           campaignId: campaign.id,
-          status: In(PAUSABLE_ENROLLMENT_STATUSES),
+          status: In(RUNNABLE_CAMPAIGN_ENROLLMENT_STATUSES),
         },
-        select: ['id', 'status'],
+        select: ['id'],
       });
 
-      for (const enrollment of activeEnrollments) {
-        await enrollmentRepo.update(enrollment.id, {
-          status: 'PAUSED',
-          pausedPriorStatus: enrollment.status,
-        });
+      // One statement per status so an enrollment that finishes meanwhile is
+      // left alone and each paused one remembers what it was doing.
+      for (const status of RUNNABLE_CAMPAIGN_ENROLLMENT_STATUSES) {
+        await enrollmentRepo.update(
+          { campaignId: campaign.id, status },
+          { status: 'PAUSED', pausedPriorStatus: status },
+        );
+      }
 
+      for (const enrollment of runningEnrollments) {
         await this.pendingWakeUpService.cancel({
           workspaceId,
           owner: {
@@ -876,6 +913,12 @@ export class CampaignSequenceLifecycleService {
           { shouldSkipEventEmission: true },
         );
 
+      // Left running with no wake-up when a job saw the campaign already paused.
+      const strandedEnrollments = await enrollmentRepo.find({
+        where: { campaignId: campaign.id, status: In(['ENROLLED', 'ACTIVE']) },
+        select: ['id', 'currentStepId'],
+      });
+
       const pausedEnrollments = await enrollmentRepo.find({
         where: {
           campaignId: campaign.id,
@@ -896,10 +939,14 @@ export class CampaignSequenceLifecycleService {
           enrollment.nextExecutionAt.getTime() > now.getTime() &&
           isDefined(enrollment.currentStepId)
         ) {
-          await enrollmentRepo.update(enrollment.id, {
-            status: 'WAITING_DELAY',
-            pausedPriorStatus: null,
-          });
+          const restored = await enrollmentRepo.update(
+            { id: enrollment.id, status: 'PAUSED' },
+            { status: 'WAITING_DELAY', pausedPriorStatus: null },
+          );
+
+          if ((restored.affected ?? 0) === 0) {
+            continue;
+          }
 
           await this.pendingWakeUpService.arm({
             workspaceId,
@@ -922,32 +969,39 @@ export class CampaignSequenceLifecycleService {
           continue;
         }
 
-        // Past-due work goes back through the pacer so resume does not burst.
-        await enrollmentRepo.update(enrollment.id, {
-          status: 'ACTIVE',
-          pausedPriorStatus: null,
-          currentStepPhase:
-            restoredStatus === 'WAITING_DELAY' ||
-            restoredStatus === 'WAITING_SEND_SLOT'
-              ? 'EXECUTING'
-              : null,
-        });
+        const wasWaiting =
+          restoredStatus === 'WAITING_DELAY' ||
+          restoredStatus === 'WAITING_SEND_SLOT';
 
-        await this.campaignStepQueueService.add<AdvanceCampaignEnrollmentJobData>(
-          ADVANCE_CAMPAIGN_ENROLLMENT_JOB,
+        // Past-due work goes back through the pacer so resume does not burst.
+        const restored = await enrollmentRepo.update(
+          { id: enrollment.id, status: 'PAUSED' },
           {
-            workspaceId,
-            enrollmentId: enrollment.id,
-            expectedStepId: enrollment.currentStepId ?? undefined,
-            resumedFromPurpose:
-              restoredStatus === 'WAITING_DELAY' ? 'DELAY' : undefined,
-          },
-          {
-            isWorkspaceJob: true,
-            workspaceId,
-            retryLimit: 3,
+            status: 'ACTIVE',
+            pausedPriorStatus: null,
+            ...(wasWaiting ? { currentStepPhase: 'EXECUTING' } : {}),
           },
         );
+
+        if ((restored.affected ?? 0) === 0) {
+          continue;
+        }
+
+        await this.queueEnrollment({
+          workspaceId,
+          enrollmentId: enrollment.id,
+          expectedStepId: enrollment.currentStepId ?? undefined,
+          resumedFromPurpose:
+            restoredStatus === 'WAITING_DELAY' ? 'DELAY' : undefined,
+        });
+      }
+
+      for (const enrollment of strandedEnrollments) {
+        await this.queueEnrollment({
+          workspaceId,
+          enrollmentId: enrollment.id,
+          expectedStepId: enrollment.currentStepId ?? undefined,
+        });
       }
 
       return {
@@ -1010,32 +1064,16 @@ export class CampaignSequenceLifecycleService {
       const nonTerminal = await enrollmentRepo.find({
         where: {
           campaignId: campaign.id,
-          status: In([...PAUSABLE_ENROLLMENT_STATUSES, 'PAUSED']),
+          status: In(NON_TERMINAL_CAMPAIGN_ENROLLMENT_STATUSES),
         },
-        select: ['id', 'context'],
+        select: ['id'],
       });
 
-      const now = new Date();
-
-      for (const enrollment of nonTerminal) {
-        await this.workflowActionService.stopRun({
+      for (const { id } of nonTerminal) {
+        await this.cancelEnrollment({
           workspaceId,
-          context: enrollment.context,
-        });
-
-        await enrollmentRepo.update(enrollment.id, {
-          status: 'CANCELED',
+          enrollmentId: id,
           exitReason: 'CAMPAIGN_CANCELED',
-          completedAt: now,
-          nextExecutionAt: null,
-        });
-
-        await this.pendingWakeUpService.cancel({
-          workspaceId,
-          owner: {
-            type: CAMPAIGN_ENROLLMENT_WAKE_UP_OWNER_TYPE,
-            id: enrollment.id,
-          },
         });
       }
 
@@ -1069,32 +1107,19 @@ export class CampaignSequenceLifecycleService {
 
       const enrollment = await enrollmentRepo.findOneBy({ id: enrollmentId });
 
-      if (
-        !isDefined(enrollment) ||
-        ![...PAUSABLE_ENROLLMENT_STATUSES, 'PAUSED'].includes(enrollment.status)
-      ) {
+      if (!isDefined(enrollment)) {
         return false;
       }
 
-      await this.workflowActionService.stopRun({
+      const canceled = await this.cancelEnrollment({
         workspaceId,
-        context: enrollment.context,
-      });
-
-      await enrollmentRepo.update(enrollment.id, {
-        status: 'CANCELED',
+        enrollmentId: enrollment.id,
         exitReason: 'MANUAL_STOP',
-        completedAt: new Date(),
-        nextExecutionAt: null,
       });
 
-      await this.pendingWakeUpService.cancel({
-        workspaceId,
-        owner: {
-          type: CAMPAIGN_ENROLLMENT_WAKE_UP_OWNER_TYPE,
-          id: enrollment.id,
-        },
-      });
+      if (!canceled) {
+        return false;
+      }
 
       await this.executionService.refreshCampaignProgress({
         workspaceId,
@@ -1103,6 +1128,56 @@ export class CampaignSequenceLifecycleService {
 
       return true;
     }, authContext);
+  }
+
+  private async cancelEnrollment({
+    workspaceId,
+    enrollmentId,
+    exitReason,
+  }: {
+    workspaceId: string;
+    enrollmentId: string;
+    exitReason: 'CAMPAIGN_CANCELED' | 'MANUAL_STOP';
+  }): Promise<boolean> {
+    const enrollmentRepo =
+      this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(
+        CampaignEnrollmentWorkspaceEntity,
+        { shouldSkipEventEmission: true },
+      );
+
+    const canceled = await enrollmentRepo.update(
+      {
+        id: enrollmentId,
+        status: In(NON_TERMINAL_CAMPAIGN_ENROLLMENT_STATUSES),
+      },
+      {
+        status: 'CANCELED',
+        exitReason,
+        completedAt: new Date(),
+        nextExecutionAt: null,
+      },
+    );
+
+    if ((canceled.affected ?? 0) === 0) {
+      return false;
+    }
+
+    const enrollment = await enrollmentRepo.findOneBy({ id: enrollmentId });
+
+    await this.workflowActionService.stopRun({
+      workspaceId,
+      context: enrollment?.context,
+    });
+
+    await this.pendingWakeUpService.cancel({
+      workspaceId,
+      owner: {
+        type: CAMPAIGN_ENROLLMENT_WAKE_UP_OWNER_TYPE,
+        id: enrollmentId,
+      },
+    });
+
+    return true;
   }
 
   async getStepMetrics({

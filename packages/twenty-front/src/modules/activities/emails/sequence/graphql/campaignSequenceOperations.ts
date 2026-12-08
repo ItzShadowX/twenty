@@ -103,6 +103,7 @@ export const GET_MESSAGE_CAMPAIGN_OVERVIEW = gql`
       inProgressCount
       completedCount
       repliedCount
+      heldForCreditsCount
       steps {
         stepId
         name

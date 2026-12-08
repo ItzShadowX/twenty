@@ -1,6 +1,7 @@
 import { Inject } from '@nestjs/common';
 
 import { Command } from 'nest-commander';
+import { STANDARD_OBJECTS } from 'twenty-shared/metadata';
 import { MessageCampaignStatus } from 'twenty-shared/types';
 import {
   buildDefaultCampaignSendingSchedule,
@@ -14,11 +15,12 @@ import { type RunOnWorkspaceArgs } from 'src/database/commands/command-runners/w
 import { RegisteredWorkspaceCommand } from 'src/engine/core-modules/upgrade/decorators/registered-workspace-command.decorator';
 import { buildSystemAuthContext } from 'src/engine/twenty-orm/utils/build-system-auth-context.util';
 import { WorkspaceOrmManager } from 'src/engine/twenty-orm/workspace-orm.manager';
+import { WorkspaceCacheService } from 'src/engine/workspace-cache/services/workspace-cache.service';
 import { MessageCampaignWorkspaceEntity } from 'src/modules/emailing/standard-objects/message-campaign.workspace-entity';
 
-@RegisteredWorkspaceCommand('2.71.0', 1796731312535)
+@RegisteredWorkspaceCommand('2.72.0', 1796756801000)
 @Command({
-  name: 'upgrade:2-71:convert-draft-campaigns-to-sequences',
+  name: 'upgrade:2-72:convert-draft-campaigns-to-sequences',
   description:
     'Auto-convert existing draft campaigns to 1-step sequences and mark legacy sent campaigns as SINGLE_MESSAGE',
 })
@@ -28,6 +30,7 @@ export class ConvertDraftCampaignsToSequencesCommand extends ProvisionedWorkspac
 
   constructor(
     protected readonly workspaceIteratorService: WorkspaceIteratorService,
+    private readonly workspaceCacheService: WorkspaceCacheService,
   ) {
     super(workspaceIteratorService);
   }
@@ -36,6 +39,22 @@ export class ConvertDraftCampaignsToSequencesCommand extends ProvisionedWorkspac
     workspaceId,
     options,
   }: RunOnWorkspaceArgs): Promise<void> {
+    const { flatFieldMetadataMaps } =
+      await this.workspaceCacheService.getOrRecompute(workspaceId, [
+        'flatFieldMetadataMaps',
+      ]);
+
+    // A dry run, or a workspace without campaigns, has no sequence columns.
+    if (
+      !isDefined(
+        flatFieldMetadataMaps.byUniversalIdentifier[
+          STANDARD_OBJECTS.messageCampaign.fields.mode.universalIdentifier
+        ],
+      )
+    ) {
+      return;
+    }
+
     const authContext = buildSystemAuthContext(workspaceId);
 
     await this.workspaceOrmManager.executeInWorkspaceContext(async () => {
@@ -45,19 +64,8 @@ export class ConvertDraftCampaignsToSequencesCommand extends ProvisionedWorkspac
           { shouldSkipEventEmission: true },
         );
 
-      const campaigns = await repository.find({
-        select: [
-          'id',
-          'status',
-          'mode',
-          'fromAddress',
-          'subject',
-          'bodyTemplate',
-          'unsubscribeTopicId',
-          'sequenceDefinition',
-          'sendingSchedule',
-        ],
-      });
+      // Trashed campaigns can be restored, so they are converted too.
+      const campaigns = await repository.find({ withDeleted: true });
 
       const draftsToConvert = campaigns.filter(
         (campaign) =>

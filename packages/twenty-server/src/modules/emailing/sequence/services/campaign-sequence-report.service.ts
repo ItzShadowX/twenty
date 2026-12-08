@@ -77,7 +77,10 @@ export class CampaignSequenceReportService {
           CampaignEnrollmentWorkspaceEntity,
           { shouldSkipEventEmission: true },
         )
-        .find({ where: { campaignId }, select: ['status', 'repliedAt'] });
+        .find({
+          where: { campaignId },
+          select: ['status', 'repliedAt', 'context'],
+        });
 
       return {
         enrolledCount: enrollments.length,
@@ -90,6 +93,11 @@ export class CampaignSequenceReportService {
         repliedCount: enrollments.filter(
           ({ status, repliedAt }) =>
             isDefined(repliedAt) || status === 'EXITED_REPLIED',
+        ).length,
+        heldForCreditsCount: enrollments.filter(
+          ({ status, context }) =>
+            status === 'WAITING_SEND_SLOT' &&
+            context?.isHeldForCredits === true,
         ).length,
         steps: (isDefined(sequence) ? sortStepsByFlow(sequence) : []).map(
           ({ id, name, type }) => {

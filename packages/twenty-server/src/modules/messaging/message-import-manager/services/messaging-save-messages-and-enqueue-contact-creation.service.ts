@@ -514,6 +514,7 @@ export class MessagingSaveMessagesAndEnqueueContactCreationService {
             messageThreadId:
               messageExternalIdToMessageThreadIdMap.get(message.externalId) ??
               null,
+            messageChannelId: messageChannel.id,
             channelType,
             senderPersonIds: senderPersonIdsByMessageId.get(messageId) ?? [],
             inReplyToHeader: findHeader('in-reply-to'),
@@ -521,10 +522,9 @@ export class MessagingSaveMessagesAndEnqueueContactCreationService {
             subject: message.subject ?? null,
             autoSubmittedHeader: findHeader('auto-submitted'),
             precedenceHeader: findHeader('precedence'),
-            receivedAt:
-              message.receivedAt instanceof Date
-                ? message.receivedAt.toISOString()
-                : new Date().toISOString(),
+            receivedAt: isDefined(message.receivedAt)
+              ? new Date(message.receivedAt).toISOString()
+              : null,
           },
         ];
       });

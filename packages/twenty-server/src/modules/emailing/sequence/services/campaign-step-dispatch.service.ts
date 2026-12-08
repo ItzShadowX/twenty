@@ -4,6 +4,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { isNonEmptyString } from '@sniptt/guards';
 import {
   type CampaignDeliveryChannel,
+  type CampaignStep,
   type CampaignSendEmailStep,
   type CampaignSendLinkedInConnectionStep,
   type CampaignSendLinkedInDmStep,
@@ -27,11 +28,15 @@ import { CAMPAIGN_FAILURE_REASON } from 'src/engine/core-modules/emailing-domain
 import { CAMPAIGN_SKIP_REASON } from 'src/engine/core-modules/emailing-domain/constants/campaign-skip-reason.constant';
 import { EmailComposerService } from 'src/engine/core-modules/tool/tools/email-tool/email-composer.service';
 import { EmailingDomainDriver } from 'src/engine/core-modules/emailing-domain/drivers/types/emailing-domain-driver.type';
+import { type CampaignFailureReason } from 'src/engine/core-modules/emailing-domain/types/campaign-failure-reason.type';
+import { type CampaignSkipReason } from 'src/engine/core-modules/emailing-domain/types/campaign-skip-reason.type';
 import { TwentyConfigService } from 'src/engine/core-modules/twenty-config/twenty-config.service';
 import { MessageChannelEntity } from 'src/engine/metadata-modules/message-channel/entities/message-channel.entity';
 import { WorkspaceOrmManager } from 'src/engine/twenty-orm/workspace-orm.manager';
 import { CAMPAIGN_STEP_DELIVERY_ID_NAMESPACE } from 'src/modules/emailing/sequence/constants/campaign-sequence.constants';
 import { CampaignScheduleWindowService } from 'src/modules/emailing/sequence/services/campaign-schedule-window.service';
+import { type CampaignStepDispatchResult } from 'src/modules/emailing/sequence/types/campaign-step-dispatch-result.type';
+import { buildRecordedDeliveryResult } from 'src/modules/emailing/sequence/utils/build-recorded-delivery-result.util';
 import { CampaignSendSlotService } from 'src/modules/emailing/services/campaign-send-slot.service';
 import { CampaignTrackingContentService } from 'src/modules/emailing/services/campaign-tracking-content.service';
 import { CampaignVariableService } from 'src/modules/emailing/services/campaign-variable.service';
@@ -64,30 +69,18 @@ import { SendEmailService } from 'src/modules/messaging/message-outbound-manager
 import { buildOutboundThreadingHeaders } from 'src/modules/messaging/message-outbound-manager/utils/build-outbound-threading-headers.util';
 import { type PersonWorkspaceEntity } from 'src/modules/person/standard-objects/person.workspace-entity';
 
-export type CampaignStepDispatchResult =
-  | {
-      outcome: 'SENT';
-      deliveryId: string;
-      messageId?: string | null;
-      headerMessageId?: string | null;
-      messageThreadId?: string | null;
-    }
-  | {
-      outcome: 'SKIPPED';
-      deliveryId: string;
-      reason: string;
-      continueSequence: boolean;
-    }
-  | {
-      outcome: 'DEFER';
-      retryAt: Date;
-      reason: string;
-    }
-  | {
-      outcome: 'FAILED';
-      deliveryId: string;
-      error: string;
-    };
+const OUT_OF_CREDITS_RETRY_DELAY_MS = 60 * 60_000;
+
+type CampaignDeliveryDraft = {
+  deliveryId: string;
+  campaignId: string;
+  personId: string;
+  enrollmentId: string;
+  stepId: string;
+  channel: CampaignDeliveryChannel;
+  senderKey: string;
+  recipientEmail: string;
+};
 
 @Injectable()
 export class CampaignStepDispatchService {
@@ -143,6 +136,39 @@ export class CampaignStepDispatchService {
     );
   }
 
+  async findSendDeferral({
+    workspaceId,
+    step,
+    schedule,
+  }: {
+    workspaceId: string;
+    step: CampaignStep;
+    schedule: CampaignSendingSchedule;
+  }): Promise<{ retryAt: Date } | null> {
+    if (
+      step.type !== 'SEND_EMAIL' ||
+      step.settings.senderType === 'CONNECTED_ACCOUNT'
+    ) {
+      return null;
+    }
+
+    const sendRefusal = await this.emailBillingService.findEmailSendRefusal({
+      workspaceId,
+      spenders: {},
+    });
+
+    if (!isDefined(sendRefusal)) {
+      return null;
+    }
+
+    return {
+      retryAt: this.scheduleWindowService.computeNextEligibleSendTime({
+        now: new Date(Date.now() + OUT_OF_CREDITS_RETRY_DELAY_MS),
+        schedule,
+      }),
+    };
+  }
+
   async dispatchSendEmailStep({
     workspaceId,
     campaign,
@@ -166,6 +192,11 @@ export class CampaignStepDispatchService {
       stepId: step.id,
     });
     const senderKey = this.resolveSenderKey(step);
+    const recordedResult = await this.findRecordedResult(deliveryId);
+
+    if (isDefined(recordedResult)) {
+      return recordedResult;
+    }
 
     if (!isNonEmptyString(recipientEmail)) {
       await this.upsertTerminalDelivery({
@@ -219,24 +250,6 @@ export class CampaignStepDispatchService {
       };
     }
 
-    const claimToken = await this.claimDeliveryOrReturnNull({
-      deliveryId,
-      campaignId: campaign.id,
-      personId: person.id,
-      enrollmentId: enrollment.id,
-      stepId: step.id,
-      channel: 'EMAIL',
-      senderKey,
-      recipientEmail,
-    });
-
-    if (!isDefined(claimToken)) {
-      return {
-        outcome: 'SENT',
-        deliveryId,
-      };
-    }
-
     const variables =
       await this.campaignVariableService.buildVariablesForPerson(
         workspaceId,
@@ -245,6 +258,16 @@ export class CampaignStepDispatchService {
     const parentThreadRef = step.settings.replyToPreviousStepId
       ? enrollment.context?.stepThreads?.[step.settings.replyToPreviousStepId]
       : undefined;
+    const delivery: CampaignDeliveryDraft = {
+      deliveryId,
+      campaignId: campaign.id,
+      personId: person.id,
+      enrollmentId: enrollment.id,
+      stepId: step.id,
+      channel: 'EMAIL',
+      senderKey,
+      recipientEmail,
+    };
 
     if (step.settings.senderType === 'CONNECTED_ACCOUNT') {
       return this.sendViaConnectedAccount({
@@ -252,9 +275,7 @@ export class CampaignStepDispatchService {
         campaign,
         step,
         person,
-        recipientEmail,
-        deliveryId,
-        claimToken,
+        delivery,
         variables,
         inReplyTo: parentThreadRef?.headerMessageId ?? undefined,
       });
@@ -265,9 +286,7 @@ export class CampaignStepDispatchService {
       campaign,
       step,
       person,
-      recipientEmail,
-      deliveryId,
-      claimToken,
+      delivery,
       variables,
       schedule,
       inReplyTo: parentThreadRef?.headerMessageId ?? undefined,
@@ -298,6 +317,11 @@ export class CampaignStepDispatchService {
     const senderKey = this.resolveSenderKey(step);
     const rawUrl = person.linkedinLink?.primaryLinkUrl ?? '';
     const vanitySlug = extractLinkedInVanitySlug(rawUrl);
+    const recordedResult = await this.findRecordedResult(deliveryId);
+
+    if (isDefined(recordedResult)) {
+      return recordedResult;
+    }
 
     if (!isDefined(vanitySlug)) {
       await this.upsertTerminalDelivery({
@@ -332,7 +356,17 @@ export class CampaignStepDispatchService {
       };
     }
 
-    const claimToken = await this.claimDeliveryOrReturnNull({
+    const variables =
+      await this.campaignVariableService.buildVariablesForPerson(
+        workspaceId,
+        person,
+      );
+    const renderedNote = isNonEmptyString(step.settings.noteTemplate)
+      ? renderCampaignTemplate(step.settings.noteTemplate, variables, {
+          escapeValues: false,
+        }).slice(0, 300)
+      : undefined;
+    const claimToken = await this.claimDelivery({
       deliveryId,
       campaignId: campaign.id,
       personId: person.id,
@@ -344,19 +378,8 @@ export class CampaignStepDispatchService {
     });
 
     if (!isDefined(claimToken)) {
-      return { outcome: 'SENT', deliveryId };
+      return this.buildContestedClaimResult(deliveryId);
     }
-
-    const variables =
-      await this.campaignVariableService.buildVariablesForPerson(
-        workspaceId,
-        person,
-      );
-    const renderedNote = isNonEmptyString(step.settings.noteTemplate)
-      ? renderCampaignTemplate(step.settings.noteTemplate, variables, {
-          escapeValues: false,
-        }).slice(0, 300)
-      : undefined;
 
     try {
       const result = await this.linkedInConnectionService.sendConnectionRequest(
@@ -476,6 +499,11 @@ export class CampaignStepDispatchService {
     const senderKey = this.resolveSenderKey(step);
     const rawUrl = person.linkedinLink?.primaryLinkUrl ?? '';
     const vanitySlug = extractLinkedInVanitySlug(rawUrl);
+    const recordedResult = await this.findRecordedResult(deliveryId);
+
+    if (isDefined(recordedResult)) {
+      return recordedResult;
+    }
 
     if (!isDefined(vanitySlug)) {
       await this.upsertTerminalDelivery({
@@ -510,7 +538,17 @@ export class CampaignStepDispatchService {
       };
     }
 
-    const claimToken = await this.claimDeliveryOrReturnNull({
+    const variables =
+      await this.campaignVariableService.buildVariablesForPerson(
+        workspaceId,
+        person,
+      );
+    const renderedBody = renderCampaignTemplate(
+      step.settings.bodyTemplate,
+      variables,
+      { escapeValues: false },
+    );
+    const claimToken = await this.claimDelivery({
       deliveryId,
       campaignId: campaign.id,
       personId: person.id,
@@ -522,19 +560,8 @@ export class CampaignStepDispatchService {
     });
 
     if (!isDefined(claimToken)) {
-      return { outcome: 'SENT', deliveryId };
+      return this.buildContestedClaimResult(deliveryId);
     }
-
-    const variables =
-      await this.campaignVariableService.buildVariablesForPerson(
-        workspaceId,
-        person,
-      );
-    const renderedBody = renderCampaignTemplate(
-      step.settings.bodyTemplate,
-      variables,
-      { escapeValues: false },
-    );
 
     try {
       const sent = await this.linkedInMessageSendService.startConversation({
@@ -547,12 +574,16 @@ export class CampaignStepDispatchService {
         allowQueueing: false,
       });
 
-      if (isDefined(sent.messageId)) {
-        await this.workspaceOrmManager
-          .getRepositoryWithoutPermissionChecks(MessageWorkspaceEntity, {
-            shouldSkipEventEmission: true,
-          })
-          .update(sent.messageId, { messageCampaignId: campaign.id });
+      const sentMessageId = sent.messageId;
+
+      if (isDefined(sentMessageId)) {
+        await this.recordAfterSend(deliveryId, () =>
+          this.workspaceOrmManager
+            .getRepositoryWithoutPermissionChecks(MessageWorkspaceEntity, {
+              shouldSkipEventEmission: true,
+            })
+            .update(sentMessageId, { messageCampaignId: campaign.id }),
+        );
       }
 
       await this.settleDelivery({
@@ -643,9 +674,7 @@ export class CampaignStepDispatchService {
     campaign,
     step,
     person,
-    recipientEmail,
-    deliveryId,
-    claimToken,
+    delivery,
     variables,
     inReplyTo,
   }: {
@@ -653,32 +682,28 @@ export class CampaignStepDispatchService {
     campaign: MessageCampaignWorkspaceEntity;
     step: CampaignSendEmailStep;
     person: PersonWorkspaceEntity;
-    recipientEmail: string;
-    deliveryId: string;
-    claimToken: string;
+    delivery: CampaignDeliveryDraft;
     variables: Record<string, string>;
     inReplyTo?: string;
   }): Promise<CampaignStepDispatchResult> {
+    const { deliveryId, recipientEmail } = delivery;
     const connectedAccountId = step.settings.connectedAccountId ?? '';
 
     if (!isNonEmptyString(connectedAccountId)) {
-      await this.settleDelivery({
-        deliveryId,
-        claimToken,
-        update: {
-          state: CAMPAIGN_DELIVERY_STATE.FAILED,
-          failureReason: CAMPAIGN_FAILURE_REASON.CONFIGURATION_ERROR,
-          claimToken: null,
-          claimExpiresAt: null,
-        },
-      });
-
-      return {
-        outcome: 'FAILED',
-        deliveryId,
+      return this.failDelivery({
+        delivery,
+        failureReason: CAMPAIGN_FAILURE_REASON.CONFIGURATION_ERROR,
         error: 'Connected email account is not configured on this step',
-      };
+      });
     }
+
+    const actorMetadata = {
+      source: FieldActorSource.WORKFLOW,
+      name: campaign.name || 'Campaign',
+      workspaceMemberId: null,
+      context: {},
+    };
+    let composedData;
 
     try {
       const rendered = await renderCampaignEmail({
@@ -686,31 +711,22 @@ export class CampaignStepDispatchService {
         bodyTemplate: step.settings.bodyTemplate,
         variables,
       });
-
-      const actorMetadata = {
-        source: FieldActorSource.WORKFLOW,
-        name: campaign.name || 'Campaign',
-        workspaceMemberId: null,
-        context: {},
-      };
-      const emailDocument = convertEmailBodyInputToEmailDocument({
-        type: 'doc',
-        content: [
-          {
-            type: 'paragraph',
-            content: rendered.plainText
-              ? [{ type: 'text', text: rendered.plainText }]
-              : [],
-          },
-        ],
-      });
-
       const composed = await this.emailComposerService.composeEmail({
         parameters: {
           connectedAccountId,
           recipients: { to: recipientEmail },
           subject: rendered.subject,
-          body: emailDocument,
+          body: convertEmailBodyInputToEmailDocument({
+            type: 'doc',
+            content: [
+              {
+                type: 'paragraph',
+                content: rendered.plainText
+                  ? [{ type: 'text', text: rendered.plainText }]
+                  : [],
+              },
+            ],
+          }),
           inReplyTo,
         },
         context: {
@@ -721,117 +737,47 @@ export class CampaignStepDispatchService {
       });
 
       if (!composed.success) {
-        await this.settleDelivery({
-          deliveryId,
-          claimToken,
-          update: {
-            state: CAMPAIGN_DELIVERY_STATE.FAILED,
-            failureReason: CAMPAIGN_FAILURE_REASON.CONFIGURATION_ERROR,
-            claimToken: null,
-            claimExpiresAt: null,
-          },
-        });
-
-        return {
-          outcome: 'FAILED',
-          deliveryId,
+        return this.failDelivery({
+          delivery,
+          failureReason: CAMPAIGN_FAILURE_REASON.CONFIGURATION_ERROR,
           error: 'Failed to compose email from connected account',
-        };
+        });
       }
 
-      const composedData = {
-        ...composed.data,
-        sanitizedHtmlBody: rendered.html || composed.data.sanitizedHtmlBody,
-        plainTextBody: rendered.plainText || composed.data.plainTextBody,
-      };
-
-      if (step.settings.trackOpens || step.settings.trackClicks) {
-        const tracked = await this.campaignTrackingContentService
-          .prepareBatch({
-            workspaceId,
-            template: {
-              subject: composedData.sanitizedSubject,
-              html: composedData.sanitizedHtmlBody,
-              text: composedData.plainTextBody,
-            },
-            plainTextSourceHtml: composedData.sanitizedHtmlBody,
-            campaignVariables: [],
-            recipients: [
-              {
-                deliveryId,
-                email: recipientEmail,
-                replacements: {},
-              },
-            ],
-          })
-          .catch(() => null);
-
-        if (isDefined(tracked)) {
-          const replacements =
-            tracked.replacementsByDeliveryId.get(deliveryId) ?? {};
-          let html = tracked.template.html ?? composedData.sanitizedHtmlBody;
-
-          for (const [tag, value] of Object.entries(replacements)) {
-            html = html.split(`{{${tag}}}`).join(value);
-          }
-
-          composedData.sanitizedHtmlBody = html;
-        }
-      }
-
-      const sendResult =
-        await this.sendEmailService.sendComposedEmail(composedData);
-
-      const persisted = composedData.shouldPersistMessage
-        ? await this.sendEmailService.persistSentMessage({
-            sendResult,
-            data: composedData,
-            workspaceId,
-            createdBy: actorMetadata,
-          })
-        : undefined;
-
-      if (isDefined(persisted?.messageId)) {
-        await this.workspaceOrmManager
-          .getRepositoryWithoutPermissionChecks(MessageWorkspaceEntity, {
-            shouldSkipEventEmission: true,
-          })
-          .update(persisted.messageId, { messageCampaignId: campaign.id });
-
-        await this.workspaceOrmManager
-          .getRepositoryWithoutPermissionChecks(
-            MessageParticipantWorkspaceEntity,
-            { shouldSkipEventEmission: true },
-          )
-          .update(
-            { messageId: persisted.messageId, personId: person.id },
-            { messageCampaignId: campaign.id },
-          );
-      }
-
-      await this.settleDelivery({
+      const plainTextBody = rendered.plainText || composed.data.plainTextBody;
+      const { html } = await this.applyTracking({
+        workspaceId,
         deliveryId,
-        claimToken,
-        update: {
-          state: CAMPAIGN_DELIVERY_STATE.SENT,
-          sentAt: new Date(),
-          providerMessageId:
-            sendResult.headerMessageId ?? `connected:${deliveryId}`,
-          headerMessageId: sendResult.headerMessageId ?? null,
-          messageId: persisted?.messageId ?? null,
-          messageThreadId: persisted?.messageThreadId ?? null,
-          claimToken: null,
-          claimExpiresAt: null,
-        },
+        recipientEmail,
+        step,
+        subject: composed.data.sanitizedSubject,
+        html: rendered.html || composed.data.sanitizedHtmlBody,
+        text: plainTextBody,
       });
 
-      return {
-        outcome: 'SENT',
-        deliveryId,
-        messageId: persisted?.messageId ?? null,
-        headerMessageId: sendResult.headerMessageId ?? null,
-        messageThreadId: persisted?.messageThreadId ?? null,
+      composedData = {
+        ...composed.data,
+        sanitizedHtmlBody: html,
+        plainTextBody,
       };
+    } catch (error) {
+      return this.failDelivery({
+        delivery,
+        failureReason: CAMPAIGN_FAILURE_REASON.TEMPORARY_ERROR,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+
+    const claimToken = await this.claimDelivery(delivery);
+
+    if (!isDefined(claimToken)) {
+      return this.buildContestedClaimResult(deliveryId);
+    }
+
+    let sendResult: Awaited<ReturnType<SendEmailService['sendComposedEmail']>>;
+
+    try {
+      sendResult = await this.sendEmailService.sendComposedEmail(composedData);
     } catch (error) {
       const errorMessage =
         error instanceof Error ? error.message : String(error);
@@ -851,12 +797,69 @@ export class CampaignStepDispatchService {
         },
       });
 
-      return {
-        outcome: 'FAILED',
-        deliveryId,
-        error: errorMessage,
-      };
+      return { outcome: 'FAILED', deliveryId, error: errorMessage };
     }
+
+    let messageId: string | null = null;
+    let messageThreadId: string | null = null;
+
+    if (composedData.shouldPersistMessage) {
+      await this.recordAfterSend(deliveryId, async () => {
+        const persisted = await this.sendEmailService.persistSentMessage({
+          sendResult,
+          data: composedData,
+          workspaceId,
+          createdBy: actorMetadata,
+        });
+
+        messageId = persisted?.messageId ?? null;
+        messageThreadId = persisted?.messageThreadId ?? null;
+
+        if (!isDefined(persisted?.messageId)) {
+          return;
+        }
+
+        await this.workspaceOrmManager
+          .getRepositoryWithoutPermissionChecks(MessageWorkspaceEntity, {
+            shouldSkipEventEmission: true,
+          })
+          .update(persisted.messageId, { messageCampaignId: campaign.id });
+
+        await this.workspaceOrmManager
+          .getRepositoryWithoutPermissionChecks(
+            MessageParticipantWorkspaceEntity,
+            { shouldSkipEventEmission: true },
+          )
+          .update(
+            { messageId: persisted.messageId, personId: person.id },
+            { messageCampaignId: campaign.id },
+          );
+      });
+    }
+
+    await this.settleDelivery({
+      deliveryId,
+      claimToken,
+      update: {
+        state: CAMPAIGN_DELIVERY_STATE.SENT,
+        sentAt: new Date(),
+        providerMessageId:
+          sendResult.headerMessageId ?? `connected:${deliveryId}`,
+        headerMessageId: sendResult.headerMessageId ?? null,
+        messageId,
+        messageThreadId,
+        claimToken: null,
+        claimExpiresAt: null,
+      },
+    });
+
+    return {
+      outcome: 'SENT',
+      deliveryId,
+      messageId,
+      headerMessageId: sendResult.headerMessageId ?? null,
+      messageThreadId,
+    };
   }
 
   private async sendViaEmailGroup({
@@ -864,9 +867,7 @@ export class CampaignStepDispatchService {
     campaign,
     step,
     person,
-    recipientEmail,
-    deliveryId,
-    claimToken,
+    delivery,
     variables,
     schedule,
     inReplyTo,
@@ -876,58 +877,21 @@ export class CampaignStepDispatchService {
     campaign: MessageCampaignWorkspaceEntity;
     step: CampaignSendEmailStep;
     person: PersonWorkspaceEntity;
-    recipientEmail: string;
-    deliveryId: string;
-    claimToken: string;
+    delivery: CampaignDeliveryDraft;
     variables: Record<string, string>;
     schedule: CampaignSendingSchedule;
     inReplyTo?: string;
     parentMessageThreadId?: string;
   }): Promise<CampaignStepDispatchResult> {
+    const { deliveryId, recipientEmail } = delivery;
     const fromAddress = step.settings.fromAddress?.trim() ?? '';
 
     if (!isNonEmptyString(fromAddress)) {
-      await this.settleDelivery({
-        deliveryId,
-        claimToken,
-        update: {
-          state: CAMPAIGN_DELIVERY_STATE.FAILED,
-          failureReason: CAMPAIGN_FAILURE_REASON.CONFIGURATION_ERROR,
-          claimToken: null,
-          claimExpiresAt: null,
-        },
-      });
-
-      return {
-        outcome: 'FAILED',
-        deliveryId,
+      return this.failDelivery({
+        delivery,
+        failureReason: CAMPAIGN_FAILURE_REASON.CONFIGURATION_ERROR,
         error: 'Email group sender address is not configured on this step',
-      };
-    }
-
-    const sendRefusal = await this.emailBillingService.findEmailSendRefusal({
-      workspaceId,
-      spenders: {},
-    });
-
-    if (isDefined(sendRefusal)) {
-      await this.settleDelivery({
-        deliveryId,
-        claimToken,
-        update: {
-          state: CAMPAIGN_DELIVERY_STATE.SKIPPED,
-          skipReason: CAMPAIGN_SKIP_REASON.OUT_OF_CREDITS,
-          claimToken: null,
-          claimExpiresAt: null,
-        },
       });
-
-      return {
-        outcome: 'SKIPPED',
-        deliveryId,
-        reason: CAMPAIGN_SKIP_REASON.OUT_OF_CREDITS,
-        continueSequence: false,
-      };
     }
 
     const slotRefusal = await this.campaignSendSlotService.findSendSlotRefusal({
@@ -935,8 +899,6 @@ export class CampaignStepDispatchService {
     });
 
     if (isDefined(slotRefusal)) {
-      await this.releaseClaimBackToQueued({ deliveryId, claimToken });
-
       return {
         outcome: 'DEFER',
         retryAt: new Date(Date.now() + 15_000),
@@ -950,23 +912,14 @@ export class CampaignStepDispatchService {
     );
 
     if (!isDefined(channel)) {
-      await this.settleDelivery({
-        deliveryId,
-        claimToken,
-        update: {
-          state: CAMPAIGN_DELIVERY_STATE.FAILED,
-          failureReason: CAMPAIGN_FAILURE_REASON.CONFIGURATION_ERROR,
-          claimToken: null,
-          claimExpiresAt: null,
-        },
-      });
-
-      return {
-        outcome: 'FAILED',
-        deliveryId,
+      return this.failDelivery({
+        delivery,
+        failureReason: CAMPAIGN_FAILURE_REASON.CONFIGURATION_ERROR,
         error: `Email group channel not found for ${fromAddress}`,
-      };
+      });
     }
+
+    let content;
 
     try {
       const rendered = await renderCampaignEmail({
@@ -975,126 +928,59 @@ export class CampaignStepDispatchService {
         variables,
       });
 
-      let finalHtml = rendered.html;
-      let finalText = rendered.plainText;
-
-      if (step.settings.trackOpens || step.settings.trackClicks) {
-        const tracked = await this.campaignTrackingContentService
-          .prepareBatch({
-            workspaceId,
-            template: {
-              subject: rendered.subject,
-              html: rendered.html,
-              text: rendered.plainText,
-            },
-            plainTextSourceHtml: rendered.html,
-            campaignVariables: [],
-            recipients: [
-              {
-                deliveryId,
-                email: recipientEmail,
-                replacements: {},
-              },
-            ],
-          })
-          .catch(() => null);
-
-        if (isDefined(tracked)) {
-          const replacements =
-            tracked.replacementsByDeliveryId.get(deliveryId) ?? {};
-          let html = tracked.template.html ?? rendered.html;
-          let text = tracked.template.text ?? rendered.plainText;
-
-          for (const [tag, value] of Object.entries(replacements)) {
-            html = html.split(`{{${tag}}}`).join(value);
-            text = text.split(`{{${tag}}}`).join(value);
-          }
-
-          finalHtml = html;
-          finalText = text;
-        }
-      }
-
-      const threadExternalId = buildCampaignThreadExternalId({
-        messageId: deliveryId,
-        fromAddress,
+      content = {
+        subject: rendered.subject,
+        ...(await this.applyTracking({
+          workspaceId,
+          deliveryId,
+          recipientEmail,
+          step,
+          subject: rendered.subject,
+          html: rendered.html,
+          text: rendered.plainText,
+        })),
+      };
+    } catch (error) {
+      return this.failDelivery({
+        delivery,
+        failureReason: CAMPAIGN_FAILURE_REASON.TEMPORARY_ERROR,
+        error: error instanceof Error ? error.message : String(error),
       });
-      const threadingHeaders = buildOutboundThreadingHeaders({
-        threadExternalId,
-        inReplyTo,
-        references: inReplyTo ? [inReplyTo] : [],
-      });
+    }
 
-      const sendResult = await this.emailingDomainSenderService.sendEmail(
+    const claimToken = await this.claimDelivery(delivery);
+
+    if (!isDefined(claimToken)) {
+      return this.buildContestedClaimResult(deliveryId);
+    }
+
+    const threadExternalId = buildCampaignThreadExternalId({
+      messageId: deliveryId,
+      fromAddress,
+    });
+    let sendResult: Awaited<
+      ReturnType<EmailingDomainSenderService['sendEmail']>
+    >;
+
+    try {
+      sendResult = await this.emailingDomainSenderService.sendEmail(
         workspaceId,
         channel.id,
         {
           from: fromAddress,
           to: [recipientEmail],
-          subject: rendered.subject,
-          html: finalHtml,
-          text: finalText,
+          subject: content.subject,
+          html: content.html,
+          text: content.text,
           sendKind: 'MARKETING',
           unsubscribeTopicId: step.settings.unsubscribeTopicId ?? undefined,
-          headers: threadingHeaders,
+          headers: buildOutboundThreadingHeaders({
+            threadExternalId,
+            inReplyTo,
+            references: inReplyTo ? [inReplyTo] : [],
+          }),
         },
       );
-
-      const messageThreadId = parentMessageThreadId ?? v4();
-      const now = new Date();
-
-      await this.persistEmailGroupMessage({
-        messageId: deliveryId,
-        messageThreadId,
-        createThread: !isDefined(parentMessageThreadId),
-        campaignId: campaign.id,
-        messageChannelId: channel.id,
-        fromAddress,
-        recipientEmail,
-        personId: person.id,
-        subject: rendered.subject,
-        text: finalText,
-        headerMessageId: sendResult.messageId ?? threadExternalId,
-        threadExternalId,
-        sentAt: now,
-      });
-
-      await this.settleDelivery({
-        deliveryId,
-        claimToken,
-        update: {
-          state: CAMPAIGN_DELIVERY_STATE.SENT,
-          sentAt: now,
-          providerMessageId: sendResult.messageId ?? deliveryId,
-          headerMessageId: sendResult.messageId ?? threadExternalId,
-          messageId: deliveryId,
-          messageThreadId,
-          claimToken: null,
-          claimExpiresAt: null,
-        },
-      });
-
-      await this.emailBillingService
-        .billSentEmails({
-          workspaceId,
-          spenders: {},
-          sentEmailCount: 1,
-        })
-        .catch((billError) => {
-          this.logger.error(
-            `Failed to bill campaign sequence email ${deliveryId}: ${
-              billError instanceof Error ? billError.message : String(billError)
-            }`,
-          );
-        });
-
-      return {
-        outcome: 'SENT',
-        deliveryId,
-        messageId: deliveryId,
-        headerMessageId: sendResult.messageId ?? threadExternalId,
-        messageThreadId,
-      };
     } catch (error) {
       const errorMessage =
         error instanceof Error ? error.message : String(error);
@@ -1123,11 +1009,135 @@ export class CampaignStepDispatchService {
         },
       });
 
-      return {
-        outcome: 'FAILED',
-        deliveryId,
-        error: errorMessage,
-      };
+      return { outcome: 'FAILED', deliveryId, error: errorMessage };
+    }
+
+    const newMessageThreadId = parentMessageThreadId ?? v4();
+    const headerMessageId = sendResult.messageId ?? threadExternalId;
+    const now = new Date();
+
+    const isMessagePersisted = await this.recordAfterSend(deliveryId, () =>
+      this.persistEmailGroupMessage({
+        messageId: deliveryId,
+        messageThreadId: newMessageThreadId,
+        createThread: !isDefined(parentMessageThreadId),
+        campaignId: campaign.id,
+        messageChannelId: channel.id,
+        fromAddress,
+        recipientEmail,
+        personId: person.id,
+        subject: content.subject,
+        text: content.text,
+        headerMessageId,
+        threadExternalId,
+        sentAt: now,
+      }),
+    );
+    const messageId = isMessagePersisted ? deliveryId : null;
+    const messageThreadId = isMessagePersisted ? newMessageThreadId : null;
+
+    await this.settleDelivery({
+      deliveryId,
+      claimToken,
+      update: {
+        state: CAMPAIGN_DELIVERY_STATE.SENT,
+        sentAt: now,
+        providerMessageId: sendResult.messageId ?? deliveryId,
+        headerMessageId,
+        messageId,
+        messageThreadId,
+        claimToken: null,
+        claimExpiresAt: null,
+      },
+    });
+
+    await this.recordAfterSend(deliveryId, () =>
+      this.emailBillingService.billSentEmails({
+        workspaceId,
+        spenders: {},
+        sentEmailCount: 1,
+      }),
+    );
+
+    return {
+      outcome: 'SENT',
+      deliveryId,
+      messageId,
+      headerMessageId,
+      messageThreadId,
+    };
+  }
+
+  private async applyTracking({
+    workspaceId,
+    deliveryId,
+    recipientEmail,
+    step,
+    subject,
+    html,
+    text,
+  }: {
+    workspaceId: string;
+    deliveryId: string;
+    recipientEmail: string;
+    step: CampaignSendEmailStep;
+    subject: string;
+    html: string;
+    text: string;
+  }): Promise<{ html: string; text: string }> {
+    const { trackOpens, trackClicks } = step.settings;
+
+    if (!trackOpens && !trackClicks) {
+      return { html, text };
+    }
+
+    const tracked = await this.campaignTrackingContentService
+      .prepareBatch({
+        workspaceId,
+        template: { subject, html, text },
+        plainTextSourceHtml: html,
+        campaignVariables: [],
+        recipients: [{ deliveryId, email: recipientEmail, replacements: {} }],
+        isOpenTrackingAllowed: trackOpens,
+        isClickTrackingAllowed: trackClicks,
+      })
+      .catch(() => null);
+
+    if (!isDefined(tracked)) {
+      return { html, text };
+    }
+
+    const replacements = tracked.replacementsByDeliveryId.get(deliveryId) ?? {};
+    const fillTags = (template: string) =>
+      Object.entries(replacements).reduce(
+        (filled, [tag, value]) => filled.split(`{{${tag}}}`).join(value),
+        template,
+      );
+
+    return {
+      html: fillTags(tracked.template.html ?? html),
+      text: fillTags(tracked.template.text ?? text),
+    };
+  }
+
+  // The provider already has the message, so a bookkeeping error must not turn
+  // a sent step into a failed or retried one.
+  private async recordAfterSend(
+    deliveryId: string,
+    record: () => Promise<unknown>,
+  ): Promise<boolean> {
+    try {
+      await record();
+
+      return true;
+    } catch (error) {
+      this.logger.error(
+        `Failed to record sent campaign delivery ${deliveryId}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+
+      return false;
     }
   }
 
@@ -1280,7 +1290,47 @@ export class CampaignStepDispatchService {
     );
   }
 
-  private async claimDeliveryOrReturnNull({
+  private async findRecordedResult(
+    deliveryId: string,
+  ): Promise<CampaignStepDispatchResult | null> {
+    const repo = this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(
+      CampaignDeliveryWorkspaceEntity,
+      { shouldSkipEventEmission: true },
+    );
+    const delivery = await repo.findOneBy({ id: deliveryId });
+    const result = buildRecordedDeliveryResult({ delivery, now: new Date() });
+
+    if (
+      delivery?.state === CAMPAIGN_DELIVERY_STATE.SENDING &&
+      result?.outcome === 'FAILED'
+    ) {
+      await repo.update(
+        { id: deliveryId, state: CAMPAIGN_DELIVERY_STATE.SENDING },
+        {
+          state: CAMPAIGN_DELIVERY_STATE.FAILED,
+          failureReason: CAMPAIGN_FAILURE_REASON.CLAIM_EXPIRED,
+          claimToken: null,
+          claimExpiresAt: null,
+        },
+      );
+    }
+
+    return result;
+  }
+
+  private async buildContestedClaimResult(
+    deliveryId: string,
+  ): Promise<CampaignStepDispatchResult> {
+    return (
+      (await this.findRecordedResult(deliveryId)) ?? {
+        outcome: 'DEFER',
+        retryAt: new Date(Date.now() + 60_000),
+        reason: 'DELIVERY_CLAIMED',
+      }
+    );
+  }
+
+  private async claimDelivery({
     deliveryId,
     campaignId,
     personId,
@@ -1289,30 +1339,13 @@ export class CampaignStepDispatchService {
     channel,
     senderKey,
     recipientEmail,
-  }: {
-    deliveryId: string;
-    campaignId: string;
-    personId: string;
-    enrollmentId: string;
-    stepId: string;
-    channel: CampaignDeliveryChannel;
-    senderKey: string;
-    recipientEmail: string;
-  }): Promise<string | null> {
+  }: CampaignDeliveryDraft): Promise<string | null> {
     const repo = this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(
       CampaignDeliveryWorkspaceEntity,
       { shouldSkipEventEmission: true },
     );
 
     const existing = await repo.findOneBy({ id: deliveryId });
-
-    if (
-      isDefined(existing) &&
-      existing.state !== CAMPAIGN_DELIVERY_STATE.QUEUED
-    ) {
-      return null;
-    }
-
     const claimToken = v4();
     const claimExpiresAt = new Date(
       Date.now() + CAMPAIGN_DELIVERY_CLAIM_TTL_MS,
@@ -1348,6 +1381,24 @@ export class CampaignStepDispatchService {
     return (result.affected ?? 0) > 0 ? claimToken : null;
   }
 
+  private async failDelivery({
+    delivery,
+    failureReason,
+    error,
+  }: {
+    delivery: CampaignDeliveryDraft;
+    failureReason: CampaignFailureReason;
+    error: string;
+  }): Promise<CampaignStepDispatchResult> {
+    await this.upsertTerminalDelivery({
+      ...delivery,
+      state: CAMPAIGN_DELIVERY_STATE.FAILED,
+      failureReason,
+    });
+
+    return { outcome: 'FAILED', deliveryId: delivery.deliveryId, error };
+  }
+
   private async upsertTerminalDelivery({
     deliveryId,
     campaignId,
@@ -1357,20 +1408,18 @@ export class CampaignStepDispatchService {
     channel,
     senderKey,
     recipientEmail,
-    state,
-    skipReason,
-  }: {
-    deliveryId: string;
-    campaignId: string;
-    personId: string;
-    enrollmentId: string;
-    stepId: string;
-    channel: CampaignDeliveryChannel;
-    senderKey: string;
-    recipientEmail: string;
-    state: typeof CAMPAIGN_DELIVERY_STATE.SKIPPED;
-    skipReason: (typeof CAMPAIGN_SKIP_REASON)[keyof typeof CAMPAIGN_SKIP_REASON];
-  }): Promise<void> {
+    ...terminalState
+  }: CampaignDeliveryDraft &
+    (
+      | {
+          state: typeof CAMPAIGN_DELIVERY_STATE.SKIPPED;
+          skipReason: CampaignSkipReason;
+        }
+      | {
+          state: typeof CAMPAIGN_DELIVERY_STATE.FAILED;
+          failureReason: CampaignFailureReason;
+        }
+    )): Promise<void> {
     const repo = this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(
       CampaignDeliveryWorkspaceEntity,
       { shouldSkipEventEmission: true },
@@ -1379,7 +1428,10 @@ export class CampaignStepDispatchService {
     const existing = await repo.findOneBy({ id: deliveryId });
 
     if (isDefined(existing)) {
-      await repo.update(deliveryId, { state, skipReason });
+      await repo.update(
+        { id: deliveryId, state: CAMPAIGN_DELIVERY_STATE.QUEUED },
+        terminalState,
+      );
 
       return;
     }
@@ -1393,8 +1445,7 @@ export class CampaignStepDispatchService {
       channel,
       senderKey,
       recipientEmail,
-      state,
-      skipReason,
+      ...terminalState,
     });
   }
 

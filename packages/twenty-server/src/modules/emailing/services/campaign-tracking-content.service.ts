@@ -54,6 +54,8 @@ type PrepareBatchArgs = {
   plainTextSourceHtml: string;
   campaignVariables: TemplateVariableWithFallback[];
   recipients: TrackingRecipient[];
+  isOpenTrackingAllowed?: boolean;
+  isClickTrackingAllowed?: boolean;
 };
 
 @Injectable()
@@ -73,6 +75,8 @@ export class CampaignTrackingContentService {
     plainTextSourceHtml,
     campaignVariables,
     recipients,
+    isOpenTrackingAllowed = true,
+    isClickTrackingAllowed = true,
   }: PrepareBatchArgs): Promise<TrackedCampaignBatch> {
     const untracked = {
       template,
@@ -102,10 +106,12 @@ export class CampaignTrackingContentService {
       return untracked;
     }
 
-    const isOpenTrackingEnabled = workspace.isCampaignOpenTrackingEnabled;
-    const urlTemplates = workspace.isCampaignClickTrackingEnabled
-      ? collectTrackableLinkUrls(html)
-      : [];
+    const isOpenTrackingEnabled =
+      isOpenTrackingAllowed && workspace.isCampaignOpenTrackingEnabled;
+    const urlTemplates =
+      isClickTrackingAllowed && workspace.isCampaignClickTrackingEnabled
+        ? collectTrackableLinkUrls(html)
+        : [];
 
     if (urlTemplates.length === 0 && !isOpenTrackingEnabled) {
       return untracked;

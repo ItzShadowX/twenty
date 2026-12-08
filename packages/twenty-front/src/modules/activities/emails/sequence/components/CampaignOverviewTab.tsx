@@ -5,6 +5,7 @@ import {
   MessageCampaignStatus,
 } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
+import { InlineBanner } from 'twenty-ui/components/feedback';
 
 import { CampaignStepPerformanceTable } from '@/activities/emails/sequence/components/CampaignStepPerformanceTable';
 import { GET_MESSAGE_CAMPAIGN_OVERVIEW } from '@/activities/emails/sequence/graphql/campaignSequenceOperations';
@@ -94,21 +95,32 @@ export const CampaignOverviewTab = ({ campaign }: CampaignOverviewTabProps) => {
       ]
     : [];
 
+  const isHeldForCredits =
+    campaign.status === MessageCampaignStatus.ACTIVE &&
+    (overview?.heldForCreditsCount ?? 0) > 0;
+
   return (
-    <CoreObjectRunInsightsOverview
-      hasInsights={isDefined(overview)}
-      isLoading={loading}
-      hasError={isDefined(error)}
-      stats={stats}
-      statMinimumWidth={260}
-      panels={[
-        {
-          title: t`Step performance`,
-          content: (
-            <CampaignStepPerformanceTable steps={overview?.steps ?? []} />
-          ),
-        },
-      ]}
-    />
+    <>
+      {isHeldForCredits && (
+        <InlineBanner embedded status="warning">
+          {t`Sending is on hold until the workspace has more credits.`}
+        </InlineBanner>
+      )}
+      <CoreObjectRunInsightsOverview
+        hasInsights={isDefined(overview)}
+        isLoading={loading}
+        hasError={isDefined(error)}
+        stats={stats}
+        statMinimumWidth={260}
+        panels={[
+          {
+            title: t`Step performance`,
+            content: (
+              <CampaignStepPerformanceTable steps={overview?.steps ?? []} />
+            ),
+          },
+        ]}
+      />
+    </>
   );
 };

@@ -1,3 +1,5 @@
+import { type CampaignEnrollmentStatus } from 'twenty-shared/types';
+
 export const CAMPAIGN_ENROLLMENT_WAKE_UP_OWNER_TYPE = 'CAMPAIGN_ENROLLMENT';
 
 export const ADVANCE_CAMPAIGN_ENROLLMENT_JOB = 'AdvanceCampaignEnrollmentJob';
@@ -19,3 +21,9 @@ export const CAMPAIGN_WORKFLOW_RUN_ID_NAMESPACE =
 export const CAMPAIGN_ENGAGEMENT_SIGNAL_TOKEN = Symbol(
   'CAMPAIGN_ENGAGEMENT_SIGNAL_TOKEN',
 );
+
+export const RUNNABLE_CAMPAIGN_ENROLLMENT_STATUSES: CampaignEnrollmentStatus[] =
+  ['ENROLLED', 'ACTIVE', 'WAITING_DELAY', 'WAITING_SEND_SLOT'];
+
+export const NON_TERMINAL_CAMPAIGN_ENROLLMENT_STATUSES: CampaignEnrollmentStatus[] =
+  [...RUNNABLE_CAMPAIGN_ENROLLMENT_STATUSES, 'PAUSED'];

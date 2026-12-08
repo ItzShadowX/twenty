@@ -239,6 +239,7 @@ export type CampaignEnrollmentContext = {
   stepThreads: Record<string, CampaignEnrollmentThreadRef>;
   retryCount?: number;
   lastError?: string | null;
+  isHeldForCredits?: boolean;
   startedBy?: CampaignEnrollmentStarter | null;
   stepResults?: Record<string, object>;
   pendingWorkflowRun?: CampaignPendingWorkflowRun | null;
@@ -294,6 +295,7 @@ export type CampaignOverview = {
   inProgressCount: number;
   completedCount: number;
   repliedCount: number;
+  heldForCreditsCount: number;
   steps: CampaignOverviewStep[];
 };
 
