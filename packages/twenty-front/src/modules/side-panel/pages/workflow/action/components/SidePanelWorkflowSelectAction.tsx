@@ -145,9 +145,7 @@ export const SidePanelWorkflowSelectAction = ({
         isActionEnabled(action),
     );
     const campaignFlowActions = FLOW_ACTIONS.filter(
-      (action) =>
-        (action.type === 'IF_ELSE' || action.type === 'DELAY') &&
-        isActionEnabled(action),
+      (action) => action.type === 'IF_ELSE' && isActionEnabled(action),
     );
 
     return (

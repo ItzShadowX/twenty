@@ -25,12 +25,14 @@ import { GenericDropdownContentWidth } from '@/ui/layout/dropdown/constants/Gene
 import { useAtomComponentStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomComponentStateValue';
 import { WORKFLOW_STEP_CONNECTED_ACCOUNT_HANDLE } from '@/workflow/graphql/queries/workflowStepConnectedAccountHandle';
 import { useWorkflowWithCurrentVersion } from '@/workflow/hooks/useWorkflowWithCurrentVersion';
+import { getPreviousSteps } from '@/workflow/workflow-steps/utils/getWorkflowPreviousSteps';
 import { workflowVisualizerWorkflowIdComponentState } from '@/workflow/states/workflowVisualizerWorkflowIdComponentState';
 import { type WorkflowEmailAction } from '@/workflow/types/WorkflowEmailAction';
 import { getWorkflowStepDisplayName } from '@/workflow/utils/getWorkflowStepDisplayName';
 import { WorkflowStepBody } from '@/workflow/workflow-steps/components/WorkflowStepBody';
 import { WorkflowStepFooter } from '@/workflow/workflow-steps/components/WorkflowStepFooter';
 import { WorkflowSendEmailAttachments } from '@/workflow/workflow-steps/workflow-actions/components/WorkflowSendEmailAttachments';
+import { CAMPAIGN_WORKFLOW_EMAIL_BODY_EDITOR_PROFILE } from '@/workflow/workflow-steps/workflow-actions/constants/CampaignWorkflowEmailBodyEditorProfile';
 import { WORKFLOW_EMAIL_BODY_EDITOR_PROFILE } from '@/workflow/workflow-steps/workflow-actions/constants/WorkflowEmailBodyEditorProfile';
 import { useEmailForm } from '@/workflow/workflow-steps/workflow-actions/hooks/useEmailForm';
 import { WorkflowVariablePicker } from '@/workflow/workflow-variables/components/WorkflowVariablePicker';
@@ -264,7 +266,17 @@ export const WorkflowEditActionEmailBase = ({
     ? CampaignVariablePicker
     : WorkflowVariablePicker;
 
-  const campaignSenderOptions: SelectOption<string>[] = isCampaignWorkflow
+  const currentCampaignSenderValue =
+    formData.senderType === 'CONNECTED_ACCOUNT' &&
+    isNonEmptyString(formData.connectedAccountId)
+      ? `CONNECTED_ACCOUNT:${formData.connectedAccountId}`
+      : isNonEmptyString(formData.fromAddress)
+        ? `EMAIL_GROUP:${formData.fromAddress}`
+        : isNonEmptyString(formData.connectedAccountId)
+          ? `CONNECTED_ACCOUNT:${formData.connectedAccountId}`
+          : '';
+
+  const baseCampaignSenderOptions: SelectOption<string>[] = isCampaignWorkflow
     ? [
         ...myMessageChannels
           .filter(
@@ -285,23 +297,32 @@ export const WorkflowEditActionEmailBase = ({
       ]
     : [];
 
-  const currentCampaignSenderValue =
-    formData.senderType === 'CONNECTED_ACCOUNT' &&
-    isNonEmptyString(formData.connectedAccountId)
-      ? `CONNECTED_ACCOUNT:${formData.connectedAccountId}`
-      : isNonEmptyString(formData.fromAddress)
-        ? `EMAIL_GROUP:${formData.fromAddress}`
-        : isNonEmptyString(formData.connectedAccountId)
-          ? `CONNECTED_ACCOUNT:${formData.connectedAccountId}`
-          : '';
+  const campaignSenderOptions: SelectOption<string>[] =
+    isCampaignWorkflow &&
+    isNonEmptyString(currentCampaignSenderValue) &&
+    !baseCampaignSenderOptions.some(
+      (option) => option.value === currentCampaignSenderValue,
+    )
+      ? [
+          ...baseCampaignSenderOptions,
+          {
+            label: currentCampaignSenderValue.startsWith('EMAIL_GROUP:')
+              ? `${currentCampaignSenderValue.slice('EMAIL_GROUP:'.length)} (${t`Domain`})`
+              : `${formData.fromHandle || currentCampaignSenderValue.slice('CONNECTED_ACCOUNT:'.length)} (${t`Mailbox`})`,
+            value: currentCampaignSenderValue,
+            Icon: IconMail,
+          },
+        ]
+      : baseCampaignSenderOptions;
 
   const previousEmailStepOptions: SelectOption<string>[] = isCampaignWorkflow
     ? [
         { label: t`Start new thread`, value: '' },
-        ...(workflow?.currentVersion?.steps ?? [])
-          .filter(
-            (step) => step.type === 'SEND_EMAIL' && step.id !== action.id,
-          )
+        ...getPreviousSteps({
+          steps: workflow?.currentVersion?.steps ?? [],
+          currentStep: action,
+        })
+          .filter((step) => step.type === 'SEND_EMAIL')
           .map((step) => ({
             label: step.name || t`Send Email`,
             value: step.id,
@@ -331,9 +352,7 @@ export const WorkflowEditActionEmailBase = ({
         <WorkflowStepBody>
           {isCampaignWorkflow && (
             <CampaignStepDelaySection
-              delayBefore={
-                action.settings.delayBefore ?? { mode: 'IMMEDIATE' }
-              }
+              delayBefore={action.settings.delayBefore ?? { mode: 'IMMEDIATE' }}
               readonly={actionOptions.readonly ?? false}
               onChange={(delayBefore) => {
                 if (actionOptions.readonly) {
@@ -594,6 +613,7 @@ export const WorkflowEditActionEmailBase = ({
               handleFieldChange('subject', subject);
             }}
             VariablePicker={variablePicker}
+            enableTemplateVariableFallback={isCampaignWorkflow}
           />
           <FormAdvancedTextFieldInput
             label={t`Body`}
@@ -622,7 +642,11 @@ export const WorkflowEditActionEmailBase = ({
                 children: t`Email Editor`,
               },
             ]}
-            profile={WORKFLOW_EMAIL_BODY_EDITOR_PROFILE}
+            profile={
+              isCampaignWorkflow
+                ? CAMPAIGN_WORKFLOW_EMAIL_BODY_EDITOR_PROFILE
+                : WORKFLOW_EMAIL_BODY_EDITOR_PROFILE
+            }
           />
           {isCampaignWorkflow && unsubscribeTopicOptions.length > 1 && (
             <Select

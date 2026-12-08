@@ -1,5 +1,6 @@
 import { useMutation } from '@apollo/client/react';
 import { useLingui } from '@lingui/react/macro';
+import { useCallback } from 'react';
 import {
   type CampaignSendingSchedule,
   type CampaignSequenceDefinition,
@@ -52,39 +53,42 @@ export const useCampaignSequenceActions = () => {
     cancelMessageCampaignSequence: ActionOutput;
   }>(CANCEL_MESSAGE_CAMPAIGN_SEQUENCE);
 
-  const ensureCampaignWorkflow = async (
-    campaignId: string,
-  ): Promise<{
-    coreWorkflowId: string;
-    coreWorkflowVersionId: string;
-  } | null> => {
-    try {
-      const result = await ensureWorkflowMutation({
-        variables: { input: { campaignId } },
-      });
-
-      const output = result.data?.ensureMessageCampaignWorkflow ?? null;
-
-      if (output) {
-        upsertRecordsInStore({
-          partialRecords: [
-            {
-              __typename: 'MessageCampaign',
-              id: campaignId,
-              mode: 'SEQUENCE',
-              coreWorkflowId: output.coreWorkflowId,
-            },
-          ],
+  const ensureCampaignWorkflow = useCallback(
+    async (
+      campaignId: string,
+    ): Promise<{
+      coreWorkflowId: string;
+      coreWorkflowVersionId: string;
+    } | null> => {
+      try {
+        const result = await ensureWorkflowMutation({
+          variables: { input: { campaignId } },
         });
+
+        const output = result.data?.ensureMessageCampaignWorkflow ?? null;
+
+        if (output) {
+          upsertRecordsInStore({
+            partialRecords: [
+              {
+                __typename: 'MessageCampaign',
+                id: campaignId,
+                mode: 'SEQUENCE',
+                coreWorkflowId: output.coreWorkflowId,
+              },
+            ],
+          });
+        }
+
+        return output;
+      } catch (error) {
+        enqueueToast(getToastOptionsFromError({ error }));
+
+        return null;
       }
-
-      return output;
-    } catch (error) {
-      enqueueToast(getToastOptionsFromError({ error }));
-
-      return null;
-    }
-  };
+    },
+    [enqueueToast, ensureWorkflowMutation, upsertRecordsInStore],
+  );
 
   const saveSequence = async ({
     campaignId,
@@ -121,7 +125,10 @@ export const useCampaignSequenceActions = () => {
       });
 
       if (!silent) {
-        enqueueToast({ status: 'success', children: t`Campaign settings saved` });
+        enqueueToast({
+          status: 'success',
+          children: t`Campaign settings saved`,
+        });
       }
 
       return true;

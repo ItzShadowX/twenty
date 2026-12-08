@@ -1,14 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
 
-import {
-  type CampaignEnrollmentStatus,
-  MessageCampaignStatus,
-} from 'twenty-shared/types';
+import { type CampaignEnrollmentStatus } from 'twenty-shared/types';
 import {
   buildDefaultCampaignSendingSchedule,
+  escapeForIlike,
   isDefined,
 } from 'twenty-shared/utils';
-import { In } from 'typeorm';
+import { ILike, In } from 'typeorm';
 
 import { PendingWakeUpService } from 'src/engine/core-modules/pending-wake-up/services/pending-wake-up.service';
 import { buildSystemAuthContext } from 'src/engine/twenty-orm/utils/build-system-auth-context.util';
@@ -52,10 +50,11 @@ export class CampaignEngagementSignalService {
     const authContext = buildSystemAuthContext(workspaceId);
 
     await this.workspaceOrmManager.executeInWorkspaceContext(async () => {
-      const repo = this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(
-        CampaignDeliveryWorkspaceEntity,
-        { shouldSkipEventEmission: true },
-      );
+      const repo =
+        this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(
+          CampaignDeliveryWorkspaceEntity,
+          { shouldSkipEventEmission: true },
+        );
 
       const delivery = await repo.findOneBy({ id: deliveryId });
 
@@ -89,10 +88,11 @@ export class CampaignEngagementSignalService {
     const authContext = buildSystemAuthContext(workspaceId);
 
     await this.workspaceOrmManager.executeInWorkspaceContext(async () => {
-      const repo = this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(
-        CampaignDeliveryWorkspaceEntity,
-        { shouldSkipEventEmission: true },
-      );
+      const repo =
+        this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(
+          CampaignDeliveryWorkspaceEntity,
+          { shouldSkipEventEmission: true },
+        );
 
       const delivery = await repo.findOneBy({ id: deliveryId });
 
@@ -116,10 +116,11 @@ export class CampaignEngagementSignalService {
     const authContext = buildSystemAuthContext(workspaceId);
 
     await this.workspaceOrmManager.executeInWorkspaceContext(async () => {
-      const repo = this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(
-        CampaignDeliveryWorkspaceEntity,
-        { shouldSkipEventEmission: true },
-      );
+      const repo =
+        this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(
+          CampaignDeliveryWorkspaceEntity,
+          { shouldSkipEventEmission: true },
+        );
 
       const delivery = await repo.findOneBy({ id: deliveryId });
 
@@ -286,51 +287,53 @@ export class CampaignEngagementSignalService {
 
     const authContext = buildSystemAuthContext(workspaceId);
 
-    await this.workspaceOrmManager.executeInWorkspaceContext(async () => {
-      const people = await this.workspaceOrmManager
-        .getRepositoryWithoutPermissionChecks(PersonWorkspaceEntity, {
-          shouldSkipEventEmission: true,
-        })
-        .createQueryBuilder('person')
-        .where('LOWER(person."emailsPrimaryEmail") = :email', {
-          email: normalizedEmail,
-        })
-        .select(['person.id'])
-        .getMany();
+    await this.workspaceOrmManager
+      .executeInWorkspaceContext(async () => {
+        const people = await this.workspaceOrmManager
+          .getRepositoryWithoutPermissionChecks(PersonWorkspaceEntity, {
+            shouldSkipEventEmission: true,
+          })
+          .find({
+            where: {
+              emails: { primaryEmail: ILike(escapeForIlike(normalizedEmail)) },
+            },
+            select: ['id'],
+          });
 
-      if (people.length === 0) {
-        return;
-      }
+        if (people.length === 0) {
+          return;
+        }
 
-      const enrollments = await this.workspaceOrmManager
-        .getRepositoryWithoutPermissionChecks(
-          CampaignEnrollmentWorkspaceEntity,
-          { shouldSkipEventEmission: true },
-        )
-        .find({
-          where: {
-            personId: In(people.map((person) => person.id)),
-            status: In(EXITABLE_ENROLLMENT_STATUSES),
-          },
-          select: ['id', 'campaignId'],
-        });
+        const enrollments = await this.workspaceOrmManager
+          .getRepositoryWithoutPermissionChecks(
+            CampaignEnrollmentWorkspaceEntity,
+            { shouldSkipEventEmission: true },
+          )
+          .find({
+            where: {
+              personId: In(people.map((person) => person.id)),
+              status: In(EXITABLE_ENROLLMENT_STATUSES),
+            },
+            select: ['id', 'campaignId'],
+          });
 
-      for (const enrollment of enrollments) {
-        await this.exitEnrollment({
-          workspaceId,
-          enrollmentId: enrollment.id,
-          campaignId: enrollment.campaignId,
-          status: 'EXITED_UNSUBSCRIBED',
-          exitReason: 'UNSUBSCRIBED',
-        });
-      }
-    }, authContext).catch((error) => {
-      this.logger.warn(
-        `Failed exiting enrollments on unsubscribe for ${normalizedEmail}: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
-      );
-    });
+        for (const enrollment of enrollments) {
+          await this.exitEnrollment({
+            workspaceId,
+            enrollmentId: enrollment.id,
+            campaignId: enrollment.campaignId,
+            status: 'EXITED_UNSUBSCRIBED',
+            exitReason: 'UNSUBSCRIBED',
+          });
+        }
+      }, authContext)
+      .catch((error) => {
+        this.logger.warn(
+          `Failed exiting enrollments on unsubscribe for ${normalizedEmail}: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+      });
   }
 
   private async exitEnrollment({

@@ -8,6 +8,7 @@ import {
   type CampaignSendLinkedInConnectionStep,
   type CampaignSendLinkedInDmStep,
   type CampaignSendingSchedule,
+  type CampaignSequenceDefinition,
   EmailOperation,
   FieldActorSource,
   MessageChannelType,
@@ -25,6 +26,8 @@ import { CAMPAIGN_DELIVERY_STATE } from 'src/engine/core-modules/emailing-domain
 import { CAMPAIGN_FAILURE_REASON } from 'src/engine/core-modules/emailing-domain/constants/campaign-failure-reason.constant';
 import { CAMPAIGN_SKIP_REASON } from 'src/engine/core-modules/emailing-domain/constants/campaign-skip-reason.constant';
 import { EmailComposerService } from 'src/engine/core-modules/tool/tools/email-tool/email-composer.service';
+import { EmailingDomainDriver } from 'src/engine/core-modules/emailing-domain/drivers/types/emailing-domain-driver.type';
+import { TwentyConfigService } from 'src/engine/core-modules/twenty-config/twenty-config.service';
 import { MessageChannelEntity } from 'src/engine/metadata-modules/message-channel/entities/message-channel.entity';
 import { WorkspaceOrmManager } from 'src/engine/twenty-orm/workspace-orm.manager';
 import { CAMPAIGN_STEP_DELIVERY_ID_NAMESPACE } from 'src/modules/emailing/sequence/constants/campaign-sequence.constants';
@@ -92,6 +95,7 @@ export class CampaignStepDispatchService {
 
   constructor(
     private readonly workspaceOrmManager: WorkspaceOrmManager,
+    private readonly twentyConfigService: TwentyConfigService,
     @InjectRepository(MessageChannelEntity)
     private readonly messageChannelRepository: Repository<MessageChannelEntity>,
     private readonly campaignVariableService: CampaignVariableService,
@@ -355,14 +359,15 @@ export class CampaignStepDispatchService {
       : undefined;
 
     try {
-      const result =
-        await this.linkedInConnectionService.sendConnectionRequest({
+      const result = await this.linkedInConnectionService.sendConnectionRequest(
+        {
           workspaceId,
           messageChannelId,
           personId: person.id,
           linkedInUrl: normalizedUrl,
           note: renderedNote,
-        });
+        },
+      );
 
       await this.settleDelivery({
         deliveryId,
@@ -939,13 +944,10 @@ export class CampaignStepDispatchService {
       };
     }
 
-    const channel = await this.messageChannelRepository.findOne({
-      where: {
-        workspaceId,
-        type: MessageChannelType.EMAIL_GROUP,
-        handle: fromAddress,
-      },
-    });
+    const channel = this.findChannelByAddress(
+      await this.findEmailGroupChannels(workspaceId),
+      fromAddress,
+    );
 
     if (!isDefined(channel)) {
       await this.settleDelivery({
@@ -1097,7 +1099,7 @@ export class CampaignStepDispatchService {
       const errorMessage =
         error instanceof Error ? error.message : String(error);
 
-      if (errorMessage.toLowerCase().includes('rate')) {
+      if (/rate.?limit|throttl|too many requests/i.test(errorMessage)) {
         await this.releaseClaimBackToQueued({ deliveryId, claimToken });
 
         return {
@@ -1202,7 +1204,6 @@ export class CampaignStepDispatchService {
           messageId,
           role: MessageParticipantRole.FROM,
           handle: fromAddress,
-          messageCampaignId: campaignId,
         },
         {
           messageId,
@@ -1212,6 +1213,71 @@ export class CampaignStepDispatchService {
           messageCampaignId: campaignId,
         },
       ]);
+  }
+
+  async findEmailGroupSenderIssue({
+    workspaceId,
+    sequence,
+  }: {
+    workspaceId: string;
+    sequence: CampaignSequenceDefinition;
+  }): Promise<string | null> {
+    const fromAddresses = sequence.steps.flatMap((step) =>
+      step.type === 'SEND_EMAIL' &&
+      step.settings.senderType === 'EMAIL_GROUP' &&
+      isDefined(step.settings.fromAddress)
+        ? [step.settings.fromAddress]
+        : [],
+    );
+
+    if (fromAddresses.length === 0) {
+      return null;
+    }
+
+    const channels = await this.findEmailGroupChannels(workspaceId);
+    const isLogDriver =
+      this.twentyConfigService.get('EMAILING_DOMAIN_DRIVER') ===
+      EmailingDomainDriver.LOG;
+
+    for (const fromAddress of fromAddresses) {
+      const channel = this.findChannelByAddress(channels, fromAddress);
+
+      if (!isDefined(channel)) {
+        return `No email channel is configured for ${fromAddress}`;
+      }
+
+      if (
+        !isLogDriver &&
+        !isDefined(channel.connectedAccount?.connectionParameters?.SMTP)
+      ) {
+        return `SMTP is not configured for ${fromAddress}`;
+      }
+    }
+
+    return null;
+  }
+
+  private findEmailGroupChannels(
+    workspaceId: string,
+  ): Promise<MessageChannelEntity[]> {
+    return this.messageChannelRepository.find({
+      where: { workspaceId, type: MessageChannelType.EMAIL_GROUP },
+      relations: { connectedAccount: true },
+    });
+  }
+
+  private findChannelByAddress(
+    channels: MessageChannelEntity[],
+    address: string,
+  ): MessageChannelEntity | undefined {
+    const normalizedAddress = address.trim().toLowerCase();
+
+    return channels.find(
+      (channel) =>
+        channel.connectedAccount?.handle?.trim().toLowerCase() ===
+          normalizedAddress ||
+        channel.handle?.trim().toLowerCase() === normalizedAddress,
+    );
   }
 
   private async claimDeliveryOrReturnNull({
@@ -1248,7 +1314,9 @@ export class CampaignStepDispatchService {
     }
 
     const claimToken = v4();
-    const claimExpiresAt = new Date(Date.now() + CAMPAIGN_DELIVERY_CLAIM_TTL_MS);
+    const claimExpiresAt = new Date(
+      Date.now() + CAMPAIGN_DELIVERY_CLAIM_TTL_MS,
+    );
 
     if (!isDefined(existing)) {
       await repo.insert({

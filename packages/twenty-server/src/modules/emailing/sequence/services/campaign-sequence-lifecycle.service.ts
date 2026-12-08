@@ -1,5 +1,6 @@
 import { forwardRef, Inject, Injectable, Logger } from '@nestjs/common';
 
+import { msg } from '@lingui/core/macro';
 import {
   type CampaignEnrollmentStatus,
   type CampaignSendingSchedule,
@@ -28,6 +29,7 @@ import { CoreWorkflowMutationWorkspaceService } from 'src/engine/core-modules/wo
 import { type WorkflowAction } from 'src/modules/workflow/workflow-executor/workflow-actions/types/workflow-action.type';
 import { type WorkflowTrigger } from 'src/modules/workflow/workflow-trigger/types/workflow-trigger.type';
 
+import { CacheLockService } from 'src/engine/core-modules/cache-lock/cache-lock.service';
 import { CAMPAIGN_DELIVERY_STATE } from 'src/engine/core-modules/emailing-domain/constants/campaign-delivery-state.constant';
 import {
   EmailingDomainException,
@@ -46,6 +48,7 @@ import {
   MATERIALIZE_CAMPAIGN_ENROLLMENTS_JOB,
 } from 'src/modules/emailing/sequence/constants/campaign-sequence.constants';
 import { CampaignSequenceExecutionService } from 'src/modules/emailing/sequence/services/campaign-sequence-execution.service';
+import { CampaignStepDispatchService } from 'src/modules/emailing/sequence/services/campaign-step-dispatch.service';
 import {
   type AdvanceCampaignEnrollmentJobData,
   type MaterializeCampaignEnrollmentsJobData,
@@ -62,6 +65,13 @@ const PAUSABLE_ENROLLMENT_STATUSES: CampaignEnrollmentStatus[] = [
   'WAITING_SEND_SLOT',
 ];
 
+const buildCampaignNotReadyException = (reason: string) =>
+  new EmailingDomainException(
+    reason,
+    EmailingDomainExceptionCode.MESSAGE_CAMPAIGN_NOT_SENDABLE,
+    { userFriendlyMessage: msg`This campaign is not ready: ${reason}` },
+  );
+
 @Injectable()
 export class CampaignSequenceLifecycleService {
   private readonly logger = new Logger(CampaignSequenceLifecycleService.name);
@@ -70,6 +80,8 @@ export class CampaignSequenceLifecycleService {
     private readonly workspaceOrmManager: WorkspaceOrmManager,
     private readonly pendingWakeUpService: PendingWakeUpService,
     private readonly executionService: CampaignSequenceExecutionService,
+    private readonly cacheLockService: CacheLockService,
+    private readonly stepDispatchService: CampaignStepDispatchService,
     @Inject(forwardRef(() => CoreWorkflowMutationWorkspaceService))
     private readonly coreWorkflowMutationWorkspaceService: CoreWorkflowMutationWorkspaceService,
     @Inject(forwardRef(() => CoreWorkflowListService))
@@ -80,7 +92,22 @@ export class CampaignSequenceLifecycleService {
     private readonly campaignStepQueueService: MessageQueueService,
   ) {}
 
-  async ensureCampaignWorkflow({
+  async ensureCampaignWorkflow(params: {
+    workspaceId: string;
+    authContext: WorkspaceAuthContext | undefined;
+    campaignId: string;
+  }): Promise<{
+    coreWorkflowId: string;
+    coreWorkflowVersionId: string;
+  }> {
+    return this.cacheLockService.withLock(
+      () => this.ensureCampaignWorkflowLocked(params),
+      `campaign-workflow:${params.workspaceId}:${params.campaignId}`,
+      { ms: 200, maxRetries: 50 },
+    );
+  }
+
+  private async ensureCampaignWorkflowLocked({
     workspaceId,
     authContext,
     campaignId,
@@ -156,7 +183,8 @@ export class CampaignSequenceLifecycleService {
         coreWorkflowId: created.coreWorkflow.id,
         sequenceDefinition: initialSequence,
         sendingSchedule:
-          campaign.sendingSchedule ?? buildDefaultCampaignSendingSchedule('UTC'),
+          campaign.sendingSchedule ??
+          buildDefaultCampaignSendingSchedule('UTC'),
       });
 
       return {
@@ -184,9 +212,8 @@ export class CampaignSequenceLifecycleService {
       });
 
       if (sequenceIssues.length > 0) {
-        throw new EmailingDomainException(
+        throw buildCampaignNotReadyException(
           sequenceIssues.map((issue) => issue.message).join('; '),
-          EmailingDomainExceptionCode.MESSAGE_CAMPAIGN_NOT_SENDABLE,
         );
       }
     }
@@ -195,9 +222,8 @@ export class CampaignSequenceLifecycleService {
       const scheduleIssues = validateCampaignSendingSchedule(sendingSchedule);
 
       if (scheduleIssues.length > 0) {
-        throw new EmailingDomainException(
+        throw buildCampaignNotReadyException(
           scheduleIssues.map((issue) => issue.message).join('; '),
-          EmailingDomainExceptionCode.MESSAGE_CAMPAIGN_NOT_SENDABLE,
         );
       }
     }
@@ -225,7 +251,7 @@ export class CampaignSequenceLifecycleService {
 
       const nextVersion = isActiveOrPaused
         ? (campaign.sequenceVersionNumber ?? 1) + 1
-        : campaign.sequenceVersionNumber ?? 1;
+        : (campaign.sequenceVersionNumber ?? 1);
 
       await campaignRepo.update(campaign.id, {
         mode: 'SEQUENCE',
@@ -243,6 +269,80 @@ export class CampaignSequenceLifecycleService {
 
       return updated;
     }, authContext);
+  }
+
+  private async compileSequenceOrThrow({
+    workspaceId,
+    campaign,
+  }: {
+    workspaceId: string;
+    campaign: MessageCampaignWorkspaceEntity;
+  }): Promise<CampaignSequenceDefinition> {
+    let sequence: CampaignSequenceDefinition | null =
+      campaign.sequenceDefinition;
+
+    if (isDefined(campaign.coreWorkflowId)) {
+      const [workflowWithVersion] =
+        await this.coreWorkflowListService.findManyWithCurrentVersions({
+          workspaceId,
+          coreWorkflowIds: [campaign.coreWorkflowId],
+          callerApplication: undefined,
+        });
+
+      if (isDefined(workflowWithVersion?.currentVersion)) {
+        const trigger = workflowWithVersion.currentVersion
+          .trigger as WorkflowTriggerLike | null;
+        const versionSteps = (workflowWithVersion.currentVersion.steps ??
+          []) as WorkflowStepLike[];
+        const unsupported = findUnsupportedCampaignWorkflowSteps(versionSteps);
+
+        if (unsupported.length > 0) {
+          throw buildCampaignNotReadyException(
+            `Unsupported campaign workflow step(s): ${unsupported
+              .map((step) => `${step.name} (${step.type})`)
+              .join(', ')}`,
+          );
+        }
+
+        if ((trigger?.nextStepIds?.length ?? 0) > 1) {
+          throw buildCampaignNotReadyException(
+            'A campaign must start with a single step',
+          );
+        }
+
+        sequence = convertWorkflowVersionToCampaignSequence({
+          trigger,
+          steps: versionSteps,
+        });
+      }
+    }
+
+    if (!isDefined(sequence)) {
+      throw buildCampaignNotReadyException('Sequence definition is empty');
+    }
+
+    const sequenceIssues = validateCampaignSequence({
+      sequence,
+      requireExecutableSteps: true,
+    });
+
+    if (sequenceIssues.length > 0) {
+      throw buildCampaignNotReadyException(
+        sequenceIssues.map((issue) => issue.message).join('; '),
+      );
+    }
+
+    const senderIssue =
+      await this.stepDispatchService.findEmailGroupSenderIssue({
+        workspaceId,
+        sequence,
+      });
+
+    if (isDefined(senderIssue)) {
+      throw buildCampaignNotReadyException(senderIssue);
+    }
+
+    return sequence;
   }
 
   async launchSequence({
@@ -288,73 +388,23 @@ export class CampaignSequenceLifecycleService {
       }
 
       if (!isDefined(campaign.listId)) {
-        throw new EmailingDomainException(
+        throw buildCampaignNotReadyException(
           'Select an audience list before launching the campaign',
-          EmailingDomainExceptionCode.MESSAGE_CAMPAIGN_NOT_SENDABLE,
         );
       }
 
-      let sequence: CampaignSequenceDefinition | null =
-        campaign.sequenceDefinition;
-
-      if (isDefined(campaign.coreWorkflowId)) {
-        const [workflowWithVersion] =
-          await this.coreWorkflowListService.findManyWithCurrentVersions({
-            workspaceId,
-            coreWorkflowIds: [campaign.coreWorkflowId],
-            callerApplication: undefined,
-          });
-
-        if (isDefined(workflowWithVersion?.currentVersion)) {
-          const versionSteps = (workflowWithVersion.currentVersion.steps ??
-            []) as WorkflowStepLike[];
-          const unsupported =
-            findUnsupportedCampaignWorkflowSteps(versionSteps);
-
-          if (unsupported.length > 0) {
-            throw new EmailingDomainException(
-              `Unsupported campaign workflow step(s): ${unsupported
-                .map((step) => `${step.name} (${step.type})`)
-                .join(', ')}`,
-              EmailingDomainExceptionCode.MESSAGE_CAMPAIGN_NOT_SENDABLE,
-            );
-          }
-
-          sequence = convertWorkflowVersionToCampaignSequence({
-            trigger: workflowWithVersion.currentVersion
-              .trigger as WorkflowTriggerLike | null,
-            steps: versionSteps,
-          });
-        }
-      }
-
-      if (!isDefined(sequence)) {
-        throw new EmailingDomainException(
-          'Sequence definition is empty',
-          EmailingDomainExceptionCode.MESSAGE_CAMPAIGN_NOT_SENDABLE,
-        );
-      }
-
-      const sequenceIssues = validateCampaignSequence({
-        sequence,
-        requireExecutableSteps: true,
+      const sequence = await this.compileSequenceOrThrow({
+        workspaceId,
+        campaign,
       });
-
-      if (sequenceIssues.length > 0) {
-        throw new EmailingDomainException(
-          sequenceIssues.map((issue) => issue.message).join('; '),
-          EmailingDomainExceptionCode.MESSAGE_CAMPAIGN_NOT_SENDABLE,
-        );
-      }
 
       const schedule =
         campaign.sendingSchedule ?? buildDefaultCampaignSendingSchedule('UTC');
       const scheduleIssues = validateCampaignSendingSchedule(schedule);
 
       if (scheduleIssues.length > 0) {
-        throw new EmailingDomainException(
+        throw buildCampaignNotReadyException(
           scheduleIssues.map((issue) => issue.message).join('; '),
-          EmailingDomainExceptionCode.MESSAGE_CAMPAIGN_NOT_SENDABLE,
         );
       }
 
@@ -363,9 +413,8 @@ export class CampaignSequenceLifecycleService {
         .countBy({ listId: campaign.listId });
 
       if (listMemberCount === 0) {
-        throw new EmailingDomainException(
+        throw buildCampaignNotReadyException(
           'Selected audience list has no recipients',
-          EmailingDomainExceptionCode.MESSAGE_CAMPAIGN_NOT_SENDABLE,
         );
       }
 
@@ -430,6 +479,15 @@ export class CampaignSequenceLifecycleService {
       if (
         campaign.status !== MessageCampaignStatus.ACTIVE &&
         campaign.status !== MessageCampaignStatus.SCHEDULED
+      ) {
+        return;
+      }
+
+      // A job left over from a canceled schedule must not start a later one early.
+      if (
+        campaign.status === MessageCampaignStatus.SCHEDULED &&
+        isDefined(campaign.scheduledAt) &&
+        new Date(campaign.scheduledAt).getTime() > Date.now() + 5_000
       ) {
         return;
       }
@@ -626,8 +684,15 @@ export class CampaignSequenceLifecycleService {
         );
       }
 
+      const sequence = await this.compileSequenceOrThrow({
+        workspaceId,
+        campaign,
+      });
+
       await campaignRepo.update(campaign.id, {
         status: MessageCampaignStatus.ACTIVE,
+        sequenceDefinition: sequence,
+        publishedSequenceDefinition: sequence,
       });
 
       const enrollmentRepo =
@@ -681,13 +746,15 @@ export class CampaignSequenceLifecycleService {
           continue;
         }
 
-        // Past-due delays or send slots re-enter AdvanceCampaignEnrollmentJob so the
-        // Redis pacer re-spaces them cleanly instead of bursting on resume.
+        // Past-due work goes back through the pacer so resume does not burst.
         await enrollmentRepo.update(enrollment.id, {
           status: 'ACTIVE',
           pausedPriorStatus: null,
           currentStepPhase:
-            restoredStatus === 'WAITING_DELAY' ? 'EXECUTING' : null,
+            restoredStatus === 'WAITING_DELAY' ||
+            restoredStatus === 'WAITING_SEND_SLOT'
+              ? 'EXECUTING'
+              : null,
         });
 
         await this.campaignStepQueueService.add<AdvanceCampaignEnrollmentJobData>(
@@ -734,6 +801,17 @@ export class CampaignSequenceLifecycleService {
         throw new EmailingDomainException(
           `Campaign ${campaignId} not found`,
           EmailingDomainExceptionCode.MESSAGE_CAMPAIGN_NOT_FOUND,
+        );
+      }
+
+      if (
+        campaign.status !== MessageCampaignStatus.SCHEDULED &&
+        campaign.status !== MessageCampaignStatus.ACTIVE &&
+        campaign.status !== MessageCampaignStatus.PAUSED
+      ) {
+        throw new EmailingDomainException(
+          `Campaign ${campaignId} cannot be canceled from status ${campaign.status}`,
+          EmailingDomainExceptionCode.MESSAGE_CAMPAIGN_NOT_SENDABLE,
         );
       }
 
@@ -810,7 +888,10 @@ export class CampaignSequenceLifecycleService {
 
       const enrollment = await enrollmentRepo.findOneBy({ id: enrollmentId });
 
-      if (!isDefined(enrollment)) {
+      if (
+        !isDefined(enrollment) ||
+        ![...PAUSABLE_ENROLLMENT_STATUSES, 'PAUSED'].includes(enrollment.status)
+      ) {
         return false;
       }
 
@@ -1003,10 +1084,12 @@ export class CampaignSequenceLifecycleService {
         const metric = metricsByStepId.get(stepId);
 
         if (isDefined(metric)) {
-          metric.branches = [...branchMap.entries()].map(([branchId, count]) => ({
-            branchId,
-            count,
-          }));
+          metric.branches = [...branchMap.entries()].map(
+            ([branchId, count]) => ({
+              branchId,
+              count,
+            }),
+          );
         }
       }
 

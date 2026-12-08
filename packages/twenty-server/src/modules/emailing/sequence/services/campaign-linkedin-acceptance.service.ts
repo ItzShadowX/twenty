@@ -28,7 +28,9 @@ export class CampaignLinkedInAcceptanceService {
     private readonly signalService: CampaignEngagementSignalService,
   ) {}
 
-  async pollAcceptedConnectionsForWorkspace(workspaceId: string): Promise<number> {
+  async pollAcceptedConnectionsForWorkspace(
+    workspaceId: string,
+  ): Promise<number> {
     const authContext = buildSystemAuthContext(workspaceId);
 
     const pendingDeliveries =
@@ -85,7 +87,8 @@ export class CampaignLinkedInAcceptanceService {
 
       if (
         !isDefined(channel?.connectedAccount) ||
-        channel.connectedAccount.provider !== ConnectedAccountProvider.LINKEDIN ||
+        channel.connectedAccount.provider !==
+          ConnectedAccountProvider.LINKEDIN ||
         isDefined(channel.connectedAccount.authFailedAt)
       ) {
         continue;
@@ -106,7 +109,7 @@ export class CampaignLinkedInAcceptanceService {
           );
         const connectedSlugs = new Set(
           recentConnections
-            .map((connection) => connection.publicIdentifier)
+            .map((connection) => connection.publicIdentifier?.toLowerCase())
             .filter(isDefined),
         );
 

@@ -101,7 +101,8 @@ describe('convertWorkflowVersionToCampaignSequence', () => {
     const workflowContent = convertCampaignSequenceToWorkflowVersionContent({
       sequence: original,
     });
-    const roundTripped = convertWorkflowVersionToCampaignSequence(workflowContent);
+    const roundTripped =
+      convertWorkflowVersionToCampaignSequence(workflowContent);
 
     expect(roundTripped).toEqual(original);
   });
@@ -171,6 +172,125 @@ describe('convertWorkflowVersionToCampaignSequence', () => {
       minutes: 0,
       countBusinessDaysOnly: false,
     });
+  });
+
+  it('keeps a delay whose parent was created after its target', () => {
+    const sequence = convertWorkflowVersionToCampaignSequence({
+      trigger: { type: 'MANUAL', nextStepIds: ['email-1'] },
+      steps: [
+        {
+          id: 'dm-1',
+          name: 'DM 1',
+          type: 'SEND_LINKEDIN_DM',
+          nextStepIds: [],
+        },
+        {
+          id: 'email-1',
+          name: 'Email 1',
+          type: 'SEND_EMAIL',
+          nextStepIds: ['delay-1'],
+        },
+        {
+          id: 'delay-1',
+          name: 'Wait',
+          type: 'DELAY',
+          nextStepIds: ['dm-1'],
+          settings: {
+            input: {
+              delayType: 'DURATION',
+              duration: { days: '1', seconds: 90 },
+            },
+          },
+        },
+      ],
+    });
+
+    expect(sequence.steps[0].delayBefore).toEqual({
+      mode: 'DURATION',
+      days: 1,
+      hours: 0,
+      minutes: 2,
+      countBusinessDaysOnly: false,
+    });
+  });
+
+  it('has no entry step when the trigger is not connected', () => {
+    const sequence = convertWorkflowVersionToCampaignSequence({
+      trigger: { type: 'MANUAL', nextStepIds: [] },
+      steps: [{ id: 'email-1', name: 'Email 1', type: 'SEND_EMAIL' }],
+    });
+
+    expect(sequence.entryStepId).toBeNull();
+  });
+
+  it('versions the unversioned email documents saved by the workflow editor', () => {
+    const sequence = convertWorkflowVersionToCampaignSequence({
+      trigger: { type: 'MANUAL', nextStepIds: ['email-1'] },
+      steps: [
+        {
+          id: 'email-1',
+          name: 'Email 1',
+          type: 'SEND_EMAIL',
+          settings: { input: { body: '{"type":"doc","content":[]}' } },
+        },
+      ],
+    });
+
+    expect(sequence.steps[0]).toHaveProperty(
+      'settings.bodyTemplate',
+      '{"type":"doc","content":[],"attrs":{"schemaVersion":1}}',
+    );
+  });
+
+  it('carries oversized durations into larger units', () => {
+    const sequence = convertWorkflowVersionToCampaignSequence({
+      trigger: { type: 'MANUAL', nextStepIds: ['delay-1'] },
+      steps: [
+        {
+          id: 'delay-1',
+          name: 'Wait',
+          type: 'DELAY',
+          nextStepIds: ['email-1'],
+          settings: {
+            input: { delayType: 'DURATION', duration: { minutes: 1530 } },
+          },
+        },
+        { id: 'email-1', name: 'Email 1', type: 'SEND_EMAIL' },
+      ],
+    });
+
+    expect(sequence.steps[0].delayBefore).toEqual({
+      mode: 'DURATION',
+      days: 1,
+      hours: 1,
+      minutes: 30,
+      countBusinessDaysOnly: false,
+    });
+  });
+
+  it('reuses the parent subject for a threaded reply without one', () => {
+    const sequence = convertWorkflowVersionToCampaignSequence({
+      trigger: { type: 'MANUAL', nextStepIds: ['email-1'] },
+      steps: [
+        {
+          id: 'email-1',
+          name: 'Email 1',
+          type: 'SEND_EMAIL',
+          nextStepIds: ['email-2'],
+          settings: { input: { subject: 'Intro' } },
+        },
+        {
+          id: 'email-2',
+          name: 'Email 2',
+          type: 'SEND_EMAIL',
+          settings: {
+            input: { subject: '', replyToPreviousStepId: 'email-1' },
+          },
+        },
+      ],
+    });
+
+    expect(sequence.steps[1]).toHaveProperty('settings.subject', 'Re: Intro');
   });
 
   it('detects unsupported workflow actions', () => {

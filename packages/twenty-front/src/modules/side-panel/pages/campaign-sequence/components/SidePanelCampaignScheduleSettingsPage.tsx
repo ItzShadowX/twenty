@@ -72,6 +72,11 @@ const StyledDayPill = styled.button<{ active: boolean }>`
   height: 28px;
   justify-content: center;
   width: 34px;
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.6;
+  }
 `;
 
 const StyledTwoCol = styled.div`
@@ -113,13 +118,13 @@ const DAY_PILLS: Array<{ day: CampaignDayOfWeek; label: string }> = [
 ];
 
 export const SidePanelCampaignScheduleSettingsPage = () => {
-  const context = useAtomComponentStateValue(
+  const campaignSequenceSidePanel = useAtomComponentStateValue(
     campaignSequenceSidePanelComponentState,
   );
   const { record: campaign } = useFindOneRecord<MessageCampaign>({
     objectNameSingular: StandardObjectNameSingular.MessageCampaign,
-    objectRecordId: context?.campaignId ?? '',
-    skip: !isDefined(context?.campaignId),
+    objectRecordId: campaignSequenceSidePanel?.campaignId ?? '',
+    skip: !isDefined(campaignSequenceSidePanel?.campaignId),
   });
 
   if (!isDefined(campaign)) {
@@ -158,10 +163,6 @@ export const CampaignScheduleSettingsForm = ({
   };
 
   const toggleDay = (day: CampaignDayOfWeek) => {
-    if (readonly) {
-      return;
-    }
-
     const exists = primaryWindow.daysOfWeek.includes(day);
     const nextDays = exists
       ? primaryWindow.daysOfWeek.filter((item) => item !== day)
@@ -197,7 +198,9 @@ export const CampaignScheduleSettingsForm = ({
   };
 
   const timezoneOptions = [
-    ...(COMMON_TIMEZONES.includes(schedule.timezone) ? [] : [schedule.timezone]),
+    ...(COMMON_TIMEZONES.includes(schedule.timezone)
+      ? []
+      : [schedule.timezone]),
     ...COMMON_TIMEZONES,
   ].map((tz) => ({ label: tz, value: tz }));
 
@@ -229,6 +232,7 @@ export const CampaignScheduleSettingsForm = ({
                 key={day}
                 type="button"
                 active={primaryWindow.daysOfWeek.includes(day)}
+                disabled={readonly}
                 onClick={() => toggleDay(day)}
               >
                 {label}
@@ -278,21 +282,26 @@ export const CampaignScheduleSettingsForm = ({
             aria-label={t`Sending pace`}
             value={schedule.pacing.mode}
             onValueChange={(mode: string) => {
-              if (readonly) {
-                return;
-              }
-
               setSchedule({
                 ...schedule,
                 pacing: {
                   ...schedule.pacing,
-                  mode: mode === 'IMMEDIATE_BATCH' ? 'IMMEDIATE_BATCH' : 'INTERVAL',
+                  mode:
+                    mode === 'IMMEDIATE_BATCH' ? 'IMMEDIATE_BATCH' : 'INTERVAL',
                 },
               });
             }}
             options={[
-              { value: 'INTERVAL', label: t`Interval paced` },
-              { value: 'IMMEDIATE_BATCH', label: t`Immediate batch` },
+              {
+                value: 'INTERVAL',
+                label: t`Interval paced`,
+                disabled: readonly,
+              },
+              {
+                value: 'IMMEDIATE_BATCH',
+                label: t`Immediate batch`,
+                disabled: readonly,
+              },
             ]}
           />
         </FormFieldInputContainer>

@@ -1,7 +1,7 @@
 import { styled } from '@linaria/react';
 import { useLingui } from '@lingui/react/macro';
 import { useStore } from 'jotai';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { MessageCampaignStatus } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
 import {
@@ -53,6 +53,7 @@ const StyledToolbarGroup = styled.div`
 const StyledEditorContainer = styled.div`
   display: flex;
   flex: 1;
+  flex-direction: column;
   min-height: 0;
   position: relative;
   width: 100%;
@@ -107,15 +108,9 @@ export const CampaignWorkflowShell = ({
   } | null>(null);
   const [failedToLoad, setFailedToLoad] = useState(false);
 
-  const ensureCalledForCampaignRef = useRef<string | null>(null);
-
   useEffect(() => {
-    if (ensureCalledForCampaignRef.current === campaign.id) {
-      return;
-    }
-
-    ensureCalledForCampaignRef.current = campaign.id;
     let isCancelled = false;
+    setFailedToLoad(false);
 
     const provision = async () => {
       const result = await ensureCampaignWorkflow(campaign.id);
@@ -151,6 +146,19 @@ export const CampaignWorkflowShell = ({
   const isActive = campaign.status === MessageCampaignStatus.ACTIVE;
   const isPaused = campaign.status === MessageCampaignStatus.PAUSED;
   const isDraft = campaign.status === MessageCampaignStatus.DRAFT;
+  const isScheduled = campaign.status === MessageCampaignStatus.SCHEDULED;
+
+  const statusLabels: Record<MessageCampaignStatus, string> = {
+    [MessageCampaignStatus.DRAFT]: t`Draft`,
+    [MessageCampaignStatus.SCHEDULED]: t`Scheduled`,
+    [MessageCampaignStatus.SENDING]: t`Sending`,
+    [MessageCampaignStatus.ACTIVE]: t`Active`,
+    [MessageCampaignStatus.PAUSED]: t`Paused`,
+    [MessageCampaignStatus.SENT]: t`Sent`,
+    [MessageCampaignStatus.COMPLETED]: t`Completed`,
+    [MessageCampaignStatus.SENT_WITH_ERRORS]: t`Sent with errors`,
+    [MessageCampaignStatus.CANCELED]: t`Canceled`,
+  };
 
   const enrolledCount = campaign.enrolledCount ?? 0;
   const repliedCount = campaign.repliedCount ?? 0;
@@ -160,7 +168,7 @@ export const CampaignWorkflowShell = ({
       <StyledToolbar>
         <StyledToolbarGroup>
           <Tag color={STATUS_TAG_COLORS[campaign.status] ?? 'gray'}>
-            {campaign.status}
+            {statusLabels[campaign.status]}
           </Tag>
           {enrolledCount > 0 && (
             <Text size="sm" color="secondary">
@@ -223,7 +231,7 @@ export const CampaignWorkflowShell = ({
             </Button>
           )}
 
-          {(isActive || isPaused) && (
+          {(isScheduled || isActive || isPaused) && (
             <Button
               size="sm"
               variant="outline"

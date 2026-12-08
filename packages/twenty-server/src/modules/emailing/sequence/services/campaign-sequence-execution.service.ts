@@ -64,7 +64,9 @@ export class CampaignSequenceExecutionService {
     private readonly campaignStepQueueService: MessageQueueService,
   ) {}
 
-  async advanceEnrollment(data: AdvanceCampaignEnrollmentJobData): Promise<void> {
+  async advanceEnrollment(
+    data: AdvanceCampaignEnrollmentJobData,
+  ): Promise<void> {
     const lockKey = `campaign-enrollment:${data.workspaceId}:${data.enrollmentId}`;
 
     await this.cacheLockService.withLock(
@@ -117,7 +119,10 @@ export class CampaignSequenceExecutionService {
         id: enrollment.campaignId,
       });
 
-      if (!isDefined(campaign) || campaign.status !== MessageCampaignStatus.ACTIVE) {
+      if (
+        !isDefined(campaign) ||
+        campaign.status !== MessageCampaignStatus.ACTIVE
+      ) {
         return;
       }
 
@@ -216,7 +221,10 @@ export class CampaignSequenceExecutionService {
             schedule,
           });
 
-          if (resumeAt.getTime() > now.getTime() + IMMEDIATE_SEND_THRESHOLD_MS) {
+          if (
+            resumeAt.getTime() >
+            now.getTime() + IMMEDIATE_SEND_THRESHOLD_MS
+          ) {
             await enrollmentRepo.update(enrollment.id, {
               status: 'WAITING_DELAY',
               currentStepId: step.id,
@@ -303,6 +311,7 @@ export class CampaignSequenceExecutionService {
               enrollmentId: enrollment.id,
               stepId: step.id,
               resumeAt: slot.retryAt,
+              isSlotReserved: false,
               context,
               stepHistory,
             });
@@ -320,6 +329,7 @@ export class CampaignSequenceExecutionService {
               enrollmentId: enrollment.id,
               stepId: step.id,
               resumeAt: slot.executeAt,
+              isSlotReserved: true,
               context,
               stepHistory,
             });
@@ -342,6 +352,7 @@ export class CampaignSequenceExecutionService {
             enrollmentId: enrollment.id,
             stepId: step.id,
             resumeAt: nextWindowAt,
+            isSlotReserved: false,
             context,
             stepHistory,
           });
@@ -373,6 +384,7 @@ export class CampaignSequenceExecutionService {
             enrollmentId: enrollment.id,
             stepId: step.id,
             resumeAt: dispatchResult.retryAt,
+            isSlotReserved: false,
             context,
             stepHistory,
           });
@@ -562,6 +574,7 @@ export class CampaignSequenceExecutionService {
     enrollmentId,
     stepId,
     resumeAt,
+    isSlotReserved,
     context,
     stepHistory,
   }: {
@@ -570,6 +583,7 @@ export class CampaignSequenceExecutionService {
     enrollmentId: string;
     stepId: string;
     resumeAt: Date;
+    isSlotReserved: boolean;
     context: CampaignEnrollmentContext;
     stepHistory: CampaignEnrollmentStepHistoryEntry[];
   }): Promise<void> {
@@ -600,7 +614,8 @@ export class CampaignSequenceExecutionService {
       payload: {
         campaignId,
         stepId,
-        purpose: 'SEND_SLOT',
+        // Without a reservation the wake-up must go back through the pacer.
+        ...(isSlotReserved ? { purpose: 'SEND_SLOT' } : {}),
       },
     });
   }
@@ -672,7 +687,9 @@ export class CampaignSequenceExecutionService {
       (row) => row.status === 'EXITED_UNSUBSCRIBED',
     ).length;
     const replyRate =
-      enrolledCount > 0 ? Math.round((repliedCount / enrolledCount) * 1000) / 10 : 0;
+      enrolledCount > 0
+        ? Math.round((repliedCount / enrolledCount) * 1000) / 10
+        : 0;
 
     const campaignRepo =
       this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(
@@ -687,13 +704,20 @@ export class CampaignSequenceExecutionService {
       repliedCount,
       replyRate,
       unsubscribedCount,
-      ...(!hasRemaining && enrolledCount > 0
-        ? {
-            status: MessageCampaignStatus.COMPLETED,
-            sentAt: new Date(),
-          }
-        : {}),
     });
+
+    if (!hasRemaining && enrolledCount > 0) {
+      await campaignRepo.update(
+        {
+          id: campaignId,
+          status: In([
+            MessageCampaignStatus.ACTIVE,
+            MessageCampaignStatus.PAUSED,
+          ]),
+        },
+        { status: MessageCampaignStatus.COMPLETED, sentAt: new Date() },
+      );
+    }
 
     await this.statisticsService
       .scheduleRefresh({ workspaceId, campaignId })

@@ -20,6 +20,7 @@ export type CampaignSequenceValidationIssueCode =
   | 'DUPLICATE_STEP_ID'
   | 'DANGLING_NEXT_STEP'
   | 'CYCLE_DETECTED'
+  | 'PARALLEL_STEPS_NOT_SUPPORTED'
   | 'INVALID_CONDITION_BRANCHES'
   | 'MISSING_CONDITION_TARGET_STEP'
   | 'INVALID_CONDITION_TARGET_STEP'
@@ -82,7 +83,9 @@ export const validateCampaignSendingSchedule = (
   }
 
   for (const window of schedule.windows) {
-    if (parseTimeToMinutes(window.endTime) <= parseTimeToMinutes(window.startTime)) {
+    if (
+      parseTimeToMinutes(window.endTime) <= parseTimeToMinutes(window.startTime)
+    ) {
       issues.push({
         code: 'INVALID_WINDOW_TIME_RANGE',
         message: `Sending window end time (${window.endTime}) must be after start time (${window.startTime})`,
@@ -93,7 +96,8 @@ export const validateCampaignSendingSchedule = (
   if (schedule.pacing.maxIntervalSeconds < schedule.pacing.minIntervalSeconds) {
     issues.push({
       code: 'INVALID_PACING_INTERVAL_RANGE',
-      message: 'Maximum send interval must be greater than or equal to minimum send interval',
+      message:
+        'Maximum send interval must be greater than or equal to minimum send interval',
     });
   }
 
@@ -113,7 +117,8 @@ export const validateCampaignSequence = ({
     return [
       {
         code: 'INVALID_SEQUENCE_SCHEMA',
-        message: parsed.error.issues[0]?.message ?? 'Invalid sequence definition',
+        message:
+          parsed.error.issues[0]?.message ?? 'Invalid sequence definition',
       },
     ];
   }
@@ -207,7 +212,9 @@ export const validateCampaignSequence = ({
 
   for (const step of sequence.steps) {
     const ancestors = getCampaignStepAncestors({ sequence, stepId: step.id });
-    const ancestorById = new Map(ancestors.map((ancestor) => [ancestor.id, ancestor]));
+    const ancestorById = new Map(
+      ancestors.map((ancestor) => [ancestor.id, ancestor]),
+    );
 
     if (step.type === 'CONDITION') {
       const branches = step.settings.branches;
@@ -273,9 +280,24 @@ export const validateCampaignSequence = ({
       }
     }
 
+    const nextStepIdGroups =
+      step.type === 'CONDITION'
+        ? step.settings.branches.map((branch) => branch.nextStepIds)
+        : [step.nextStepIds];
+
+    if (nextStepIdGroups.some((nextStepIds) => nextStepIds.length > 1)) {
+      issues.push({
+        code: 'PARALLEL_STEPS_NOT_SUPPORTED',
+        stepId: step.id,
+        message: `Step "${step.name}" can only be followed by one step`,
+      });
+    }
+
     if (step.type === 'SEND_EMAIL') {
       if (step.settings.replyToPreviousStepId) {
-        const parentEmail = ancestorById.get(step.settings.replyToPreviousStepId);
+        const parentEmail = ancestorById.get(
+          step.settings.replyToPreviousStepId,
+        );
 
         if (!parentEmail || parentEmail.type !== 'SEND_EMAIL') {
           issues.push({
@@ -324,7 +346,10 @@ export const validateCampaignSequence = ({
     if (step.type === 'SEND_LINKEDIN_CONNECTION') {
       const note = step.settings.noteTemplate ?? '';
 
-      if (!note.includes('{{') && note.length > LINKEDIN_CONNECTION_NOTE_MAX_LENGTH) {
+      if (
+        !note.includes('{{') &&
+        note.length > LINKEDIN_CONNECTION_NOTE_MAX_LENGTH
+      ) {
         issues.push({
           code: 'LINKEDIN_NOTE_TOO_LONG',
           stepId: step.id,

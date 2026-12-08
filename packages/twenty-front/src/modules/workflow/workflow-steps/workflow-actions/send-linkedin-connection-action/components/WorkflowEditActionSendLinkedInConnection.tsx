@@ -103,7 +103,9 @@ export const WorkflowEditActionSendLinkedInConnection = ({
         : handle;
 
       return {
-        label: channel.isSyncEnabled ? baseLabel : `${baseLabel} (${t`Paused`})`,
+        label: channel.isSyncEnabled
+          ? baseLabel
+          : `${baseLabel} (${t`Paused`})`,
         value: channel.id,
       };
     });
@@ -210,6 +212,7 @@ export const WorkflowEditActionSendLinkedInConnection = ({
           defaultValue={formData.note}
           onChange={(value) => handleFieldChange('note', value)}
           VariablePicker={variablePicker}
+          enableTemplateVariableFallback={isCampaignWorkflow}
         />
         {isCampaignWorkflow && (
           <Select

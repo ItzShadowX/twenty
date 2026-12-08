@@ -11,6 +11,9 @@ import {
   type StepFilter,
   type StepFilterGroup,
 } from '@/types';
+import { parseJson } from '@/utils/parseJson';
+import { convertEmailBodyInputToEmailDocument } from '@/utils/tiptap/convert-email-body-input-to-email-document';
+import { type EmailBodyInput } from '@/utils/tiptap/email-body-input-schema';
 import { isDefined } from '@/utils/validation/isDefined';
 
 export const CAMPAIGN_SUPPORTED_WORKFLOW_ACTION_TYPES = [
@@ -64,16 +67,59 @@ const DEFAULT_ERROR_HANDLING_OPTIONS = {
 const isNonEmptyStr = (value: unknown): value is string =>
   typeof value === 'string' && value.trim().length > 0;
 
+// The workflow editor saves unversioned documents, which the campaign renderer rejects.
+const toVersionedEmailBody = (body: unknown): string => {
+  if (typeof body !== 'string') {
+    return '';
+  }
+
+  const document = parseJson<EmailBodyInput>(body);
+
+  return document?.type === 'doc'
+    ? JSON.stringify(convertEmailBodyInputToEmailDocument(document))
+    : body;
+};
+
 const normalizeDelay = (
   delay: CampaignStepDelay | undefined,
 ): CampaignStepDelay => delay ?? { mode: 'IMMEDIATE' };
+
+// Carries overflow so the result fits the sequence schema (hours < 24, minutes < 60).
+const buildDurationDelay = ({
+  days,
+  hours,
+  minutes,
+  countBusinessDaysOnly,
+}: {
+  days: number;
+  hours: number;
+  minutes: number;
+  countBusinessDaysOnly: boolean;
+}): CampaignStepDelay => {
+  const totalMinutes = Math.ceil(days * 1440 + hours * 60 + minutes);
+
+  if (totalMinutes === 0) {
+    return { mode: 'IMMEDIATE' };
+  }
+
+  return {
+    mode: 'DURATION',
+    days: Math.floor(totalMinutes / 1440),
+    hours: Math.floor((totalMinutes % 1440) / 60),
+    minutes: totalMinutes % 60,
+    countBusinessDaysOnly,
+  };
+};
 
 const extractDelayFromWorkflowDelayStep = (
   step: WorkflowStepLike,
 ): CampaignStepDelay => {
   const input = step.settings?.input ?? {};
 
-  if (input.delayType === 'SCHEDULED_DATE' && isNonEmptyStr(input.scheduledDateTime)) {
+  if (
+    input.delayType === 'SCHEDULED_DATE' &&
+    isNonEmptyStr(input.scheduledDateTime)
+  ) {
     return {
       mode: 'UNTIL_DATE',
       scheduledDate: input.scheduledDateTime,
@@ -81,27 +127,21 @@ const extractDelayFromWorkflowDelayStep = (
   }
 
   const duration = (input.duration ?? {}) as {
-    days?: number;
-    hours?: number;
-    minutes?: number;
+    days?: number | string;
+    hours?: number | string;
+    minutes?: number | string;
+    seconds?: number | string;
   };
 
-  const days = typeof duration.days === 'number' ? Math.max(0, duration.days) : 0;
-  const hours = typeof duration.hours === 'number' ? Math.max(0, duration.hours) : 0;
-  const minutes =
-    typeof duration.minutes === 'number' ? Math.max(0, duration.minutes) : 0;
+  const toAmount = (value: number | string | undefined) =>
+    Math.max(0, Number(value) || 0);
 
-  if (days === 0 && hours === 0 && minutes === 0) {
-    return { mode: 'IMMEDIATE' };
-  }
-
-  return {
-    mode: 'DURATION',
-    days,
-    hours,
-    minutes,
+  return buildDurationDelay({
+    days: toAmount(duration.days),
+    hours: toAmount(duration.hours),
+    minutes: toAmount(duration.minutes) + toAmount(duration.seconds) / 60,
     countBusinessDaysOnly: false,
-  };
+  });
 };
 
 const mergeDelays = (
@@ -115,14 +155,13 @@ const mergeDelays = (
     return first;
   }
   if (first.mode === 'DURATION' && second.mode === 'DURATION') {
-    return {
-      mode: 'DURATION',
+    return buildDurationDelay({
       days: first.days + second.days,
       hours: first.hours + second.hours,
       minutes: first.minutes + second.minutes,
       countBusinessDaysOnly:
         first.countBusinessDaysOnly || second.countBusinessDaysOnly,
-    };
+    });
   }
 
   return second;
@@ -187,7 +226,7 @@ export const convertWorkflowVersionToCampaignSequence = ({
   const stepById = new Map(rawSteps.map((step) => [step.id, step]));
 
   // Collapse EMPTY placeholders and standalone DELAY nodes onto their target step's delayBefore
-  const inheritedDelayByStepId = new Map<string, CampaignStepDelay>();
+  const delayStepIdsByTargetId = new Map<string, Set<string>>();
 
   const resolveNextStepIds = (
     rawNextStepIds: string[] | null | undefined,
@@ -207,28 +246,20 @@ export const convertWorkflowVersionToCampaignSequence = ({
       if (nextStep.type === 'EMPTY') {
         const nextVisited = new Set(visited);
         nextVisited.add(nextId);
-        resolved.push(
-          ...resolveNextStepIds(nextStep.nextStepIds, nextVisited),
-        );
+        resolved.push(...resolveNextStepIds(nextStep.nextStepIds, nextVisited));
         continue;
       }
 
       if (nextStep.type === 'DELAY') {
         const nextVisited = new Set(visited);
         nextVisited.add(nextId);
-        const delayFromNode = extractDelayFromWorkflowDelayStep(nextStep);
-        const targetIds = resolveNextStepIds(
-          nextStep.nextStepIds,
-          nextVisited,
-        );
+        const targetIds = resolveNextStepIds(nextStep.nextStepIds, nextVisited);
 
         for (const targetId of targetIds) {
-          const existing =
-            inheritedDelayByStepId.get(targetId) ?? { mode: 'IMMEDIATE' };
-          inheritedDelayByStepId.set(
-            targetId,
-            mergeDelays(existing, delayFromNode),
-          );
+          const delayStepIds =
+            delayStepIdsByTargetId.get(targetId) ?? new Set<string>();
+
+          delayStepIdsByTargetId.set(targetId, delayStepIds.add(nextId));
           resolved.push(targetId);
         }
         continue;
@@ -243,6 +274,23 @@ export const convertWorkflowVersionToCampaignSequence = ({
   const entryStepIds = resolveNextStepIds(trigger?.nextStepIds);
   const convertedSteps: CampaignStep[] = [];
 
+  // Steps are stored in creation order, so a DELAY's parent can come after its target.
+  for (const step of rawSteps) {
+    resolveNextStepIds(step.nextStepIds);
+
+    for (const branch of (step.settings?.input?.branches ??
+      []) as WorkflowIfElseBranchLike[]) {
+      resolveNextStepIds(branch.nextStepIds);
+    }
+  }
+
+  const getInheritedDelay = (stepId: string): CampaignStepDelay =>
+    [...(delayStepIdsByTargetId.get(stepId) ?? [])]
+      .map((delayStepId) => stepById.get(delayStepId))
+      .filter(isDefined)
+      .map(extractDelayFromWorkflowDelayStep)
+      .reduce<CampaignStepDelay>(mergeDelays, { mode: 'IMMEDIATE' });
+
   for (const step of rawSteps) {
     if (step.type === 'EMPTY' || step.type === 'DELAY') {
       continue;
@@ -250,7 +298,7 @@ export const convertWorkflowVersionToCampaignSequence = ({
 
     const input = step.settings?.input ?? {};
     const stepDelay = mergeDelays(
-      inheritedDelayByStepId.get(step.id) ?? { mode: 'IMMEDIATE' },
+      getInheritedDelay(step.id),
       normalizeDelay(step.settings?.delayBefore),
     );
     const nextStepIds = resolveNextStepIds(step.nextStepIds);
@@ -290,7 +338,7 @@ export const convertWorkflowVersionToCampaignSequence = ({
             ? input.replyToPreviousStepId
             : null,
           subject: typeof input.subject === 'string' ? input.subject : '',
-          bodyTemplate: typeof input.body === 'string' ? input.body : '',
+          bodyTemplate: toVersionedEmailBody(input.body),
           trackOpens:
             typeof input.trackOpens === 'boolean' ? input.trackOpens : true,
           trackClicks:
@@ -387,13 +435,33 @@ export const convertWorkflowVersionToCampaignSequence = ({
               })
             : { stepFilterGroups: [], stepFilters: [] };
 
+          const configuredFilters = subtree.stepFilters.filter((filter) =>
+            isNonEmptyStr(filter.stepOutputKey),
+          );
+
+          if (configuredFilters.length === 0) {
+            const firstEmailStep = rawSteps.find(
+              (candidate) =>
+                candidate.type === 'SEND_EMAIL' && candidate.id !== step.id,
+            );
+
+            return {
+              id: branch.id,
+              label: branch.label || (index === 0 ? 'If' : `Else if ${index}`),
+              predicate: isDefined(firstEmailStep)
+                ? { kind: 'EMAIL_OPENED', targetStepId: firstEmailStep.id }
+                : { kind: 'HAS_LINKEDIN_PROFILE' },
+              nextStepIds: branchNextStepIds,
+            };
+          }
+
           return {
             id: branch.id,
             label: branch.label || (index === 0 ? 'If' : `Else if ${index}`),
             predicate: {
               kind: 'PERSON_FIELD_FILTER',
               stepFilterGroups: subtree.stepFilterGroups,
-              stepFilters: subtree.stepFilters,
+              stepFilters: configuredFilters,
             },
             nextStepIds: branchNextStepIds,
           };
@@ -421,11 +489,38 @@ export const convertWorkflowVersionToCampaignSequence = ({
     }
   }
 
+  const resolveReplySubject = (
+    step: CampaignSendEmailStep,
+    visited = new Set<string>(),
+  ): string => {
+    const parentId = step.settings.replyToPreviousStepId;
+
+    if (step.settings.subject.trim() !== '' || !isDefined(parentId)) {
+      return step.settings.subject;
+    }
+
+    const parent = convertedSteps.find(
+      (candidate): candidate is CampaignSendEmailStep =>
+        candidate.id === parentId && candidate.type === 'SEND_EMAIL',
+    );
+
+    if (!isDefined(parent) || visited.has(parentId)) {
+      return '';
+    }
+
+    const parentSubject = resolveReplySubject(parent, visited.add(parentId));
+
+    return /^re:/i.test(parentSubject) ? parentSubject : `Re: ${parentSubject}`;
+  };
+
+  for (const step of convertedSteps) {
+    if (step.type === 'SEND_EMAIL') {
+      step.settings.subject = resolveReplySubject(step);
+    }
+  }
+
   const validStepIds = new Set(convertedSteps.map((step) => step.id));
-  const entryStepId =
-    entryStepIds.find((id) => validStepIds.has(id)) ??
-    convertedSteps[0]?.id ??
-    null;
+  const entryStepId = entryStepIds.find((id) => validStepIds.has(id)) ?? null;
 
   return {
     schemaVersion: 1,

@@ -10,6 +10,7 @@ import { themeCssVariables } from 'twenty-ui/theme';
 import { FormTextFieldInput } from '@/object-record/record-field/ui/form-types/components/FormTextFieldInput';
 import { Select } from '@/ui/input/components/Select';
 import { type WorkflowStep } from '@/workflow/types/Workflow';
+import { getPreviousSteps } from '@/workflow/workflow-steps/utils/getWorkflowPreviousSteps';
 
 const StyledBranchCard = styled.div`
   display: flex;
@@ -37,12 +38,14 @@ export const CampaignIfElseBranchEditor = ({
 }: CampaignIfElseBranchEditorProps) => {
   const { t } = useLingui();
 
-  const emailSteps = allSteps.filter(
-    (step) => step.type === 'SEND_EMAIL' && step.id !== currentStepId,
-  );
-  const linkedInConnectionSteps = allSteps.filter(
-    (step) =>
-      step.type === 'SEND_LINKEDIN_CONNECTION' && step.id !== currentStepId,
+  const currentStep = allSteps.find((step) => step.id === currentStepId);
+  const previousSteps = isDefined(currentStep)
+    ? getPreviousSteps({ steps: allSteps, currentStep })
+    : [];
+
+  const emailSteps = previousSteps.filter((step) => step.type === 'SEND_EMAIL');
+  const linkedInConnectionSteps = previousSteps.filter(
+    (step) => step.type === 'SEND_LINKEDIN_CONNECTION',
   );
 
   const predicate: NonNullable<StepIfElseBranch['campaignPredicate']> =
@@ -52,17 +55,18 @@ export const CampaignIfElseBranchEditor = ({
       ...(emailSteps.length > 0 ? { targetStepId: emailSteps[0].id } : {}),
     } as CampaignConditionPredicate);
 
-  const conditionKindOptions: SelectOption<CampaignConditionPredicate['kind']>[] =
-    [
-      { label: t`Email opened`, value: 'EMAIL_OPENED' },
-      { label: t`Link clicked`, value: 'LINK_CLICKED' },
-      { label: t`Replied`, value: 'REPLIED' },
-      {
-        label: t`LinkedIn connection accepted`,
-        value: 'LINKEDIN_CONNECTION_ACCEPTED',
-      },
-      { label: t`Has LinkedIn profile`, value: 'HAS_LINKEDIN_PROFILE' },
-    ];
+  const conditionKindOptions: SelectOption<
+    CampaignConditionPredicate['kind']
+  >[] = [
+    { label: t`Email opened`, value: 'EMAIL_OPENED' },
+    { label: t`Link clicked`, value: 'LINK_CLICKED' },
+    { label: t`Replied`, value: 'REPLIED' },
+    {
+      label: t`LinkedIn connection accepted`,
+      value: 'LINKEDIN_CONNECTION_ACCEPTED',
+    },
+    { label: t`Has LinkedIn profile`, value: 'HAS_LINKEDIN_PROFILE' },
+  ];
 
   const emailStepOptions: SelectOption<string>[] = emailSteps.map((step) => ({
     label: step.name || t`Send Email`,

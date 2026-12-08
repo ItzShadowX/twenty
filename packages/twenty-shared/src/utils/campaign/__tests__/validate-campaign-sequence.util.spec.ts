@@ -109,6 +109,16 @@ describe('validateCampaignSequence', () => {
     ).toEqual(['step-email', 'step-condition', 'step-li-connect']);
   });
 
+  it('rejects a step followed by several steps', () => {
+    const sequence = buildExampleSequence();
+
+    sequence.steps[0].nextStepIds = ['step-condition', 'step-li-dm'];
+
+    expect(
+      validateCampaignSequence({ sequence }).map((issue) => issue.code),
+    ).toContain('PARALLEL_STEPS_NOT_SUPPORTED');
+  });
+
   it('detects cycles in the sequence graph', () => {
     const sequence = buildExampleSequence();
 
@@ -143,7 +153,9 @@ describe('validateCampaignSequence', () => {
 
     const invalid = {
       ...valid,
-      windows: [{ daysOfWeek: [1] as [1], startTime: '17:00', endTime: '09:00' }],
+      windows: [
+        { daysOfWeek: [1] as [1], startTime: '17:00', endTime: '09:00' },
+      ],
     };
 
     expect(
@@ -164,7 +176,8 @@ describe('validateCampaignSequence', () => {
     expect(emailSeq.steps[0].type).toBe('SEND_EMAIL');
 
     const liSeq = convertLegacyDraftToOneStepSequence({
-      fromAddress: 'linkedin+550e8400-e29b-41d4-a716-446655440000@twenty.linkedin',
+      fromAddress:
+        'linkedin+550e8400-e29b-41d4-a716-446655440000@twenty.linkedin',
       bodyTemplate: 'Hey there',
     });
 
