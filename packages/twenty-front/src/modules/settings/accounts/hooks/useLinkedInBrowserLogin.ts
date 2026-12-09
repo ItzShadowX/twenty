@@ -1,26 +1,21 @@
 import { useApolloClient, useMutation } from '@apollo/client/react';
 import { useLingui } from '@lingui/react/macro';
 import { useCallback } from 'react';
-import { useToast } from 'twenty-ui/components/feedback';
 
-import { getToastOptionsFromError } from '@/error-handler/utils/getToastOptionsFromError';
 import { getErrorMessageFromApolloError } from '~/utils/get-error-message-from-apollo-error.util';
 import {
   CANCEL_LINKEDIN_LOGIN_SESSION,
-  COMPLETE_LINKEDIN_LOGIN_SESSION,
+  CLICK_LINKEDIN_LOGIN_CAPTCHA,
   GET_LINKEDIN_LOGIN_SESSION_STATE,
-  SEND_LINKEDIN_LOGIN_INPUT,
   START_LINKEDIN_LOGIN_SESSION,
+  SUBMIT_LINKEDIN_LOGIN_VERIFICATION_CODE,
 } from '@/settings/accounts/graphql/mutations/linkedinLoginSession';
 import { GET_LINKEDIN_CHANNELS } from '@/settings/accounts/graphql/queries/getLinkedInChannels';
 import { GET_MY_CONNECTED_ACCOUNTS } from '@/settings/accounts/graphql/queries/getMyConnectedAccounts';
 import { GET_MY_MESSAGE_CHANNELS } from '@/settings/accounts/graphql/queries/getMyMessageChannels';
-import {
-  type LinkedInLoginInputType,
-  type LinkedInLoginSession,
-} from '@/settings/accounts/types/LinkedInLoginSession';
+import { type LinkedInLoginSession } from '@/settings/accounts/types/LinkedInLoginSession';
 
-export type StartLinkedInLoginSessionVariablesInput = {
+export type LinkedInLoginSessionOptions = {
   existingChannelId?: string;
   displayName?: string;
   proxyUrl?: string;
@@ -37,41 +32,48 @@ export type StartLinkedInLoginSessionVariablesInput = {
   timezone?: string;
 };
 
-export type SendLinkedInLoginInputVariablesInput = {
-  sessionId: string;
-  type: LinkedInLoginInputType;
-  x?: number;
-  y?: number;
-  deltaX?: number;
-  deltaY?: number;
-  text?: string;
-  key?: string;
+export type StartLinkedInLoginSessionVariablesInput =
+  LinkedInLoginSessionOptions & {
+    emailOrPhone: string;
+    password: string;
+  };
+
+type LinkedInLoginStepResult = {
+  session: LinkedInLoginSession | null;
+  errorMessage: string | null;
 };
 
 export const useLinkedInBrowserLogin = () => {
   const { t } = useLingui();
   const client = useApolloClient();
-  const { enqueueToast } = useToast();
 
   const [startMutation, { loading: starting }] = useMutation<
     { startLinkedInLoginSession: LinkedInLoginSession },
-    { input?: StartLinkedInLoginSessionVariablesInput }
+    { input: StartLinkedInLoginSessionVariablesInput }
   >(START_LINKEDIN_LOGIN_SESSION);
 
-  const [sendInputMutation] = useMutation<
-    { sendLinkedInLoginInput: LinkedInLoginSession },
-    { input: SendLinkedInLoginInputVariablesInput }
-  >(SEND_LINKEDIN_LOGIN_INPUT);
+  const [submitCodeMutation, { loading: submittingCode }] = useMutation<
+    { submitLinkedInLoginVerificationCode: LinkedInLoginSession },
+    { input: { sessionId: string; code: string } }
+  >(SUBMIT_LINKEDIN_LOGIN_VERIFICATION_CODE);
 
-  const [completeMutation, { loading: completing }] = useMutation<
-    { completeLinkedInLoginSession: LinkedInLoginSession },
-    { sessionId: string }
-  >(COMPLETE_LINKEDIN_LOGIN_SESSION);
+  const [clickCaptchaMutation, { loading: clickingCaptcha }] = useMutation<
+    { clickLinkedInLoginCaptcha: LinkedInLoginSession },
+    { input: { sessionId: string; x: number; y: number } }
+  >(CLICK_LINKEDIN_LOGIN_CAPTCHA);
 
   const [cancelMutation] = useMutation<
     { cancelLinkedInLoginSession: boolean },
     { sessionId: string }
   >(CANCEL_LINKEDIN_LOGIN_SESSION);
+
+  const toErrorMessage = useCallback(
+    (error: unknown) =>
+      error instanceof Error
+        ? getErrorMessageFromApolloError(error)
+        : t`Could not sign in to LinkedIn right now. Please try again.`,
+    [t],
+  );
 
   const refetchLinkedInQueries = useCallback(async () => {
     await client.refetchQueries({
@@ -85,44 +87,72 @@ export const useLinkedInBrowserLogin = () => {
 
   const startSession = useCallback(
     async (
-      input?: StartLinkedInLoginSessionVariablesInput,
-    ): Promise<{
-      session: LinkedInLoginSession | null;
-      errorMessage: string | null;
-    }> => {
+      input: StartLinkedInLoginSessionVariablesInput,
+    ): Promise<LinkedInLoginStepResult> => {
       try {
-        const result = await startMutation({
-          variables: { input },
-        });
+        const result = await startMutation({ variables: { input } });
 
         return {
           session: result.data?.startLinkedInLoginSession ?? null,
           errorMessage: null,
         };
       } catch (error) {
-        const errorMessage =
-          error instanceof Error
-            ? getErrorMessageFromApolloError(error)
-            : t`Could not start the LinkedIn browser login session.`;
-
-        enqueueToast(getToastOptionsFromError({ error }));
-
-        return {
-          session: null,
-          errorMessage,
-        };
+        return { session: null, errorMessage: toErrorMessage(error) };
       }
     },
-    [enqueueToast, startMutation, t],
+    [startMutation, toErrorMessage],
+  );
+
+  const submitVerificationCode = useCallback(
+    async (
+      sessionId: string,
+      code: string,
+    ): Promise<LinkedInLoginStepResult> => {
+      try {
+        const result = await submitCodeMutation({
+          variables: { input: { sessionId, code } },
+        });
+
+        return {
+          session: result.data?.submitLinkedInLoginVerificationCode ?? null,
+          errorMessage: null,
+        };
+      } catch (error) {
+        return { session: null, errorMessage: toErrorMessage(error) };
+      }
+    },
+    [submitCodeMutation, toErrorMessage],
+  );
+
+  const clickCaptcha = useCallback(
+    async (
+      sessionId: string,
+      x: number,
+      y: number,
+    ): Promise<LinkedInLoginStepResult> => {
+      try {
+        const result = await clickCaptchaMutation({
+          variables: { input: { sessionId, x, y } },
+        });
+
+        return {
+          session: result.data?.clickLinkedInLoginCaptcha ?? null,
+          errorMessage: null,
+        };
+      } catch (error) {
+        return { session: null, errorMessage: toErrorMessage(error) };
+      }
+    },
+    [clickCaptchaMutation, toErrorMessage],
   );
 
   const fetchSessionState = useCallback(
-    async (sessionId: string, lastFrameSeq?: number) => {
+    async (sessionId: string) => {
       const result = await client.query<{
         linkedinLoginSessionState: LinkedInLoginSession;
       }>({
         query: GET_LINKEDIN_LOGIN_SESSION_STATE,
-        variables: { sessionId, lastFrameSeq },
+        variables: { sessionId },
         fetchPolicy: 'network-only',
       });
 
@@ -131,44 +161,12 @@ export const useLinkedInBrowserLogin = () => {
     [client],
   );
 
-  const sendInput = useCallback(
-    async (input: SendLinkedInLoginInputVariablesInput) => {
-      try {
-        const result = await sendInputMutation({
-          variables: { input },
-        });
-
-        return result.data?.sendLinkedInLoginInput ?? null;
-      } catch {
-        return null;
-      }
-    },
-    [sendInputMutation],
-  );
-
-  const completeSession = useCallback(
-    async (sessionId: string) => {
-      try {
-        const result = await completeMutation({
-          variables: { sessionId },
-        });
-
-        return result.data?.completeLinkedInLoginSession ?? null;
-      } catch (error) {
-        enqueueToast(getToastOptionsFromError({ error }));
-
-        return null;
-      }
-    },
-    [completeMutation, enqueueToast],
-  );
-
   const cancelSession = useCallback(
     async (sessionId: string) => {
       try {
         await cancelMutation({ variables: { sessionId } });
       } catch {
-        // Ignore cancel errors if session already expired or closed
+        // The session may already have expired server-side
       }
     },
     [cancelMutation],
@@ -176,12 +174,13 @@ export const useLinkedInBrowserLogin = () => {
 
   return {
     startSession,
+    submitVerificationCode,
+    clickCaptcha,
     fetchSessionState,
-    sendInput,
-    completeSession,
     cancelSession,
     refetchLinkedInQueries,
     starting,
-    completing,
+    submittingCode,
+    clickingCaptcha,
   };
 };

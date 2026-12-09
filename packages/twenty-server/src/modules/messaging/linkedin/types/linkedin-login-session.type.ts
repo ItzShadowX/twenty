@@ -1,31 +1,27 @@
 import { registerEnumType } from '@nestjs/graphql';
 
 export enum LinkedInLoginSessionStatus {
-  LAUNCHING = 'LAUNCHING',
-  ACTIVE = 'ACTIVE',
-  VERIFYING = 'VERIFYING',
+  SIGNING_IN = 'SIGNING_IN',
+  CAPTCHA_REQUIRED = 'CAPTCHA_REQUIRED',
+  VERIFICATION_CODE_REQUIRED = 'VERIFICATION_CODE_REQUIRED',
+  APP_APPROVAL_REQUIRED = 'APP_APPROVAL_REQUIRED',
   AUTHENTICATED = 'AUTHENTICATED',
   FAILED = 'FAILED',
   EXPIRED = 'EXPIRED',
   CANCELLED = 'CANCELLED',
 }
 
-export enum LinkedInLoginInputType {
-  CLICK = 'CLICK',
-  MOUSE_DOWN = 'MOUSE_DOWN',
-  MOUSE_MOVE = 'MOUSE_MOVE',
-  MOUSE_UP = 'MOUSE_UP',
-  WHEEL = 'WHEEL',
-  TYPE = 'TYPE',
-  KEY_PRESS = 'KEY_PRESS',
-  RELOAD = 'RELOAD',
-  GO_BACK = 'GO_BACK',
+export enum LinkedInLoginVerificationMethod {
+  EMAIL = 'EMAIL',
+  SMS = 'SMS',
+  AUTHENTICATOR_APP = 'AUTHENTICATOR_APP',
+  UNKNOWN = 'UNKNOWN',
 }
 
 registerEnumType(LinkedInLoginSessionStatus, {
   name: 'LinkedInLoginSessionStatus',
 });
 
-registerEnumType(LinkedInLoginInputType, {
-  name: 'LinkedInLoginInputType',
+registerEnumType(LinkedInLoginVerificationMethod, {
+  name: 'LinkedInLoginVerificationMethod',
 });

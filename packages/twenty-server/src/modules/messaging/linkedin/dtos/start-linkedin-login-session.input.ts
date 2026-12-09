@@ -3,6 +3,7 @@ import { Field, InputType, Int } from '@nestjs/graphql';
 import {
   IsBoolean,
   IsInt,
+  IsNotEmpty,
   IsOptional,
   IsString,
   IsUUID,
@@ -25,6 +26,18 @@ import {
 
 @InputType()
 export class StartLinkedInLoginSessionInput {
+  @Field(() => String)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(255)
+  emailOrPhone: string;
+
+  @Field(() => String)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(512)
+  password: string;
+
   @Field(() => UUIDScalarType, { nullable: true })
   @IsUUID()
   @IsOptional()

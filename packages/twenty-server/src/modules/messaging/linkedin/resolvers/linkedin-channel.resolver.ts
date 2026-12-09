@@ -1,5 +1,7 @@
 import { UseFilters, UseGuards, UsePipes } from '@nestjs/common';
-import { Args, Int, Mutation, Query } from '@nestjs/graphql';
+import { Args, Context, Mutation, Query } from '@nestjs/graphql';
+
+import { type Request } from 'express';
 
 import { PermissionFlagType } from 'twenty-shared/constants';
 
@@ -13,13 +15,14 @@ import { AuthUserWorkspaceId } from 'src/engine/decorators/auth/auth-user-worksp
 import { AuthWorkspace } from 'src/engine/decorators/auth/auth-workspace.decorator';
 import { AccessPolicyGuard } from 'src/engine/guards/access-policy.guard';
 import { type AccessPolicy } from 'src/engine/guards/types/access-policy.type';
+import { ClickLinkedInLoginCaptchaInput } from 'src/modules/messaging/linkedin/dtos/click-linkedin-login-captcha.input';
 import { CreateLinkedInChannelInput } from 'src/modules/messaging/linkedin/dtos/create-linkedin-channel.input';
 import { LinkedInChannelDTO } from 'src/modules/messaging/linkedin/dtos/linkedin-channel.dto';
-import { LinkedInLoginInput } from 'src/modules/messaging/linkedin/dtos/linkedin-login-input.input';
 import { LinkedInLoginSessionDTO } from 'src/modules/messaging/linkedin/dtos/linkedin-login-session.dto';
 import { SendLinkedInConnectionRequestInput } from 'src/modules/messaging/linkedin/dtos/send-linkedin-connection-request.input';
 import { SendLinkedInConnectionRequestOutput } from 'src/modules/messaging/linkedin/dtos/send-linkedin-connection-request.output';
 import { StartLinkedInLoginSessionInput } from 'src/modules/messaging/linkedin/dtos/start-linkedin-login-session.input';
+import { SubmitLinkedInLoginVerificationCodeInput } from 'src/modules/messaging/linkedin/dtos/submit-linkedin-login-verification-code.input';
 import { TestLinkedInProxyOutput } from 'src/modules/messaging/linkedin/dtos/test-linkedin-proxy.output';
 import { UpdateLinkedInChannelInput } from 'src/modules/messaging/linkedin/dtos/update-linkedin-channel.input';
 import { LinkedInChannelGraphqlApiExceptionFilter } from 'src/modules/messaging/linkedin/filters/linkedin-channel-graphql-api-exception.filter';
@@ -200,27 +203,16 @@ export class LinkedInChannelResolver {
   @Mutation(() => LinkedInLoginSessionDTO)
   @UseGuards(AccessPolicyGuard(LINKEDIN_USER_SESSION_ADMIN_ACCESS_POLICY))
   async startLinkedInLoginSession(
-    @Args('input', { nullable: true }) input: StartLinkedInLoginSessionInput,
+    @Args('input') input: StartLinkedInLoginSessionInput,
     @AuthUserWorkspaceId() userWorkspaceId: string,
     @AuthWorkspace() workspace: WorkspaceEntity,
+    @Context() context: { req: Request },
   ): Promise<LinkedInLoginSessionDTO> {
     return this.linkedInBrowserLoginService.startSession({
+      locale: context.req.locale,
+      ...input,
       workspaceId: workspace.id,
       userWorkspaceId,
-      existingChannelId: input?.existingChannelId,
-      displayName: input?.displayName,
-      proxyUrl: input?.proxyUrl,
-      clearProxy: input?.clearProxy,
-      userAgent: input?.userAgent,
-      dailySendLimit: input?.dailySendLimit,
-      hourlySendLimit: input?.hourlySendLimit,
-      dailyNewConversationLimit: input?.dailyNewConversationLimit,
-      isWarmupEnabled: input?.isWarmupEnabled,
-      pollIntervalMinutes: input?.pollIntervalMinutes,
-      activeHoursEnabled: input?.activeHoursEnabled,
-      activeHoursStart: input?.activeHoursStart,
-      activeHoursEnd: input?.activeHoursEnd,
-      timezone: input?.timezone,
     });
   }
 
@@ -228,42 +220,48 @@ export class LinkedInChannelResolver {
   @UseGuards(AccessPolicyGuard(LINKEDIN_USER_SESSION_ADMIN_ACCESS_POLICY))
   async linkedinLoginSessionState(
     @Args('sessionId', { type: () => String }) sessionId: string,
-    @Args('lastFrameSeq', { type: () => Int, nullable: true })
-    lastFrameSeq: number | undefined,
     @AuthUserWorkspaceId() userWorkspaceId: string,
     @AuthWorkspace() workspace: WorkspaceEntity,
+    @Context() context: { req: Request },
   ): Promise<LinkedInLoginSessionDTO> {
     return this.linkedInBrowserLoginService.getSessionState({
+      locale: context.req.locale,
       sessionId,
       workspaceId: workspace.id,
       userWorkspaceId,
-      lastFrameSeq,
     });
   }
 
   @Mutation(() => LinkedInLoginSessionDTO)
   @UseGuards(AccessPolicyGuard(LINKEDIN_USER_SESSION_ADMIN_ACCESS_POLICY))
-  async sendLinkedInLoginInput(
-    @Args('input') input: LinkedInLoginInput,
+  async submitLinkedInLoginVerificationCode(
+    @Args('input') input: SubmitLinkedInLoginVerificationCodeInput,
     @AuthUserWorkspaceId() userWorkspaceId: string,
     @AuthWorkspace() workspace: WorkspaceEntity,
+    @Context() context: { req: Request },
   ): Promise<LinkedInLoginSessionDTO> {
-    return this.linkedInBrowserLoginService.sendInput({
+    return this.linkedInBrowserLoginService.submitVerificationCode({
+      locale: context.req.locale,
+      sessionId: input.sessionId,
+      code: input.code,
       workspaceId: workspace.id,
       userWorkspaceId,
-      input,
     });
   }
 
   @Mutation(() => LinkedInLoginSessionDTO)
   @UseGuards(AccessPolicyGuard(LINKEDIN_USER_SESSION_ADMIN_ACCESS_POLICY))
-  async completeLinkedInLoginSession(
-    @Args('sessionId', { type: () => String }) sessionId: string,
+  async clickLinkedInLoginCaptcha(
+    @Args('input') input: ClickLinkedInLoginCaptchaInput,
     @AuthUserWorkspaceId() userWorkspaceId: string,
     @AuthWorkspace() workspace: WorkspaceEntity,
+    @Context() context: { req: Request },
   ): Promise<LinkedInLoginSessionDTO> {
-    return this.linkedInBrowserLoginService.completeSession({
-      sessionId,
+    return this.linkedInBrowserLoginService.clickCaptcha({
+      locale: context.req.locale,
+      sessionId: input.sessionId,
+      x: input.x,
+      y: input.y,
       workspaceId: workspace.id,
       userWorkspaceId,
     });

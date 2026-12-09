@@ -1,24 +1,20 @@
 import { type LinkedInChannel } from '@/settings/accounts/types/LinkedInChannel';
 
 export type LinkedInLoginSessionStatus =
-  | 'LAUNCHING'
-  | 'ACTIVE'
-  | 'VERIFYING'
+  | 'SIGNING_IN'
+  | 'CAPTCHA_REQUIRED'
+  | 'VERIFICATION_CODE_REQUIRED'
+  | 'APP_APPROVAL_REQUIRED'
   | 'AUTHENTICATED'
   | 'FAILED'
   | 'EXPIRED'
   | 'CANCELLED';
 
-export type LinkedInLoginInputType =
-  | 'CLICK'
-  | 'MOUSE_DOWN'
-  | 'MOUSE_MOVE'
-  | 'MOUSE_UP'
-  | 'WHEEL'
-  | 'TYPE'
-  | 'KEY_PRESS'
-  | 'RELOAD'
-  | 'GO_BACK';
+export type LinkedInLoginVerificationMethod =
+  | 'EMAIL'
+  | 'SMS'
+  | 'AUTHENTICATOR_APP'
+  | 'UNKNOWN';
 
 export type TestLinkedInProxyResult = {
   ok: boolean;
@@ -28,14 +24,20 @@ export type TestLinkedInProxyResult = {
   errorMessage: string | null;
 };
 
+export type LinkedInLoginCaptcha = {
+  image: string;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+};
+
 export type LinkedInLoginSession = {
   sessionId: string;
   status: LinkedInLoginSessionStatus;
-  currentUrl: string;
-  screenshotBase64: string | null;
-  frameSeq: number;
-  viewportWidth: number;
-  viewportHeight: number;
+  verificationMethod: LinkedInLoginVerificationMethod | null;
+  challengeMessage: string | null;
+  captcha: LinkedInLoginCaptcha | null;
   expiresAt: string;
   errorMessage: string | null;
   channel: LinkedInChannel | null;
