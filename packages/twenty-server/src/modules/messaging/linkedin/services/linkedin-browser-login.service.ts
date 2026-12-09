@@ -10,6 +10,7 @@ import {
   type Browser,
   type BrowserContext,
   chromium,
+  type Locator,
   type Page,
 } from 'playwright-core';
 import { ConnectedAccountProvider } from 'twenty-shared/types';
@@ -34,6 +35,7 @@ import {
   LINKEDIN_LOGIN_VIEWPORT_WIDTH,
 } from 'src/modules/messaging/linkedin/constants/linkedin-channel.constants';
 import { type LinkedInChannelDTO } from 'src/modules/messaging/linkedin/dtos/linkedin-channel.dto';
+import { type LinkedInLoginCaptchaDTO } from 'src/modules/messaging/linkedin/dtos/linkedin-login-captcha.dto';
 import { type LinkedInLoginSessionDTO } from 'src/modules/messaging/linkedin/dtos/linkedin-login-session.dto';
 import {
   LinkedInChannelException,
@@ -47,11 +49,13 @@ import {
 } from 'src/modules/messaging/linkedin/types/linkedin-login-session.type';
 import {
   captureLinkedInLoginPageSnapshot,
+  captureLinkedInLoginCaptcha,
   classifyLinkedInLoginStep,
+  findLinkedInLoginCodeInput,
   LINKEDIN_LOGIN_PASSWORD_SELECTOR,
-  LINKEDIN_LOGIN_PIN_INPUT_SELECTOR,
-  LINKEDIN_LOGIN_SUBMIT_MARKER,
+  LINKEDIN_LOGIN_SUBMITTED_ATTRIBUTE,
   LINKEDIN_LOGIN_USERNAME_SELECTOR,
+  type LinkedInLoginPageSnapshot,
   type LinkedInLoginStep,
 } from 'src/modules/messaging/linkedin/utils/linkedin-login-step.util';
 import {
@@ -69,7 +73,12 @@ const SYSTEM_CHROMIUM_CANDIDATE_PATHS = [
 ];
 
 // Unrecognized pages are often redirect hops, so only give up once one stays put
-const UNSUPPORTED_STEP_CONFIRMATION_POLLS = 4;
+const UNSUPPORTED_STEP_CONFIRMATION_POLLS = 15;
+const SUBMIT_BUTTON_FALLBACK_DELAY_MS = 3_000;
+const SUBMIT_BUTTON_LABEL_PATTERN = /^(sign in|submit|verify|continue|next)$/i;
+const CAPTCHA_CLICK_SETTLE_DELAY_MS = 700;
+const CAPTCHA_CAPTURE_ATTEMPTS = 15;
+const BUSY_SESSION_WAIT_MS = 3_000;
 
 export const resolveChromiumExecutablePath = (
   env: NodeJS.ProcessEnv = process.env,
@@ -214,6 +223,7 @@ type ActiveLoginSession = {
   status: LinkedInLoginSessionStatus;
   verificationMethod: LinkedInLoginVerificationMethod | null;
   challengeMessage: string | null;
+  captcha: LinkedInLoginCaptchaDTO | null;
   expiresAtMs: number;
   errorMessage: string | null;
   channel: LinkedInChannelDTO | null;
@@ -237,6 +247,7 @@ export type StartLinkedInLoginSessionParams = LinkedInLoginChannelSettings & {
 
 const LIVE_SESSION_STATUSES = new Set<LinkedInLoginSessionStatus>([
   LinkedInLoginSessionStatus.SIGNING_IN,
+  LinkedInLoginSessionStatus.CAPTCHA_REQUIRED,
   LinkedInLoginSessionStatus.VERIFICATION_CODE_REQUIRED,
   LinkedInLoginSessionStatus.APP_APPROVAL_REQUIRED,
 ]);
@@ -245,10 +256,11 @@ const LOGIN_STEP_FAILURE_MESSAGES = {
   INVALID_CREDENTIALS:
     'LinkedIn did not accept that email or password. Check them and try again.',
   CAPTCHA:
-    'LinkedIn asked for a captcha that cannot be completed from Twenty. Wait a few minutes, make sure your proxy is a residential IP near you, and try again.',
+    'LinkedIn showed a security check that Twenty could not display. Please try again.',
   UNSUPPORTED:
     'LinkedIn asked for an extra security step Twenty does not support yet. Sign in once on linkedin.com to clear it, then try again.',
-  PENDING: 'LinkedIn took too long to respond. Please try again.',
+  PENDING:
+    'LinkedIn did not respond to the sign-in. Test your proxy, wait a minute, and try again.',
 } as const;
 
 const wait = (delayMs: number) =>
@@ -381,6 +393,7 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
       status: LinkedInLoginSessionStatus.SIGNING_IN,
       verificationMethod: null,
       challengeMessage: null,
+      captcha: null,
       expiresAtMs: Date.now() + LINKEDIN_LOGIN_SESSION_TTL_MS,
       errorMessage: null,
       channel: null,
@@ -403,20 +416,27 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
 
       const page = await this.openLoginPage(session);
 
-      await page.waitForSelector(LINKEDIN_LOGIN_USERNAME_SELECTOR, {
+      // LinkedIn renders a hidden duplicate of the login form
+      const usernameInput = page
+        .locator(LINKEDIN_LOGIN_USERNAME_SELECTOR)
+        .filter({ visible: true })
+        .first();
+      const passwordInput = page
+        .locator(LINKEDIN_LOGIN_PASSWORD_SELECTOR)
+        .filter({ visible: true })
+        .first();
+
+      await usernameInput.waitFor({
         state: 'visible',
         timeout: LINKEDIN_LOGIN_PAGE_LOAD_TIMEOUT_MS,
       });
-      await page
-        .locator(LINKEDIN_LOGIN_USERNAME_SELECTOR)
-        .pressSequentially(emailOrPhone.trim(), {
-          delay: LINKEDIN_LOGIN_TYPING_DELAY_MS,
-        });
-      await page
-        .locator(LINKEDIN_LOGIN_PASSWORD_SELECTOR)
-        .pressSequentially(password, { delay: LINKEDIN_LOGIN_TYPING_DELAY_MS });
-      await this.markPageAsSubmitted(page);
-      await page.locator(LINKEDIN_LOGIN_PASSWORD_SELECTOR).press('Enter');
+      await usernameInput.pressSequentially(emailOrPhone.trim(), {
+        delay: LINKEDIN_LOGIN_TYPING_DELAY_MS,
+      });
+      await passwordInput.pressSequentially(password, {
+        delay: LINKEDIN_LOGIN_TYPING_DELAY_MS,
+      });
+      await this.submitFromInput(passwordInput);
 
       const step = await this.waitForLoginStep(session);
 
@@ -490,14 +510,22 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
     session.errorMessage = null;
 
     try {
-      const pinInput = page.locator(LINKEDIN_LOGIN_PIN_INPUT_SELECTOR).first();
+      const codeInput = await findLinkedInLoginCodeInput(page);
 
-      await pinInput.fill('');
-      await pinInput.pressSequentially(code.trim(), {
+      if (!isDefined(codeInput)) {
+        await this.failSession(
+          session,
+          'LinkedIn no longer shows the verification code field. Please start over.',
+        );
+
+        return this.toDTO(session);
+      }
+
+      await codeInput.fill('');
+      await codeInput.pressSequentially(code.trim(), {
         delay: LINKEDIN_LOGIN_TYPING_DELAY_MS,
       });
-      await this.markPageAsSubmitted(page);
-      await pinInput.press('Enter');
+      await this.submitFromInput(codeInput);
 
       const step = await this.waitForLoginStep(session);
 
@@ -536,15 +564,15 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
       userWorkspaceId,
     });
 
-    if (
-      session.status === LinkedInLoginSessionStatus.APP_APPROVAL_REQUIRED &&
-      !session.isBusy &&
-      isDefined(session.page)
-    ) {
+    if (session.isBusy || !isDefined(session.page)) {
+      return this.toDTO(session);
+    }
+
+    if (session.status === LinkedInLoginSessionStatus.APP_APPROVAL_REQUIRED) {
       session.isBusy = true;
 
       try {
-        const step = await this.readLoginStep(session);
+        const { step } = await this.readLoginStep(session);
 
         if (step.kind !== 'PENDING' && step.kind !== 'APP_APPROVAL') {
           await this.applyLoginStep(session, step);
@@ -557,6 +585,78 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
         session.isBusy = false;
       }
     }
+
+    if (session.status === LinkedInLoginSessionStatus.CAPTCHA_REQUIRED) {
+      session.isBusy = true;
+
+      try {
+        await this.refreshCaptchaStep(session);
+      } catch (error) {
+        this.logger.debug(
+          `LinkedIn security check refresh failed: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      } finally {
+        session.isBusy = false;
+      }
+
+      this.resumeSignInAfterCaptcha(session);
+    }
+
+    return this.toDTO(session);
+  }
+
+  async clickCaptcha({
+    sessionId,
+    workspaceId,
+    userWorkspaceId,
+    x,
+    y,
+  }: {
+    sessionId: string;
+    workspaceId: string;
+    userWorkspaceId: string;
+    x: number;
+    y: number;
+  }): Promise<LinkedInLoginSessionDTO> {
+    const session = this.getOwnedSessionOrThrow({
+      sessionId,
+      workspaceId,
+      userWorkspaceId,
+    });
+
+    // A state poll may hold the page for a moment; the click should land right after it
+    const waitDeadline = Date.now() + BUSY_SESSION_WAIT_MS;
+
+    while (session.isBusy && Date.now() < waitDeadline) {
+      await wait(100);
+    }
+
+    if (
+      session.status !== LinkedInLoginSessionStatus.CAPTCHA_REQUIRED ||
+      session.isBusy ||
+      !isDefined(session.page)
+    ) {
+      return this.toDTO(session);
+    }
+
+    const page = session.page;
+
+    session.isBusy = true;
+
+    try {
+      await page.mouse.move(x, y, { steps: 8 });
+      await page.mouse.click(x, y, { delay: 60 });
+      await wait(CAPTCHA_CLICK_SETTLE_DELAY_MS);
+      await this.refreshCaptchaStep(session);
+    } catch (error) {
+      this.logger.debug(
+        `LinkedIn security check click failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    } finally {
+      session.isBusy = false;
+    }
+
+    this.resumeSignInAfterCaptcha(session);
 
     return this.toDTO(session);
   }
@@ -585,6 +685,100 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
     this.sessions.delete(sessionId);
 
     return true;
+  }
+
+  private async refreshCaptchaStep(session: ActiveLoginSession): Promise<void> {
+    const { step } = await this.readLoginStep(session);
+
+    if (step.kind === 'CAPTCHA') {
+      return this.showCaptcha(session);
+    }
+
+    // Solved: LinkedIn is now processing the sign-in, so keep waiting like after the password
+    if (step.kind === 'PENDING' || step.kind === 'UNSUPPORTED') {
+      session.status = LinkedInLoginSessionStatus.SIGNING_IN;
+
+      return;
+    }
+
+    await this.applyLoginStep(session, step);
+  }
+
+  private resumeSignInAfterCaptcha(session: ActiveLoginSession): void {
+    if (
+      session.status !== LinkedInLoginSessionStatus.SIGNING_IN ||
+      session.isBusy
+    ) {
+      return;
+    }
+
+    session.isBusy = true;
+
+    void (async () => {
+      try {
+        const step = await this.waitForLoginStep(session);
+
+        await this.applyLoginStep(session, step);
+      } catch (error) {
+        this.logger.warn(
+          `LinkedIn sign-in failed after the security check: ${error instanceof Error ? error.message : String(error)}`,
+        );
+
+        if (LIVE_SESSION_STATUSES.has(session.status)) {
+          await this.failSession(session, LOGIN_STEP_FAILURE_MESSAGES.PENDING);
+        }
+      } finally {
+        session.isBusy = false;
+      }
+    })();
+  }
+
+  private async showCaptcha(session: ActiveLoginSession): Promise<void> {
+    let captcha: LinkedInLoginCaptchaDTO | null = null;
+
+    // The challenge iframe is detected as soon as it is inserted, often before it has a size
+    for (
+      let attempt = 0;
+      attempt < CAPTCHA_CAPTURE_ATTEMPTS && isDefined(session.page);
+      attempt++
+    ) {
+      captcha = await captureLinkedInLoginCaptcha(session.page).catch(
+        (error) => {
+          this.logger.warn(
+            `LinkedIn security check capture failed: ${error instanceof Error ? error.message : String(error)}`,
+          );
+
+          return null;
+        },
+      );
+
+      if (
+        isDefined(captcha) ||
+        session.status === LinkedInLoginSessionStatus.CAPTCHA_REQUIRED
+      ) {
+        break;
+      }
+
+      await wait(LINKEDIN_LOGIN_STEP_POLL_INTERVAL_MS);
+    }
+
+    if (!isDefined(captcha)) {
+      // The challenge frame re-renders between rounds; keep the last image until it is back
+      if (
+        session.status === LinkedInLoginSessionStatus.CAPTCHA_REQUIRED &&
+        isDefined(session.captcha)
+      ) {
+        return;
+      }
+
+      return this.failSession(session, LOGIN_STEP_FAILURE_MESSAGES.CAPTCHA);
+    }
+
+    session.status = LinkedInLoginSessionStatus.CAPTCHA_REQUIRED;
+    session.captcha = captcha;
+    session.verificationMethod = null;
+    session.challengeMessage = null;
+    session.errorMessage = null;
   }
 
   private async inheritExistingChannelOptions(
@@ -788,17 +982,28 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
     await browser?.close().catch(() => undefined);
   }
 
-  private async markPageAsSubmitted(page: Page): Promise<void> {
-    await page.evaluate((marker) => {
-      (window as unknown as Record<string, unknown>)[marker] = true;
-    }, LINKEDIN_LOGIN_SUBMIT_MARKER);
+  private async submitFromInput(input: Locator): Promise<void> {
+    await input.evaluate((element, attribute) => {
+      element.setAttribute(attribute, 'true');
+    }, LINKEDIN_LOGIN_SUBMITTED_ATTRIBUTE);
+    await input.press('Enter');
   }
 
-  private async readLoginStep(
-    session: ActiveLoginSession,
-  ): Promise<LinkedInLoginStep> {
+  private async clickSubmitButtonIfStillPending(page: Page): Promise<void> {
+    await page
+      .getByRole('button', { name: SUBMIT_BUTTON_LABEL_PATTERN })
+      .filter({ visible: true })
+      .first()
+      .click({ timeout: 2_000 })
+      .catch(() => undefined);
+  }
+
+  private async readLoginStep(session: ActiveLoginSession): Promise<{
+    step: LinkedInLoginStep;
+    snapshot: LinkedInLoginPageSnapshot | null;
+  }> {
     if (!isDefined(session.page) || !isDefined(session.context)) {
-      return { kind: 'PENDING' };
+      return { step: { kind: 'PENDING' }, snapshot: null };
     }
 
     try {
@@ -810,18 +1015,21 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
         hasSessionCookies,
       );
 
-      return classifyLinkedInLoginStep(snapshot);
+      return { step: classifyLinkedInLoginStep(snapshot), snapshot };
     } catch {
       // The execution context is torn down mid-navigation; the next poll sees the new page
-      return { kind: 'PENDING' };
+      return { step: { kind: 'PENDING' }, snapshot: null };
     }
   }
 
   private async waitForLoginStep(
     session: ActiveLoginSession,
   ): Promise<LinkedInLoginStep> {
-    const deadline = Date.now() + LINKEDIN_LOGIN_STEP_TIMEOUT_MS;
+    const startedAt = Date.now();
+    const deadline = startedAt + LINKEDIN_LOGIN_STEP_TIMEOUT_MS;
     let consecutiveUnsupportedPolls = 0;
+    let hasClickedSubmitButton = false;
+    let lastSnapshot: LinkedInLoginPageSnapshot | null = null;
 
     while (Date.now() < deadline) {
       await wait(LINKEDIN_LOGIN_STEP_POLL_INTERVAL_MS);
@@ -830,7 +1038,9 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
         return { kind: 'PENDING' };
       }
 
-      const step = await this.readLoginStep(session);
+      const { step, snapshot } = await this.readLoginStep(session);
+
+      lastSnapshot = snapshot ?? lastSnapshot;
 
       if (step.kind === 'UNSUPPORTED') {
         consecutiveUnsupportedPolls += 1;
@@ -838,6 +1048,8 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
         if (
           consecutiveUnsupportedPolls >= UNSUPPORTED_STEP_CONFIRMATION_POLLS
         ) {
+          this.logUnresolvedStep(step, snapshot);
+
           return step;
         }
 
@@ -849,9 +1061,58 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
       if (step.kind !== 'PENDING') {
         return step;
       }
+
+      if (
+        !hasClickedSubmitButton &&
+        snapshot?.hasSubmitMarker === true &&
+        isDefined(session.page) &&
+        Date.now() - startedAt >= SUBMIT_BUTTON_FALLBACK_DELAY_MS
+      ) {
+        hasClickedSubmitButton = true;
+        await this.clickSubmitButtonIfStillPending(session.page);
+      }
     }
 
-    return { kind: 'PENDING' };
+    // A screen LinkedIn re-rendered in place may still carry the marker, so judge it as it stands
+    const finalStep = isDefined(lastSnapshot)
+      ? classifyLinkedInLoginStep({ ...lastSnapshot, hasSubmitMarker: false })
+      : ({ kind: 'PENDING' } as const);
+
+    if (finalStep.kind === 'PENDING' || finalStep.kind === 'UNSUPPORTED') {
+      this.logUnresolvedStep(finalStep, lastSnapshot);
+    }
+
+    return finalStep;
+  }
+
+  private logUnresolvedStep(
+    step: LinkedInLoginStep,
+    snapshot: LinkedInLoginPageSnapshot | null,
+  ): void {
+    if (!isDefined(snapshot)) {
+      this.logger.warn(`LinkedIn sign-in stopped at ${step.kind}`);
+
+      return;
+    }
+
+    let pathname = snapshot.url;
+
+    try {
+      pathname = new URL(snapshot.url).pathname;
+    } catch {
+      // Keep the raw value when LinkedIn reports an unparsable URL
+    }
+
+    this.logger.warn(
+      `LinkedIn sign-in stopped at ${step.kind}: ${JSON.stringify({
+        pathname,
+        hasPasswordInput: snapshot.hasPasswordInput,
+        hasCaptcha: snapshot.hasCaptcha,
+        hasSubmitMarker: snapshot.hasSubmitMarker,
+        errorText: snapshot.errorText,
+        ...snapshot.diagnostics,
+      })}`,
+    );
   }
 
   private async applyLoginStep(
@@ -873,11 +1134,10 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
         session.status = LinkedInLoginSessionStatus.VERIFICATION_CODE_REQUIRED;
         session.verificationMethod = step.method;
         session.challengeMessage = step.challengeMessage;
-        session.errorMessage =
-          step.errorText ??
-          (isRetryOfSameStep
-            ? 'That code did not work. Check it and try again.'
-            : null);
+        session.errorMessage = isRetryOfSameStep
+          ? (step.errorText ??
+            'That code did not work. Check it and try again.')
+          : null;
 
         return;
       }
@@ -888,8 +1148,9 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
         session.errorMessage = null;
 
         return;
-      case 'INVALID_CREDENTIALS':
       case 'CAPTCHA':
+        return this.showCaptcha(session);
+      case 'INVALID_CREDENTIALS':
       case 'UNSUPPORTED':
       case 'PENDING':
         return this.failSession(
@@ -1091,6 +1352,10 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
       status: session.status,
       verificationMethod: session.verificationMethod,
       challengeMessage: session.challengeMessage,
+      captcha:
+        session.status === LinkedInLoginSessionStatus.CAPTCHA_REQUIRED
+          ? session.captcha
+          : null,
       expiresAt: new Date(session.expiresAtMs).toISOString(),
       errorMessage: session.errorMessage,
       channel: session.channel,

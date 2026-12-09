@@ -1,6 +1,7 @@
 import { Field, ObjectType } from '@nestjs/graphql';
 
 import { LinkedInChannelDTO } from 'src/modules/messaging/linkedin/dtos/linkedin-channel.dto';
+import { LinkedInLoginCaptchaDTO } from 'src/modules/messaging/linkedin/dtos/linkedin-login-captcha.dto';
 import {
   LinkedInLoginSessionStatus,
   LinkedInLoginVerificationMethod,
@@ -19,6 +20,9 @@ export class LinkedInLoginSessionDTO {
 
   @Field(() => String, { nullable: true })
   challengeMessage: string | null;
+
+  @Field(() => LinkedInLoginCaptchaDTO, { nullable: true })
+  captcha: LinkedInLoginCaptchaDTO | null;
 
   @Field(() => String)
   expiresAt: string;

@@ -5,6 +5,7 @@ import { useCallback } from 'react';
 import { getErrorMessageFromApolloError } from '~/utils/get-error-message-from-apollo-error.util';
 import {
   CANCEL_LINKEDIN_LOGIN_SESSION,
+  CLICK_LINKEDIN_LOGIN_CAPTCHA,
   GET_LINKEDIN_LOGIN_SESSION_STATE,
   START_LINKEDIN_LOGIN_SESSION,
   SUBMIT_LINKEDIN_LOGIN_VERIFICATION_CODE,
@@ -55,6 +56,11 @@ export const useLinkedInBrowserLogin = () => {
     { submitLinkedInLoginVerificationCode: LinkedInLoginSession },
     { input: { sessionId: string; code: string } }
   >(SUBMIT_LINKEDIN_LOGIN_VERIFICATION_CODE);
+
+  const [clickCaptchaMutation, { loading: clickingCaptcha }] = useMutation<
+    { clickLinkedInLoginCaptcha: LinkedInLoginSession },
+    { input: { sessionId: string; x: number; y: number } }
+  >(CLICK_LINKEDIN_LOGIN_CAPTCHA);
 
   const [cancelMutation] = useMutation<
     { cancelLinkedInLoginSession: boolean },
@@ -118,6 +124,28 @@ export const useLinkedInBrowserLogin = () => {
     [submitCodeMutation, toErrorMessage],
   );
 
+  const clickCaptcha = useCallback(
+    async (
+      sessionId: string,
+      x: number,
+      y: number,
+    ): Promise<LinkedInLoginStepResult> => {
+      try {
+        const result = await clickCaptchaMutation({
+          variables: { input: { sessionId, x, y } },
+        });
+
+        return {
+          session: result.data?.clickLinkedInLoginCaptcha ?? null,
+          errorMessage: null,
+        };
+      } catch (error) {
+        return { session: null, errorMessage: toErrorMessage(error) };
+      }
+    },
+    [clickCaptchaMutation, toErrorMessage],
+  );
+
   const fetchSessionState = useCallback(
     async (sessionId: string) => {
       const result = await client.query<{
@@ -147,10 +175,12 @@ export const useLinkedInBrowserLogin = () => {
   return {
     startSession,
     submitVerificationCode,
+    clickCaptcha,
     fetchSessionState,
     cancelSession,
     refetchLinkedInQueries,
     starting,
     submittingCode,
+    clickingCaptcha,
   };
 };

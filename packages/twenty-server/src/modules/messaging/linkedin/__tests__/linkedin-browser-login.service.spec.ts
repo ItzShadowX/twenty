@@ -19,6 +19,7 @@ import {
   LinkedInLoginVerificationMethod,
 } from 'src/modules/messaging/linkedin/types/linkedin-login-session.type';
 import {
+  captureLinkedInLoginCaptcha,
   captureLinkedInLoginPageSnapshot,
   type LinkedInLoginPageSnapshot,
 } from 'src/modules/messaging/linkedin/utils/linkedin-login-step.util';
@@ -47,6 +48,7 @@ jest.mock(
       'src/modules/messaging/linkedin/utils/linkedin-login-step.util',
     ),
     captureLinkedInLoginPageSnapshot: jest.fn(),
+    captureLinkedInLoginCaptcha: jest.fn(),
   }),
 );
 
@@ -191,6 +193,13 @@ describe('LinkedInBrowserLoginService', () => {
       errorText: null,
       challengeText: null,
       pageText: 'Sign in',
+      diagnostics: {
+        heading: null,
+        visibleInputs: [],
+        buttonLabels: [],
+        frameUrls: [],
+        textSample: '',
+      },
     };
 
     const EMAIL_PIN_PAGE: LinkedInLoginPageSnapshot = {
@@ -209,11 +218,35 @@ describe('LinkedInBrowserLoginService', () => {
       pageText: 'Home',
     };
 
+    const CAPTCHA_PAGE: LinkedInLoginPageSnapshot = {
+      ...LOGIN_PAGE,
+      url: 'https://www.linkedin.com/login/',
+      hasPasswordInput: false,
+      hasCaptcha: true,
+      pageText: 'Quick security check',
+    };
+
+    const BLANK_TRANSITION_PAGE: LinkedInLoginPageSnapshot = {
+      ...LOGIN_PAGE,
+      url: 'https://www.linkedin.com/login/',
+      hasPasswordInput: false,
+      pageText: '',
+    };
+
+    const CAPTCHA_CAPTURE = {
+      image: 'data:image/jpeg;base64,AAAA',
+      left: 480,
+      top: 406,
+      width: 320,
+      height: 95,
+    };
+
     let service: LinkedInBrowserLoginService;
     let createChannelMock: jest.Mock;
     let contextCookiesMock: jest.Mock;
     let contextCloseMock: jest.Mock;
     let pressSequentiallyMock: jest.Mock;
+    let mouseClickMock: jest.Mock;
     let currentPage: LinkedInLoginPageSnapshot;
 
     const startSession = (overrides: Record<string, unknown> = {}) =>
@@ -232,6 +265,10 @@ describe('LinkedInBrowserLoginService', () => {
       contextCookiesMock = jest.fn().mockResolvedValue([]);
       contextCloseMock = jest.fn().mockResolvedValue(undefined);
       pressSequentiallyMock = jest.fn().mockResolvedValue(undefined);
+      mouseClickMock = jest.fn().mockResolvedValue(undefined);
+      (captureLinkedInLoginCaptcha as jest.Mock).mockResolvedValue(
+        CAPTCHA_CAPTURE,
+      );
 
       (captureLinkedInLoginPageSnapshot as jest.Mock).mockImplementation(
         async (_page: unknown, hasSessionCookies: boolean) => ({
@@ -242,12 +279,21 @@ describe('LinkedInBrowserLoginService', () => {
 
       const mockLocator: Record<string, jest.Mock> = {
         first: jest.fn(() => mockLocator),
+        filter: jest.fn(() => mockLocator),
+        waitFor: jest.fn().mockResolvedValue(undefined),
         fill: jest.fn().mockResolvedValue(undefined),
         pressSequentially: pressSequentiallyMock,
         press: jest.fn().mockResolvedValue(undefined),
+        evaluate: jest.fn().mockResolvedValue(undefined),
+        click: jest.fn().mockResolvedValue(undefined),
+        count: jest.fn().mockResolvedValue(1),
       };
 
+      const mockFrame = { locator: jest.fn(() => mockLocator) };
+
       const mockPage = {
+        frames: jest.fn(() => [mockFrame]),
+        mainFrame: jest.fn(() => mockFrame),
         addInitScript: jest.fn().mockResolvedValue(undefined),
         on: jest.fn(),
         goto: jest.fn().mockResolvedValue(undefined),
@@ -255,6 +301,11 @@ describe('LinkedInBrowserLoginService', () => {
         waitForSelector: jest.fn().mockResolvedValue(undefined),
         evaluate: jest.fn().mockResolvedValue(undefined),
         locator: jest.fn(() => mockLocator),
+        getByRole: jest.fn(() => mockLocator),
+        mouse: {
+          move: jest.fn().mockResolvedValue(undefined),
+          click: mouseClickMock,
+        },
       };
 
       const mockBrowser = {
@@ -389,6 +440,22 @@ describe('LinkedInBrowserLoginService', () => {
       expect(createChannelMock).not.toHaveBeenCalled();
     });
 
+    it('fails with a proxy hint when LinkedIn never reacts to the submitted form', async () => {
+      pressSequentiallyMock.mockImplementation(async (text: string) => {
+        if (text === 'secret-password') {
+          currentPage = { ...LOGIN_PAGE, hasSubmitMarker: true };
+        }
+      });
+
+      const result = await startSession();
+
+      expect(result.status).toBe(LinkedInLoginSessionStatus.FAILED);
+      expect(result.errorMessage).toBe(
+        'LinkedIn did not respond to the sign-in. Test your proxy, wait a minute, and try again.',
+      );
+      expect(contextCloseMock).toHaveBeenCalledTimes(1);
+    });
+
     it('waits for app approval and saves the channel once LinkedIn confirms it', async () => {
       pressSequentiallyMock.mockImplementation(async (text: string) => {
         if (text === 'secret-password') {
@@ -428,6 +495,56 @@ describe('LinkedInBrowserLoginService', () => {
       });
 
       expect(approved.status).toBe(LinkedInLoginSessionStatus.AUTHENTICATED);
+      expect(createChannelMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('shows the security check, forwards clicks, then finishes the sign-in', async () => {
+      pressSequentiallyMock.mockImplementation(async (text: string) => {
+        if (text === 'secret-password') {
+          currentPage = CAPTCHA_PAGE;
+        }
+      });
+      mouseClickMock.mockImplementation(async () => {
+        currentPage = BLANK_TRANSITION_PAGE;
+      });
+
+      const owner = { workspaceId: 'ws-1', userWorkspaceId: 'uw-1' };
+      const challenge = await startSession();
+
+      expect(challenge.status).toBe(
+        LinkedInLoginSessionStatus.CAPTCHA_REQUIRED,
+      );
+      expect(challenge.captcha).toEqual(CAPTCHA_CAPTURE);
+
+      const afterClick = await service.clickCaptcha({
+        ...owner,
+        sessionId: challenge.sessionId,
+        x: 515,
+        y: 453,
+      });
+
+      expect(mouseClickMock).toHaveBeenCalledWith(515, 453, { delay: 60 });
+      expect(afterClick.status).toBe(LinkedInLoginSessionStatus.SIGNING_IN);
+      expect(afterClick.captcha).toBeNull();
+
+      currentPage = FEED_PAGE;
+      contextCookiesMock.mockResolvedValue(SESSION_COOKIES);
+
+      let state = afterClick;
+
+      for (
+        let poll = 0;
+        poll < 50 && state.status !== 'AUTHENTICATED';
+        poll++
+      ) {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        state = await service.getSessionState({
+          ...owner,
+          sessionId: challenge.sessionId,
+        });
+      }
+
+      expect(state.status).toBe(LinkedInLoginSessionStatus.AUTHENTICATED);
       expect(createChannelMock).toHaveBeenCalledTimes(1);
     });
 

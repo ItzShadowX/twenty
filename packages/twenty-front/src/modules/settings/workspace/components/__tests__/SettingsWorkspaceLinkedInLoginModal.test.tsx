@@ -11,16 +11,19 @@ import { useDialog } from '@/ui/layout/dialog/hooks/useDialog';
 const startSessionMock = jest.fn();
 const submitVerificationCodeMock = jest.fn();
 const cancelSessionMock = jest.fn();
+const clickCaptchaMock = jest.fn();
 
 jest.mock('@/settings/accounts/hooks/useLinkedInBrowserLogin', () => ({
   useLinkedInBrowserLogin: () => ({
     startSession: startSessionMock,
     submitVerificationCode: submitVerificationCodeMock,
+    clickCaptcha: clickCaptchaMock,
     fetchSessionState: jest.fn(),
     cancelSession: cancelSessionMock,
     refetchLinkedInQueries: jest.fn().mockResolvedValue(undefined),
     starting: false,
     submittingCode: false,
+    clickingCaptcha: false,
   }),
 }));
 
@@ -40,6 +43,7 @@ const buildSession = (
   status: 'VERIFICATION_CODE_REQUIRED',
   verificationMethod: null,
   challengeMessage: null,
+  captcha: null,
   expiresAt: new Date(Date.now() + 300_000).toISOString(),
   errorMessage: null,
   channel: null,
@@ -148,5 +152,43 @@ describe('SettingsWorkspaceLinkedInLoginModal', () => {
       'founder@acme.com',
     );
     expect(screen.getByLabelText('Password')).toHaveValue('');
+  });
+
+  it('forwards clicks on the security check image in LinkedIn page coordinates', async () => {
+    startSessionMock.mockResolvedValue({
+      session: buildSession({
+        status: 'CAPTCHA_REQUIRED',
+        captcha: {
+          image: 'data:image/jpeg;base64,AAAA',
+          left: 480,
+          top: 406,
+          width: 320,
+          height: 95,
+        },
+      }),
+      errorMessage: null,
+    });
+    clickCaptchaMock.mockResolvedValue({
+      session: buildSession({ status: 'AUTHENTICATED', channel: CHANNEL }),
+      errorMessage: null,
+    });
+
+    const { onAuthenticated } = renderModal();
+    const user = await signIn();
+
+    const image = await screen.findByAltText('LinkedIn security check');
+
+    // Rendered at half size, so each on-screen pixel maps to two page pixels
+    image.getBoundingClientRect = () =>
+      ({ left: 100, top: 50, width: 160, height: 47.5 }) as DOMRect;
+
+    await user.pointer({
+      keys: '[MouseLeft]',
+      target: screen.getByRole('button', { name: 'LinkedIn security check' }),
+      coords: { clientX: 110, clientY: 70 },
+    });
+
+    await waitFor(() => expect(onAuthenticated).toHaveBeenCalledWith(CHANNEL));
+    expect(clickCaptchaMock).toHaveBeenCalledWith('session-1', 500, 446);
   });
 });

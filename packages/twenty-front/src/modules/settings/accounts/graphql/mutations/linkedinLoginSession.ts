@@ -9,6 +9,13 @@ export const LINKEDIN_LOGIN_SESSION_FRAGMENT = gql`
     status
     verificationMethod
     challengeMessage
+    captcha {
+      image
+      left
+      top
+      width
+      height
+    }
     expiresAt
     errorMessage
     channel {
@@ -41,6 +48,15 @@ export const SUBMIT_LINKEDIN_LOGIN_VERIFICATION_CODE = gql`
     $input: SubmitLinkedInLoginVerificationCodeInput!
   ) {
     submitLinkedInLoginVerificationCode(input: $input) {
+      ...LinkedInLoginSessionFields
+    }
+  }
+`;
+
+export const CLICK_LINKEDIN_LOGIN_CAPTCHA = gql`
+  ${LINKEDIN_LOGIN_SESSION_FRAGMENT}
+  mutation ClickLinkedInLoginCaptcha($input: ClickLinkedInLoginCaptchaInput!) {
+    clickLinkedInLoginCaptcha(input: $input) {
       ...LinkedInLoginSessionFields
     }
   }

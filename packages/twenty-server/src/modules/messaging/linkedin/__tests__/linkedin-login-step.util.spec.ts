@@ -15,6 +15,13 @@ const LOGIN_PAGE: LinkedInLoginPageSnapshot = {
   errorText: null,
   challengeText: null,
   pageText: 'Sign in',
+  diagnostics: {
+    heading: 'Sign in',
+    visibleInputs: [],
+    buttonLabels: [],
+    frameUrls: [],
+    textSample: '',
+  },
 };
 
 const CHECKPOINT_PAGE: LinkedInLoginPageSnapshot = {
@@ -161,5 +168,47 @@ describe('classifyLinkedInLoginStep', () => {
         hasPasswordInput: false,
       }),
     ).toEqual({ kind: 'PENDING' });
+  });
+
+  it('reads screens LinkedIn swaps in place on the login URL', () => {
+    expect(
+      classifyLinkedInLoginStep({
+        ...LOGIN_PAGE,
+        url: 'https://www.linkedin.com/login/',
+        hasPasswordInput: false,
+        challengeText: 'Open the LinkedIn app to confirm it is you.',
+        pageText: '0 notifications Check your LinkedIn app',
+      }).kind,
+    ).toBe('APP_APPROVAL');
+
+    expect(
+      classifyLinkedInLoginStep({
+        ...LOGIN_PAGE,
+        url: 'https://www.linkedin.com/login/',
+        hasPasswordInput: false,
+        pinInputDescriptor: 'text one-time-code',
+      }).kind,
+    ).toBe('VERIFICATION_CODE');
+  });
+
+  it('keeps waiting while LinkedIn shows a blank transition screen', () => {
+    expect(
+      classifyLinkedInLoginStep({
+        ...LOGIN_PAGE,
+        url: 'https://www.linkedin.com/login/',
+        hasPasswordInput: false,
+        pageText: '',
+        diagnostics: { ...LOGIN_PAGE.diagnostics, heading: null },
+      }),
+    ).toEqual({ kind: 'PENDING' });
+  });
+
+  it('does not mistake the header notification counter for an app approval prompt', () => {
+    expect(
+      classifyLinkedInLoginStep({
+        ...CHECKPOINT_PAGE,
+        pageText: '0 notifications Help us confirm your account details',
+      }),
+    ).toEqual({ kind: 'UNSUPPORTED' });
   });
 });

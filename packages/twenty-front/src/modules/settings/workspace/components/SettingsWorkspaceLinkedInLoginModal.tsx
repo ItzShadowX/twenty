@@ -1,7 +1,7 @@
 import { styled } from '@linaria/react';
 import { useLingui } from '@lingui/react/macro';
 import { isNonEmptyString } from '@sniptt/guards';
-import { useCallback, useEffect, useState } from 'react';
+import { type MouseEvent, useCallback, useEffect, useState } from 'react';
 import { isDefined } from 'twenty-shared/utils';
 import { Callout, useToast } from 'twenty-ui/components/feedback';
 import { IconBrandLinkedin } from 'twenty-ui/icon';
@@ -23,6 +23,7 @@ import { isDialogOpenedComponentState } from '@/ui/layout/dialog/states/isDialog
 import { useAtomComponentStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomComponentStateValue';
 
 const APP_APPROVAL_POLL_INTERVAL_MS = 2_000;
+const CAPTCHA_POLL_INTERVAL_MS = 1_000;
 const VERIFICATION_CODE_PATTERN = /^[0-9A-Za-z]{4,12}$/;
 
 const StyledBodyStack = styled.div`
@@ -39,14 +40,52 @@ const StyledWaitingRow = styled.div`
   gap: ${themeCssVariables.spacing[3]};
 `;
 
+const StyledCaptchaButton = styled.button`
+  align-self: center;
+  background: none;
+  border: 1px solid ${themeCssVariables.border.color.medium};
+  border-radius: ${themeCssVariables.border.radius.sm};
+  cursor: pointer;
+  display: block;
+  line-height: 0;
+  max-width: 100%;
+  overflow: hidden;
+  padding: 0;
+
+  &:disabled {
+    cursor: progress;
+    opacity: 0.6;
+  }
+`;
+
+const StyledCaptchaImage = styled.img`
+  display: block;
+  height: auto;
+  max-width: 100%;
+`;
+
 const StyledChallengeMessage = styled.div`
   color: ${themeCssVariables.font.color.tertiary};
   font-size: ${themeCssVariables.font.size.sm};
 `;
 
 const isLiveChallenge = (session: LinkedInLoginSession | null) =>
+  session?.status === 'SIGNING_IN' ||
+  session?.status === 'CAPTCHA_REQUIRED' ||
   session?.status === 'VERIFICATION_CODE_REQUIRED' ||
   session?.status === 'APP_APPROVAL_REQUIRED';
+
+const getPollIntervalMs = (session: LinkedInLoginSession | null) => {
+  switch (session?.status) {
+    case 'APP_APPROVAL_REQUIRED':
+      return APP_APPROVAL_POLL_INTERVAL_MS;
+    case 'CAPTCHA_REQUIRED':
+    case 'SIGNING_IN':
+      return CAPTCHA_POLL_INTERVAL_MS;
+    default:
+      return null;
+  }
+};
 
 type SettingsWorkspaceLinkedInLoginFormProps = {
   dialogId: string;
@@ -65,11 +104,13 @@ const SettingsWorkspaceLinkedInLoginForm = ({
   const {
     startSession,
     submitVerificationCode,
+    clickCaptcha,
     fetchSessionState,
     cancelSession,
     refetchLinkedInQueries,
     starting,
     submittingCode,
+    clickingCaptcha,
   } = useLinkedInBrowserLogin();
 
   const [emailOrPhone, setEmailOrPhone] = useState('');
@@ -83,7 +124,10 @@ const SettingsWorkspaceLinkedInLoginForm = ({
   const sessionId = session?.sessionId ?? null;
   const sessionStatus = session?.status ?? null;
 
-  const [liveSession] = useState(() => ({ id: null as string | null }));
+  const [liveSession] = useState(() => ({
+    id: null as string | null,
+    interactionCount: 0,
+  }));
 
   liveSession.id = isLiveChallenge(session) ? sessionId : null;
 
@@ -143,39 +187,61 @@ const SettingsWorkspaceLinkedInLoginForm = ({
     ],
   );
 
+  const pollIntervalMs = getPollIntervalMs(session);
+
   useEffect(() => {
-    if (!isDefined(sessionId) || sessionStatus !== 'APP_APPROVAL_REQUIRED') {
+    if (!isDefined(sessionId) || !isDefined(pollIntervalMs)) {
       return;
     }
 
     let cancelled = false;
+    let timeout: ReturnType<typeof setTimeout> | null = null;
 
-    const interval = setInterval(() => {
-      void fetchSessionState(sessionId)
-        .then((next) => {
-          if (!cancelled && isDefined(next) && next.status !== sessionStatus) {
-            void applySessionResult(next);
-          }
-        })
-        .catch(() => {
-          if (!cancelled) {
-            returnToCredentials(
-              t`This LinkedIn sign-in expired or was closed. Please sign in again.`,
-            );
-          }
-        });
-    }, APP_APPROVAL_POLL_INTERVAL_MS);
+    const poll = async () => {
+      const interactionCountAtStart = liveSession.interactionCount;
+
+      try {
+        const next = await fetchSessionState(sessionId);
+
+        // A captcha click answered while this poll was in flight carries the newer state
+        if (
+          !cancelled &&
+          isDefined(next) &&
+          interactionCountAtStart === liveSession.interactionCount
+        ) {
+          await applySessionResult(next);
+        }
+      } catch {
+        if (!cancelled) {
+          returnToCredentials(
+            t`This LinkedIn sign-in expired or was closed. Please sign in again.`,
+          );
+        }
+
+        return;
+      }
+
+      if (!cancelled) {
+        timeout = setTimeout(poll, pollIntervalMs);
+      }
+    };
+
+    timeout = setTimeout(poll, pollIntervalMs);
 
     return () => {
       cancelled = true;
-      clearInterval(interval);
+
+      if (isDefined(timeout)) {
+        clearTimeout(timeout);
+      }
     };
   }, [
     applySessionResult,
     fetchSessionState,
+    liveSession,
+    pollIntervalMs,
     returnToCredentials,
     sessionId,
-    sessionStatus,
     t,
   ]);
 
@@ -223,6 +289,41 @@ const SettingsWorkspaceLinkedInLoginForm = ({
 
     if (isDefined(result.session)) {
       setVerificationCode('');
+      await applySessionResult(result.session);
+
+      return;
+    }
+
+    returnToCredentials(result.errorMessage);
+  };
+
+  const handleCaptchaClick = async (event: MouseEvent<HTMLButtonElement>) => {
+    const captcha = session?.captcha;
+    const image = event.currentTarget.querySelector('img');
+
+    // Keyboard activation has no pointer position to forward
+    if (
+      !isDefined(sessionId) ||
+      !isDefined(captcha) ||
+      !isDefined(image) ||
+      event.detail === 0 ||
+      clickingCaptcha
+    ) {
+      return;
+    }
+
+    const imageRect = image.getBoundingClientRect();
+    const scale = captcha.width / imageRect.width;
+    const x = captcha.left + (event.clientX - imageRect.left) * scale;
+    const y = captcha.top + (event.clientY - imageRect.top) * scale;
+
+    liveSession.interactionCount += 1;
+
+    const result = await clickCaptcha(sessionId, x, y);
+
+    liveSession.interactionCount += 1;
+
+    if (isDefined(result.session)) {
       await applySessionResult(result.session);
 
       return;
@@ -309,6 +410,77 @@ const SettingsWorkspaceLinkedInLoginForm = ({
             onClick={handleSubmitCode}
           >
             {t`Verify`}
+          </Button>
+        </Dialog.Footer>
+      </>
+    );
+  }
+
+  if (sessionStatus === 'CAPTCHA_REQUIRED' && isDefined(session?.captcha)) {
+    return (
+      <>
+        <Dialog.Header>
+          <Dialog.Title>{t`Complete LinkedIn's security check`}</Dialog.Title>
+          <Dialog.Description>
+            {t`Click inside the image just like you would on linkedin.com. It updates on its own.`}
+          </Dialog.Description>
+        </Dialog.Header>
+        <Dialog.Body>
+          <StyledBodyStack>
+            {errorCallout}
+            <StyledCaptchaButton
+              type="button"
+              aria-label={t`LinkedIn security check`}
+              disabled={clickingCaptcha || isFinishing}
+              onClick={handleCaptchaClick}
+            >
+              <StyledCaptchaImage
+                src={session.captcha.image}
+                width={session.captcha.width}
+                height={session.captcha.height}
+                alt={t`LinkedIn security check`}
+                draggable={false}
+              />
+            </StyledCaptchaButton>
+          </StyledBodyStack>
+        </Dialog.Body>
+        <Dialog.Footer>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={isFinishing}
+            onClick={handleStartOver}
+          >
+            {t`Start over`}
+          </Button>
+        </Dialog.Footer>
+      </>
+    );
+  }
+
+  if (sessionStatus === 'SIGNING_IN' || sessionStatus === 'CAPTCHA_REQUIRED') {
+    return (
+      <>
+        <Dialog.Header>
+          <Dialog.Title>{t`Signing in to LinkedIn`}</Dialog.Title>
+          <Dialog.Description>
+            {t`LinkedIn accepted the security check. This window updates on its own.`}
+          </Dialog.Description>
+        </Dialog.Header>
+        <Dialog.Body>
+          <StyledWaitingRow>
+            <Loader />
+            <span>{t`Finishing sign-in...`}</span>
+          </StyledWaitingRow>
+        </Dialog.Body>
+        <Dialog.Footer>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={isFinishing}
+            onClick={handleStartOver}
+          >
+            {t`Start over`}
           </Button>
         </Dialog.Footer>
       </>

@@ -13,6 +13,7 @@ import { AuthUserWorkspaceId } from 'src/engine/decorators/auth/auth-user-worksp
 import { AuthWorkspace } from 'src/engine/decorators/auth/auth-workspace.decorator';
 import { AccessPolicyGuard } from 'src/engine/guards/access-policy.guard';
 import { type AccessPolicy } from 'src/engine/guards/types/access-policy.type';
+import { ClickLinkedInLoginCaptchaInput } from 'src/modules/messaging/linkedin/dtos/click-linkedin-login-captcha.input';
 import { CreateLinkedInChannelInput } from 'src/modules/messaging/linkedin/dtos/create-linkedin-channel.input';
 import { LinkedInChannelDTO } from 'src/modules/messaging/linkedin/dtos/linkedin-channel.dto';
 import { LinkedInLoginSessionDTO } from 'src/modules/messaging/linkedin/dtos/linkedin-login-session.dto';
@@ -235,6 +236,22 @@ export class LinkedInChannelResolver {
     return this.linkedInBrowserLoginService.submitVerificationCode({
       sessionId: input.sessionId,
       code: input.code,
+      workspaceId: workspace.id,
+      userWorkspaceId,
+    });
+  }
+
+  @Mutation(() => LinkedInLoginSessionDTO)
+  @UseGuards(AccessPolicyGuard(LINKEDIN_USER_SESSION_ADMIN_ACCESS_POLICY))
+  async clickLinkedInLoginCaptcha(
+    @Args('input') input: ClickLinkedInLoginCaptchaInput,
+    @AuthUserWorkspaceId() userWorkspaceId: string,
+    @AuthWorkspace() workspace: WorkspaceEntity,
+  ): Promise<LinkedInLoginSessionDTO> {
+    return this.linkedInBrowserLoginService.clickCaptcha({
+      sessionId: input.sessionId,
+      x: input.x,
+      y: input.y,
       workspaceId: workspace.id,
       userWorkspaceId,
     });
