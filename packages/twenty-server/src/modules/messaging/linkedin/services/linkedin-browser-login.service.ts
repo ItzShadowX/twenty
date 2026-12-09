@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs';
 import { Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 
+import { type MessageDescriptor } from '@lingui/core';
 import { msg } from '@lingui/core/macro';
 import { isNonEmptyString } from '@sniptt/guards';
 import {
@@ -13,10 +14,12 @@ import {
   type Locator,
   type Page,
 } from 'playwright-core';
+import { type APP_LOCALES, SOURCE_LOCALE } from 'twenty-shared/translations';
 import { ConnectedAccountProvider } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
 import { Repository } from 'typeorm';
 
+import { I18nService } from 'src/engine/core-modules/i18n/i18n.service';
 import { MessageChannelEntity } from 'src/engine/metadata-modules/message-channel/entities/message-channel.entity';
 import {
   LINKEDIN_COMPANION_COOKIE_NAMES,
@@ -225,7 +228,8 @@ type ActiveLoginSession = {
   challengeMessage: string | null;
   captcha: LinkedInLoginCaptchaDTO | null;
   expiresAtMs: number;
-  errorMessage: string | null;
+  // Plain strings are LinkedIn's own wording, shown as-is
+  errorMessage: LoginErrorMessage | null;
   channel: LinkedInChannelDTO | null;
   context: BrowserContext | null;
   page: Page | null;
@@ -234,7 +238,10 @@ type ActiveLoginSession = {
   isBusy: boolean;
 };
 
+type LinkedInLoginLocale = keyof typeof APP_LOCALES;
+
 export type StartLinkedInLoginSessionParams = LinkedInLoginChannelSettings & {
+  locale?: LinkedInLoginLocale;
   workspaceId: string;
   userWorkspaceId: string;
   emailOrPhone: string;
@@ -253,15 +260,66 @@ const LIVE_SESSION_STATUSES = new Set<LinkedInLoginSessionStatus>([
 ]);
 
 const LOGIN_STEP_FAILURE_MESSAGES = {
-  INVALID_CREDENTIALS:
-    'LinkedIn did not accept that email or password. Check them and try again.',
-  CAPTCHA:
-    'LinkedIn showed a security check that Twenty could not display. Please try again.',
-  UNSUPPORTED:
-    'LinkedIn asked for an extra security step Twenty does not support yet. Sign in once on linkedin.com to clear it, then try again.',
-  PENDING:
-    'LinkedIn did not respond to the sign-in. Test your proxy, wait a minute, and try again.',
-} as const;
+  INVALID_CREDENTIALS: msg`LinkedIn did not accept that email or password. Check them and try again.`,
+  CAPTCHA: msg`LinkedIn showed a security check that Twenty could not display. Please try again.`,
+  UNSUPPORTED: msg`LinkedIn asked for an extra security step Twenty does not support yet. Sign in once on linkedin.com to clear it, then try again.`,
+  PENDING: msg`LinkedIn did not respond to the sign-in. Test your proxy, wait a minute, and try again.`,
+};
+
+const ALLOWED_LOGIN_REQUEST_HOST_SUFFIXES = [
+  'linkedin.com',
+  'licdn.com',
+  'google.com',
+  'gstatic.com',
+  'googleapis.com',
+  'recaptcha.net',
+  'hcaptcha.com',
+  'arkoselabs.com',
+  'funcaptcha.com',
+];
+
+// Keeps the server-side browser on LinkedIn and its captcha providers, away from internal hosts
+export const isAllowedLoginRequestUrl = (rawUrl: string): boolean => {
+  if (
+    rawUrl.startsWith('data:') ||
+    rawUrl.startsWith('blob:') ||
+    rawUrl === 'about:blank'
+  ) {
+    return true;
+  }
+
+  try {
+    const parsed = new URL(rawUrl);
+    const hostname = parsed.hostname.toLowerCase();
+
+    return (
+      parsed.protocol === 'https:' &&
+      ALLOWED_LOGIN_REQUEST_HOST_SUFFIXES.some(
+        (suffix) => hostname === suffix || hostname.endsWith(`.${suffix}`),
+      )
+    );
+  } catch {
+    return false;
+  }
+};
+
+// Playwright appends a call log to action errors, and for typing it contains the typed text
+const describeError = (error: unknown): string =>
+  (error instanceof Error ? error.message : String(error)).split(
+    /\r?\n\s*Call log:/,
+  )[0];
+
+const typeIntoInput = async (input: Locator, text: string): Promise<void> => {
+  try {
+    await input.pressSequentially(text, {
+      delay: LINKEDIN_LOGIN_TYPING_DELAY_MS,
+    });
+  } catch {
+    throw new Error('Could not type into the LinkedIn sign-in form');
+  }
+};
+
+type LoginErrorMessage = MessageDescriptor | string;
 
 const wait = (delayMs: number) =>
   new Promise((resolve) => setTimeout(resolve, delayMs));
@@ -335,6 +393,7 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
     private readonly messageChannelRepository: Repository<MessageChannelEntity>,
     private readonly credentialsService: LinkedInChannelCredentialsService,
     private readonly linkedInChannelMetadataService: LinkedInChannelMetadataService,
+    private readonly i18nService: I18nService,
   ) {}
 
   async onModuleDestroy(): Promise<void> {
@@ -353,6 +412,7 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
   }
 
   async startSession({
+    locale,
     workspaceId,
     userWorkspaceId,
     emailOrPhone,
@@ -430,12 +490,8 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
         state: 'visible',
         timeout: LINKEDIN_LOGIN_PAGE_LOAD_TIMEOUT_MS,
       });
-      await usernameInput.pressSequentially(emailOrPhone.trim(), {
-        delay: LINKEDIN_LOGIN_TYPING_DELAY_MS,
-      });
-      await passwordInput.pressSequentially(password, {
-        delay: LINKEDIN_LOGIN_TYPING_DELAY_MS,
-      });
+      await typeIntoInput(usernameInput, emailOrPhone.trim());
+      await typeIntoInput(passwordInput, password);
       await this.submitFromInput(passwordInput);
 
       const step = await this.waitForLoginStep(session);
@@ -451,7 +507,7 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
         );
       }
 
-      return this.toDTO(session);
+      return this.toDTO(session, locale);
     } catch (error) {
       await this.closeSessionBrowser(session);
       this.sessions.delete(session.sessionId);
@@ -460,8 +516,7 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
         throw error;
       }
 
-      const rawMessage =
-        error instanceof Error ? error.message : 'LinkedIn sign-in failed';
+      const rawMessage = describeError(error);
 
       this.logger.warn(`LinkedIn sign-in failed: ${rawMessage}`);
 
@@ -476,11 +531,13 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
     workspaceId,
     userWorkspaceId,
     code,
+    locale,
   }: {
     sessionId: string;
     workspaceId: string;
     userWorkspaceId: string;
     code: string;
+    locale?: LinkedInLoginLocale;
   }): Promise<LinkedInLoginSessionDTO> {
     const session = this.getOwnedSessionOrThrow({
       sessionId,
@@ -491,7 +548,7 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
     if (
       session.status !== LinkedInLoginSessionStatus.VERIFICATION_CODE_REQUIRED
     ) {
-      return this.toDTO(session);
+      return this.toDTO(session, locale);
     }
 
     if (session.isBusy || !isDefined(session.page)) {
@@ -515,16 +572,14 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
       if (!isDefined(codeInput)) {
         await this.failSession(
           session,
-          'LinkedIn no longer shows the verification code field. Please start over.',
+          msg`LinkedIn no longer shows the verification code field. Please start over.`,
         );
 
-        return this.toDTO(session);
+        return this.toDTO(session, locale);
       }
 
       await codeInput.fill('');
-      await codeInput.pressSequentially(code.trim(), {
-        delay: LINKEDIN_LOGIN_TYPING_DELAY_MS,
-      });
+      await typeIntoInput(codeInput, code.trim());
       await this.submitFromInput(codeInput);
 
       const step = await this.waitForLoginStep(session);
@@ -536,27 +591,29 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
       }
 
       this.logger.warn(
-        `LinkedIn verification code submission failed: ${error instanceof Error ? error.message : String(error)}`,
+        `LinkedIn verification code submission failed: ${describeError(error)}`,
       );
       await this.failSession(
         session,
-        'LinkedIn did not respond to the verification code. Please start over.',
+        msg`LinkedIn did not respond to the verification code. Please start over.`,
       );
     } finally {
       session.isBusy = false;
     }
 
-    return this.toDTO(session);
+    return this.toDTO(session, locale);
   }
 
   async getSessionState({
     sessionId,
     workspaceId,
     userWorkspaceId,
+    locale,
   }: {
     sessionId: string;
     workspaceId: string;
     userWorkspaceId: string;
+    locale?: LinkedInLoginLocale;
   }): Promise<LinkedInLoginSessionDTO> {
     const session = this.getOwnedSessionOrThrow({
       sessionId,
@@ -565,7 +622,7 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
     });
 
     if (session.isBusy || !isDefined(session.page)) {
-      return this.toDTO(session);
+      return this.toDTO(session, locale);
     }
 
     if (session.status === LinkedInLoginSessionStatus.APP_APPROVAL_REQUIRED) {
@@ -574,12 +631,17 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
       try {
         const { step } = await this.readLoginStep(session);
 
-        if (step.kind !== 'PENDING' && step.kind !== 'APP_APPROVAL') {
+        // Redirect hops after approval often look unsupported for a moment; the TTL bounds the wait
+        if (
+          step.kind !== 'PENDING' &&
+          step.kind !== 'APP_APPROVAL' &&
+          step.kind !== 'UNSUPPORTED'
+        ) {
           await this.applyLoginStep(session, step);
         }
       } catch (error) {
         this.logger.debug(
-          `LinkedIn app approval check failed: ${error instanceof Error ? error.message : String(error)}`,
+          `LinkedIn app approval check failed: ${describeError(error)}`,
         );
       } finally {
         session.isBusy = false;
@@ -593,7 +655,7 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
         await this.refreshCaptchaStep(session);
       } catch (error) {
         this.logger.debug(
-          `LinkedIn security check refresh failed: ${error instanceof Error ? error.message : String(error)}`,
+          `LinkedIn security check refresh failed: ${describeError(error)}`,
         );
       } finally {
         session.isBusy = false;
@@ -602,7 +664,7 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
       this.resumeSignInAfterCaptcha(session);
     }
 
-    return this.toDTO(session);
+    return this.toDTO(session, locale);
   }
 
   async clickCaptcha({
@@ -611,12 +673,14 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
     userWorkspaceId,
     x,
     y,
+    locale,
   }: {
     sessionId: string;
     workspaceId: string;
     userWorkspaceId: string;
     x: number;
     y: number;
+    locale?: LinkedInLoginLocale;
   }): Promise<LinkedInLoginSessionDTO> {
     const session = this.getOwnedSessionOrThrow({
       sessionId,
@@ -631,12 +695,19 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
       await wait(100);
     }
 
+    const captcha = session.captcha;
+
     if (
       session.status !== LinkedInLoginSessionStatus.CAPTCHA_REQUIRED ||
       session.isBusy ||
-      !isDefined(session.page)
+      !isDefined(session.page) ||
+      !isDefined(captcha) ||
+      x < captcha.left ||
+      x > captcha.left + captcha.width ||
+      y < captcha.top ||
+      y > captcha.top + captcha.height
     ) {
-      return this.toDTO(session);
+      return this.toDTO(session, locale);
     }
 
     const page = session.page;
@@ -650,7 +721,7 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
       await this.refreshCaptchaStep(session);
     } catch (error) {
       this.logger.debug(
-        `LinkedIn security check click failed: ${error instanceof Error ? error.message : String(error)}`,
+        `LinkedIn security check click failed: ${describeError(error)}`,
       );
     } finally {
       session.isBusy = false;
@@ -658,7 +729,7 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
 
     this.resumeSignInAfterCaptcha(session);
 
-    return this.toDTO(session);
+    return this.toDTO(session, locale);
   }
 
   async cancelSession({
@@ -688,7 +759,12 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
   }
 
   private async refreshCaptchaStep(session: ActiveLoginSession): Promise<void> {
-    const { step } = await this.readLoginStep(session);
+    const { step, snapshot } = await this.readLoginStep(session);
+
+    // An unreadable page usually means the challenge frame is re-rendering, not that it was solved
+    if (!isDefined(snapshot)) {
+      return;
+    }
 
     if (step.kind === 'CAPTCHA') {
       return this.showCaptcha(session);
@@ -721,7 +797,7 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
         await this.applyLoginStep(session, step);
       } catch (error) {
         this.logger.warn(
-          `LinkedIn sign-in failed after the security check: ${error instanceof Error ? error.message : String(error)}`,
+          `LinkedIn sign-in failed after the security check: ${describeError(error)}`,
         );
 
         if (LIVE_SESSION_STATUSES.has(session.status)) {
@@ -745,7 +821,7 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
       captcha = await captureLinkedInLoginCaptcha(session.page).catch(
         (error) => {
           this.logger.warn(
-            `LinkedIn security check capture failed: ${error instanceof Error ? error.message : String(error)}`,
+            `LinkedIn security check capture failed: ${describeError(error)}`,
           );
 
           return null;
@@ -853,6 +929,12 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
 
     session.context = context;
 
+    await context.route('**/*', (route) =>
+      isAllowedLoginRequestUrl(route.request().url())
+        ? route.continue()
+        : route.abort('blockedbyclient'),
+    );
+
     const page = await context.newPage();
 
     session.page = page;
@@ -938,7 +1020,7 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
       if (session.status !== LinkedInLoginSessionStatus.SIGNING_IN) {
         void this.failSession(
           session,
-          'The LinkedIn sign-in session was interrupted. Please try again.',
+          msg`The LinkedIn sign-in session was interrupted. Please try again.`,
         );
       }
     }
@@ -1136,7 +1218,7 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
         session.challengeMessage = step.challengeMessage;
         session.errorMessage = isRetryOfSameStep
           ? (step.errorText ??
-            'That code did not work. Check it and try again.')
+            msg`That code did not work. Check it and try again.`)
           : null;
 
         return;
@@ -1201,8 +1283,8 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
         session,
         error instanceof LinkedInChannelException &&
           error.code === LinkedInChannelExceptionCode.DUPLICATE_CHANNEL
-          ? 'This LinkedIn account is already connected to this workspace.'
-          : 'Signed in to LinkedIn, but the account could not be saved. Please try again.',
+          ? msg`This LinkedIn account is already connected to this workspace.`
+          : msg`Signed in to LinkedIn, but the account could not be saved. Please try again.`,
       );
 
       throw error;
@@ -1218,7 +1300,7 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
 
   private async failSession(
     session: ActiveLoginSession,
-    errorMessage: string,
+    errorMessage: MessageDescriptor,
   ): Promise<void> {
     session.status = LinkedInLoginSessionStatus.FAILED;
     session.errorMessage = errorMessage;
@@ -1310,8 +1392,7 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
     }
 
     session.status = LinkedInLoginSessionStatus.EXPIRED;
-    session.errorMessage =
-      'The LinkedIn sign-in timed out after 5 minutes. Please try again.';
+    session.errorMessage = msg`The LinkedIn sign-in timed out after 5 minutes. Please try again.`;
     await this.closeSessionBrowser(session);
     this.scheduleEviction(session);
   }
@@ -1346,7 +1427,12 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
     this.scheduleBrowserIdleShutdown();
   }
 
-  private toDTO(session: ActiveLoginSession): LinkedInLoginSessionDTO {
+  private toDTO(
+    session: ActiveLoginSession,
+    locale: LinkedInLoginLocale = SOURCE_LOCALE,
+  ): LinkedInLoginSessionDTO {
+    const errorMessage = session.errorMessage;
+
     return {
       sessionId: session.sessionId,
       status: session.status,
@@ -1357,7 +1443,10 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
           ? session.captcha
           : null,
       expiresAt: new Date(session.expiresAtMs).toISOString(),
-      errorMessage: session.errorMessage,
+      errorMessage:
+        isDefined(errorMessage) && typeof errorMessage !== 'string'
+          ? this.i18nService.getI18nInstance(locale)._(errorMessage)
+          : errorMessage,
       channel: session.channel,
     };
   }

@@ -191,4 +191,27 @@ describe('SettingsWorkspaceLinkedInLoginModal', () => {
     await waitFor(() => expect(onAuthenticated).toHaveBeenCalledWith(CHANNEL));
     expect(clickCaptchaMock).toHaveBeenCalledWith('session-1', 500, 446);
   });
+
+  it('cancels the server session when a step fails on the client', async () => {
+    startSessionMock.mockResolvedValue({
+      session: buildSession({ verificationMethod: 'SMS' }),
+      errorMessage: null,
+    });
+    submitVerificationCodeMock.mockResolvedValue({
+      session: null,
+      errorMessage: 'Network error',
+    });
+
+    renderModal();
+    const user = await signIn();
+
+    await user.type(
+      await screen.findByLabelText('Verification code'),
+      '123456',
+    );
+    await user.click(screen.getByRole('button', { name: 'Verify' }));
+
+    expect(await screen.findByText('Network error')).toBeInTheDocument();
+    expect(cancelSessionMock).toHaveBeenCalledWith('session-1');
+  });
 });

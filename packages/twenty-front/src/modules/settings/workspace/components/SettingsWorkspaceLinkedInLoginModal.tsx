@@ -24,6 +24,7 @@ import { useAtomComponentStateValue } from '@/ui/utilities/state/jotai/hooks/use
 
 const APP_APPROVAL_POLL_INTERVAL_MS = 2_000;
 const CAPTCHA_POLL_INTERVAL_MS = 1_000;
+const MAX_CONSECUTIVE_POLL_FAILURES = 3;
 const VERIFICATION_CODE_PATTERN = /^[0-9A-Za-z]{4,12}$/;
 
 const StyledBodyStack = styled.div`
@@ -140,19 +141,35 @@ const SettingsWorkspaceLinkedInLoginForm = ({
     [cancelSession, liveSession],
   );
 
-  const returnToCredentials = useCallback((message: string | null) => {
-    setSession(null);
-    setPassword('');
-    setVerificationCode('');
-    setErrorMessage(message);
-  }, []);
+  const returnToCredentials = useCallback(
+    (message: string | null) => {
+      // The server keeps a live session open until it expires unless it is cancelled
+      if (isDefined(liveSession.id)) {
+        void cancelSession(liveSession.id);
+        liveSession.id = null;
+      }
+
+      setSession(null);
+      setPassword('');
+      setVerificationCode('');
+      setErrorMessage(message);
+    },
+    [cancelSession, liveSession],
+  );
 
   const applySessionResult = useCallback(
     async (next: LinkedInLoginSession) => {
       if (next.status === 'AUTHENTICATED' && isDefined(next.channel)) {
         setIsFinishing(true);
-        await refetchLinkedInQueries();
         liveSession.id = null;
+
+        // The channel is already saved; a failed refresh must not undo the success
+        try {
+          await refetchLinkedInQueries();
+        } catch {
+          // The lists refresh again on their next query
+        }
+
         closeDialog(dialogId);
         enqueueToast({
           status: 'success',
@@ -196,6 +213,7 @@ const SettingsWorkspaceLinkedInLoginForm = ({
 
     let cancelled = false;
     let timeout: ReturnType<typeof setTimeout> | null = null;
+    let consecutiveFailures = 0;
 
     const poll = async () => {
       const interactionCountAtStart = liveSession.interactionCount;
@@ -211,18 +229,26 @@ const SettingsWorkspaceLinkedInLoginForm = ({
         ) {
           await applySessionResult(next);
         }
+
+        consecutiveFailures = 0;
       } catch {
-        if (!cancelled) {
+        consecutiveFailures += 1;
+
+        if (cancelled) {
+          return;
+        }
+
+        if (consecutiveFailures >= MAX_CONSECUTIVE_POLL_FAILURES) {
           returnToCredentials(
             t`This LinkedIn sign-in expired or was closed. Please sign in again.`,
           );
-        }
 
-        return;
+          return;
+        }
       }
 
       if (!cancelled) {
-        timeout = setTimeout(poll, pollIntervalMs);
+        timeout = setTimeout(poll, pollIntervalMs * (consecutiveFailures + 1));
       }
     };
 
@@ -340,7 +366,6 @@ const SettingsWorkspaceLinkedInLoginForm = ({
   };
 
   const handleStartOver = () => {
-    cancelLiveSession();
     returnToCredentials(null);
   };
 

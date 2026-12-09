@@ -1,5 +1,7 @@
 import { UseFilters, UseGuards, UsePipes } from '@nestjs/common';
-import { Args, Mutation, Query } from '@nestjs/graphql';
+import { Args, Context, Mutation, Query } from '@nestjs/graphql';
+
+import { type Request } from 'express';
 
 import { PermissionFlagType } from 'twenty-shared/constants';
 
@@ -204,8 +206,10 @@ export class LinkedInChannelResolver {
     @Args('input') input: StartLinkedInLoginSessionInput,
     @AuthUserWorkspaceId() userWorkspaceId: string,
     @AuthWorkspace() workspace: WorkspaceEntity,
+    @Context() context: { req: Request },
   ): Promise<LinkedInLoginSessionDTO> {
     return this.linkedInBrowserLoginService.startSession({
+      locale: context.req.locale,
       ...input,
       workspaceId: workspace.id,
       userWorkspaceId,
@@ -218,8 +222,10 @@ export class LinkedInChannelResolver {
     @Args('sessionId', { type: () => String }) sessionId: string,
     @AuthUserWorkspaceId() userWorkspaceId: string,
     @AuthWorkspace() workspace: WorkspaceEntity,
+    @Context() context: { req: Request },
   ): Promise<LinkedInLoginSessionDTO> {
     return this.linkedInBrowserLoginService.getSessionState({
+      locale: context.req.locale,
       sessionId,
       workspaceId: workspace.id,
       userWorkspaceId,
@@ -232,8 +238,10 @@ export class LinkedInChannelResolver {
     @Args('input') input: SubmitLinkedInLoginVerificationCodeInput,
     @AuthUserWorkspaceId() userWorkspaceId: string,
     @AuthWorkspace() workspace: WorkspaceEntity,
+    @Context() context: { req: Request },
   ): Promise<LinkedInLoginSessionDTO> {
     return this.linkedInBrowserLoginService.submitVerificationCode({
+      locale: context.req.locale,
       sessionId: input.sessionId,
       code: input.code,
       workspaceId: workspace.id,
@@ -247,8 +255,10 @@ export class LinkedInChannelResolver {
     @Args('input') input: ClickLinkedInLoginCaptchaInput,
     @AuthUserWorkspaceId() userWorkspaceId: string,
     @AuthWorkspace() workspace: WorkspaceEntity,
+    @Context() context: { req: Request },
   ): Promise<LinkedInLoginSessionDTO> {
     return this.linkedInBrowserLoginService.clickCaptcha({
+      locale: context.req.locale,
       sessionId: input.sessionId,
       x: input.x,
       y: input.y,

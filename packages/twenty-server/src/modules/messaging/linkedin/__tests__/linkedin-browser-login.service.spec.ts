@@ -1,6 +1,7 @@
 import { chromium } from 'playwright-core';
 import { type Repository } from 'typeorm';
 
+import { type I18nService } from 'src/engine/core-modules/i18n/i18n.service';
 import { type MessageChannelEntity } from 'src/engine/metadata-modules/message-channel/entities/message-channel.entity';
 import { type LinkedInChannelDTO } from 'src/modules/messaging/linkedin/dtos/linkedin-channel.dto';
 import { LinkedInChannelExceptionCode } from 'src/modules/messaging/linkedin/linkedin.exception';
@@ -8,6 +9,7 @@ import {
   classifyBrowserLaunchError,
   deriveClientHintsFromUserAgent,
   extractLinkedInQueryIdsFromUrl,
+  isAllowedLoginRequestUrl,
   LinkedInBrowserLoginService,
   parsePlaywrightProxyConfig,
   resolveChromiumExecutablePath,
@@ -76,6 +78,31 @@ describe('LinkedInBrowserLoginService', () => {
           'https://evil.example.com/voyagerMessagingGraphQL/graphql?queryId=messengerConversations.abc123',
         ),
       ).toEqual({});
+    });
+  });
+
+  describe('isAllowedLoginRequestUrl', () => {
+    it('allows LinkedIn and captcha providers over HTTPS and blocks everything else', () => {
+      expect(isAllowedLoginRequestUrl('https://www.linkedin.com/login')).toBe(
+        true,
+      );
+      expect(isAllowedLoginRequestUrl('https://static.licdn.com/app.js')).toBe(
+        true,
+      );
+      expect(
+        isAllowedLoginRequestUrl(
+          'https://www.google.com/recaptcha/enterprise/anchor?k=abc',
+        ),
+      ).toBe(true);
+      expect(isAllowedLoginRequestUrl('http://www.linkedin.com/login')).toBe(
+        false,
+      );
+      expect(isAllowedLoginRequestUrl('http://127.0.0.1:3000/graphql')).toBe(
+        false,
+      );
+      expect(
+        isAllowedLoginRequestUrl('https://linkedin.com.attacker.example/'),
+      ).toBe(false);
     });
   });
 
@@ -311,6 +338,7 @@ describe('LinkedInBrowserLoginService', () => {
       const mockBrowser = {
         on: jest.fn(),
         newContext: jest.fn().mockImplementation(async () => ({
+          route: jest.fn().mockResolvedValue(undefined),
           newPage: jest.fn().mockResolvedValue(mockPage),
           cookies: contextCookiesMock,
           close: contextCloseMock,
@@ -334,6 +362,11 @@ describe('LinkedInBrowserLoginService', () => {
           createChannel: createChannelMock,
           updateChannel: jest.fn(),
         } as unknown as LinkedInChannelMetadataService,
+        {
+          getI18nInstance: () => ({
+            _: (descriptor: { message?: string }) => descriptor.message,
+          }),
+        } as unknown as I18nService,
       );
     });
 
@@ -456,6 +489,21 @@ describe('LinkedInBrowserLoginService', () => {
       expect(contextCloseMock).toHaveBeenCalledTimes(1);
     });
 
+    it('keeps the typed password out of errors when typing fails', async () => {
+      pressSequentiallyMock.mockImplementation(async (text: string) => {
+        if (text === 'secret-password') {
+          throw new Error(
+            'locator.pressSequentially: Target closed\nCall log:\n  - type "secret-password"',
+          );
+        }
+      });
+
+      const failure = await startSession().catch((error: Error) => error);
+
+      expect(failure).toBeInstanceOf(Error);
+      expect((failure as Error).message).not.toContain('secret-password');
+    });
+
     it('waits for app approval and saves the channel once LinkedIn confirms it', async () => {
       pressSequentiallyMock.mockImplementation(async (text: string) => {
         if (text === 'secret-password') {
@@ -482,6 +530,24 @@ describe('LinkedInBrowserLoginService', () => {
       });
 
       expect(stillPending.status).toBe(
+        LinkedInLoginSessionStatus.APP_APPROVAL_REQUIRED,
+      );
+
+      currentPage = {
+        ...LOGIN_PAGE,
+        url: 'https://www.linkedin.com/checkpoint/redirect',
+        hasPasswordInput: false,
+        pageText: 'One moment',
+        diagnostics: { ...LOGIN_PAGE.diagnostics, heading: 'One moment' },
+      };
+
+      const redirectHop = await service.getSessionState({
+        sessionId: pending.sessionId,
+        workspaceId: 'ws-1',
+        userWorkspaceId: 'uw-1',
+      });
+
+      expect(redirectHop.status).toBe(
         LinkedInLoginSessionStatus.APP_APPROVAL_REQUIRED,
       );
 
@@ -515,6 +581,18 @@ describe('LinkedInBrowserLoginService', () => {
         LinkedInLoginSessionStatus.CAPTCHA_REQUIRED,
       );
       expect(challenge.captcha).toEqual(CAPTCHA_CAPTURE);
+
+      const outsideClick = await service.clickCaptcha({
+        ...owner,
+        sessionId: challenge.sessionId,
+        x: 20,
+        y: 20,
+      });
+
+      expect(outsideClick.status).toBe(
+        LinkedInLoginSessionStatus.CAPTCHA_REQUIRED,
+      );
+      expect(mouseClickMock).not.toHaveBeenCalled();
 
       const afterClick = await service.clickCaptcha({
         ...owner,

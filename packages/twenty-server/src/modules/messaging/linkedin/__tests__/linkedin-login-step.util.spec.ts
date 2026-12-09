@@ -76,6 +76,26 @@ describe('classifyLinkedInLoginStep', () => {
     ).toBe('VERIFICATION_CODE');
   });
 
+  it('does not treat session cookies on a checkpoint page as signed in', () => {
+    expect(
+      classifyLinkedInLoginStep({
+        ...CHECKPOINT_PAGE,
+        hasSessionCookies: true,
+        pageText: 'Add a phone number to secure your account',
+      }).kind,
+    ).not.toBe('AUTHENTICATED');
+  });
+
+  it('shows a captcha even while the submitted form is still on screen', () => {
+    expect(
+      classifyLinkedInLoginStep({
+        ...LOGIN_PAGE,
+        hasSubmitMarker: true,
+        hasCaptcha: true,
+      }),
+    ).toEqual({ kind: 'CAPTCHA' });
+  });
+
   it('stays pending while the submitted form has not navigated yet', () => {
     expect(
       classifyLinkedInLoginStep({

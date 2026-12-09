@@ -26,6 +26,7 @@ const LINKEDIN_LOGIN_CAPTCHA_SELECTOR =
   'iframe[src*="arkoselabs"], iframe[src*="funcaptcha"], iframe[src*="recaptcha"], iframe[src*="hcaptcha"], iframe[src*="captcha"], #captcha-internal, #captchaInternalPath, form#captcha-challenge';
 const LINKEDIN_LOGIN_CAPTCHA_IFRAME_SELECTOR =
   'iframe[src*="recaptcha"], iframe[src*="hcaptcha"], iframe[src*="arkoselabs"], iframe[src*="funcaptcha"], iframe[src*="captcha"]';
+const LINKEDIN_LOGIN_CAPTCHA_LOAD_TIMEOUT_MS = 5_000;
 const LINKEDIN_LOGIN_ERROR_SELECTOR =
   '#error-for-username, #error-for-password, .form__label--error, .alert-content, [role="alert"], [aria-live="assertive"]';
 
@@ -137,16 +138,22 @@ export const classifyLinkedInLoginStep = (
 ): LinkedInLoginStep => {
   const hasPinInput = snapshot.pinInputDescriptor !== null;
 
-  if (snapshot.hasSessionCookies && !hasPinInput && !snapshot.hasCaptcha) {
+  // LinkedIn can set li_at before a checkpoint, so the page must have left the login flow too
+  if (
+    snapshot.hasSessionCookies &&
+    isAuthenticatedLinkedInUrl(snapshot.url) &&
+    !hasPinInput &&
+    !snapshot.hasCaptcha
+  ) {
     return { kind: 'AUTHENTICATED' };
-  }
-
-  if (snapshot.hasSubmitMarker && !isNonEmptyString(snapshot.errorText)) {
-    return { kind: 'PENDING' };
   }
 
   if (snapshot.hasCaptcha) {
     return { kind: 'CAPTCHA' };
+  }
+
+  if (snapshot.hasSubmitMarker && !isNonEmptyString(snapshot.errorText)) {
+    return { kind: 'PENDING' };
   }
 
   if (hasPinInput) {
@@ -411,6 +418,19 @@ export const captureLinkedInLoginCaptcha = async (
     .catch(() => []);
   const boxes = (await Promise.all(iframes.map(getVisibleElementBox))).filter(
     isDefined,
+  );
+
+  // An iframe gets its size before its content paints; capturing then yields a blank box
+  await Promise.all(
+    iframes.map(async (iframe) => {
+      const frame = await iframe.contentFrame().catch(() => null);
+
+      await frame
+        ?.waitForLoadState('load', {
+          timeout: LINKEDIN_LOGIN_CAPTCHA_LOAD_TIMEOUT_MS,
+        })
+        .catch(() => undefined);
+    }),
   );
 
   if (boxes.length === 0) {
