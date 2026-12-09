@@ -191,6 +191,7 @@ describe('CommunicationRotationService', () => {
         messageChannelId: 'ch-1',
         connectedAccountId: 'acc-1',
         fromAddress: 'sales@company.com',
+        displayName: null,
         senderKey: 'email_group:sales@company.com',
       },
     });
@@ -201,6 +202,7 @@ describe('CommunicationRotationService', () => {
         messageChannelId: 'ch-2',
         connectedAccountId: 'acc-2',
         fromAddress: 'alex@company.com',
+        displayName: null,
         senderKey: 'connected_account:acc-2',
       },
     });

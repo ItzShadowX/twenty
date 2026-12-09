@@ -16,11 +16,6 @@ import { WorkspaceRelatedEntity } from 'src/engine/workspace-manager/types/works
 
 @Entity({ name: 'communicationRotationGroupMember', schema: 'core' })
 @Index(
-  'IDX_COMM_ROTATION_GROUP_MEMBER_GROUP_CHANNEL_UNIQUE',
-  ['rotationGroupId', 'messageChannelId'],
-  { unique: true },
-)
-@Index(
   'IDX_COMM_ROTATION_GROUP_MEMBER_WORKSPACE_CHANNEL_UNIQUE',
   ['workspaceId', 'messageChannelId'],
   { unique: true },

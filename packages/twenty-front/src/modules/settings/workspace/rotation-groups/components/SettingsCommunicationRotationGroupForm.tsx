@@ -206,8 +206,11 @@ export const SettingsCommunicationRotationGroupForm = ({
   const { rotationGroups } = useCommunicationRotationGroups(channelKind);
   const isEmail = channelKind === CommunicationChannelKind.EMAIL;
 
-  const otherGroupNameByChannelId = useMemo(() => {
-    const map = new Map<string, string>();
+  const otherMembershipByChannelId = useMemo(() => {
+    const map = new Map<
+      string,
+      { groupName: string; member: CommunicationRotationGroupMember }
+    >();
 
     for (const group of rotationGroups) {
       if (group.id === currentGroupId) {
@@ -215,7 +218,7 @@ export const SettingsCommunicationRotationGroupForm = ({
       }
 
       for (const member of group.members) {
-        map.set(member.messageChannelId, group.name);
+        map.set(member.messageChannelId, { groupName: group.name, member });
       }
     }
 
@@ -251,7 +254,9 @@ export const SettingsCommunicationRotationGroupForm = ({
           ? t`Shared SMTP`
           : t`Personal`
         : t`LinkedIn`;
-      const otherGroupName = otherGroupNameByChannelId.get(channel.id);
+      const otherGroupName = otherMembershipByChannelId.get(
+        channel.id,
+      )?.groupName;
       const baseLabel = `${channel.displayName ? `${channel.displayName} (${handle})` : handle} · ${typeSuffix}`;
 
       return {
@@ -272,7 +277,7 @@ export const SettingsCommunicationRotationGroupForm = ({
       },
       ...remaining,
     ];
-  }, [remainingChannels, isEmail, otherGroupNameByChannelId, t]);
+  }, [remainingChannels, isEmail, otherMembershipByChannelId, t]);
 
   const strategyOptions: SelectOption<CommunicationRotationStrategy>[] = [
     {
@@ -296,6 +301,22 @@ export const SettingsCommunicationRotationGroupForm = ({
     },
   ];
 
+  const buildMemberDraft = (
+    messageChannelId: string,
+  ): RotationGroupMemberDraft => {
+    const existing = otherMembershipByChannelId.get(messageChannelId)?.member;
+
+    return {
+      messageChannelId,
+      dailySendCapOverride: existing?.dailySendCapOverride ?? null,
+      warmupEnabled: existing?.warmupEnabled ?? false,
+      warmupStartCap: existing?.warmupStartCap ?? 10,
+      warmupIncrement: existing?.warmupIncrement ?? 5,
+      warmupIntervalDays: existing?.warmupIntervalDays ?? 2,
+      isEnabled: existing?.isEnabled ?? true,
+    };
+  };
+
   const handleAddMember = (messageChannelId: string) => {
     if (!messageChannelId || selectedIds.has(messageChannelId)) {
       return;
@@ -303,18 +324,7 @@ export const SettingsCommunicationRotationGroupForm = ({
 
     onChange({
       ...value,
-      members: [
-        ...value.members,
-        {
-          messageChannelId,
-          dailySendCapOverride: null,
-          warmupEnabled: false,
-          warmupStartCap: 10,
-          warmupIncrement: 5,
-          warmupIntervalDays: 2,
-          isEnabled: true,
-        },
-      ],
+      members: [...value.members, buildMemberDraft(messageChannelId)],
     });
   };
 
@@ -327,15 +337,7 @@ export const SettingsCommunicationRotationGroupForm = ({
       ...value,
       members: [
         ...value.members,
-        ...remainingChannels.map((channel) => ({
-          messageChannelId: channel.id,
-          dailySendCapOverride: null,
-          warmupEnabled: false,
-          warmupStartCap: 10,
-          warmupIncrement: 5,
-          warmupIntervalDays: 2,
-          isEnabled: true,
-        })),
+        ...remainingChannels.map((channel) => buildMemberDraft(channel.id)),
       ],
     });
   };

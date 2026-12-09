@@ -93,6 +93,13 @@ export class SendLinkedInDmWorkflowAction implements WorkflowAction {
         actionKind: 'LINKEDIN_DM',
       });
 
+      if (selection.status === 'DEFER') {
+        return {
+          error: `No LinkedIn accounts in this rotation group are currently available (${selection.reason}); next retry at ${selection.retryAt.toISOString()}`,
+          isUserError: true,
+        };
+      }
+
       if (selection.status !== 'SELECTED') {
         return {
           error: selection.reason,

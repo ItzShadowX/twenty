@@ -36,7 +36,6 @@ const StyledRowWrapper = styled.div<{ clickable: boolean }>`
 const StyledFooter = styled.div`
   border-top: 1px solid ${themeCssVariables.border.color.light};
   display: flex;
-  gap: ${themeCssVariables.spacing[2]};
   justify-content: flex-end;
   padding-top: ${themeCssVariables.spacing[2]};
 `;
@@ -67,8 +66,6 @@ type SettingsTableListSectionProps<Item extends { id: string }> = {
   footerButtonLabel?: string;
   onFooterButtonClick?: () => void;
   isFooterButtonDisabled?: boolean;
-  secondaryFooterButtonLabel?: string;
-  onSecondaryFooterButtonClick?: () => void;
 };
 
 export const SettingsTableListSection = <
@@ -87,8 +84,6 @@ export const SettingsTableListSection = <
   footerButtonLabel,
   onFooterButtonClick,
   isFooterButtonDisabled,
-  secondaryFooterButtonLabel,
-  onSecondaryFooterButtonClick,
 }: SettingsTableListSectionProps<Item>) => {
   const resolvedGridAutoColumns = showRowChevron
     ? `${gridAutoColumns} ${CHEVRON_COLUMN_WIDTH}`
@@ -147,32 +142,17 @@ export const SettingsTableListSection = <
           </StyledTableRows>
         </Table>
       )}
-      {((isDefined(footerButtonLabel) && isDefined(onFooterButtonClick)) ||
-        (isDefined(secondaryFooterButtonLabel) &&
-          isDefined(onSecondaryFooterButtonClick))) && (
+      {isDefined(footerButtonLabel) && isDefined(onFooterButtonClick) && (
         <StyledFooter>
-          {isDefined(secondaryFooterButtonLabel) &&
-            isDefined(onSecondaryFooterButtonClick) && (
-              <Button
-                startIcon={<IconPlus />}
-                size="sm"
-                onClick={onSecondaryFooterButtonClick}
-                variant="outline"
-              >
-                {secondaryFooterButtonLabel}
-              </Button>
-            )}
-          {isDefined(footerButtonLabel) && isDefined(onFooterButtonClick) && (
-            <Button
-              startIcon={<IconPlus />}
-              size="sm"
-              onClick={onFooterButtonClick}
-              variant="outline"
-              disabled={isFooterButtonDisabled}
-            >
-              {footerButtonLabel}
-            </Button>
-          )}
+          <Button
+            startIcon={<IconPlus />}
+            size="sm"
+            onClick={onFooterButtonClick}
+            variant="outline"
+            disabled={isFooterButtonDisabled}
+          >
+            {footerButtonLabel}
+          </Button>
         </StyledFooter>
       )}
     </Section.Root>

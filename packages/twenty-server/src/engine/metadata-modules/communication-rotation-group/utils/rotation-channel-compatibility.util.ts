@@ -56,6 +56,7 @@ export const buildResolvedSenderFromChannel = (
   channel: MessageChannelEntity,
 ): SelectedRotationSender => {
   const connectedAccount = channel.connectedAccount;
+  const displayName = channel.displayName ?? connectedAccount.name ?? null;
 
   if (channel.type === MessageChannelType.EMAIL_GROUP) {
     const handle = connectedAccount.handle;
@@ -65,6 +66,7 @@ export const buildResolvedSenderFromChannel = (
       messageChannelId: channel.id,
       connectedAccountId: channel.connectedAccountId,
       fromAddress: handle,
+      displayName,
       senderKey: `email_group:${handle.toLowerCase()}`,
     };
   }
@@ -75,6 +77,7 @@ export const buildResolvedSenderFromChannel = (
       messageChannelId: channel.id,
       connectedAccountId: channel.connectedAccountId,
       fromAddress: null,
+      displayName,
       senderKey: `linkedin_channel:${channel.id}`,
     };
   }
@@ -84,6 +87,7 @@ export const buildResolvedSenderFromChannel = (
     messageChannelId: channel.id,
     connectedAccountId: channel.connectedAccountId,
     fromAddress: connectedAccount.handle,
+    displayName,
     senderKey: `connected_account:${channel.connectedAccountId}`,
   };
 };

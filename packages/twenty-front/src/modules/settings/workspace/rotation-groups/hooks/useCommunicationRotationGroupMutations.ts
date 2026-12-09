@@ -1,5 +1,6 @@
 import { useMutation } from '@apollo/client/react';
 
+import { GET_MY_MESSAGE_CHANNELS } from '@/settings/accounts/graphql/queries/getMyMessageChannels';
 import {
   CLEAR_ROTATION_GROUP_MEMBER_QUARANTINE,
   CREATE_COMMUNICATION_ROTATION_GROUP,
@@ -50,7 +51,10 @@ export const useCommunicationRotationGroupMutations = () => {
     { updateConnectedAccountRotationOptIn: boolean },
     { connectedAccountId: string; allowWorkspaceRotation: boolean }
   >(UPDATE_CONNECTED_ACCOUNT_ROTATION_OPT_IN, {
-    refetchQueries: [GET_COMMUNICATION_ROTATION_GROUPS],
+    refetchQueries: [
+      GET_COMMUNICATION_ROTATION_GROUPS,
+      GET_MY_MESSAGE_CHANNELS,
+    ],
   });
 
   const [moveChannelMutation, { loading: movingChannel }] = useMutation<

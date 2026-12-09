@@ -48,6 +48,7 @@ export type MessageChannel = {
     handle: string;
     provider?: ConnectedAccountProvider;
     authFailedAt?: string | null;
+    allowWorkspaceRotation?: boolean;
     connectionParameters?: PublicEmailConnectionParameters | null;
   } | null;
   createdAt: string;

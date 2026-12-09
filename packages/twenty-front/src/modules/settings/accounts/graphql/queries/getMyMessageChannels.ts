@@ -26,6 +26,7 @@ export const GET_MY_MESSAGE_CHANNELS = gql`
         handle
         provider
         authFailedAt
+        allowWorkspaceRotation
         connectionParameters {
           IMAP {
             host

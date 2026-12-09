@@ -93,6 +93,13 @@ export class SendLinkedInConnectionWorkflowAction implements WorkflowAction {
         actionKind: 'LINKEDIN_CONNECTION',
       });
 
+      if (selection.status === 'DEFER') {
+        return {
+          error: `No LinkedIn accounts in this rotation group are currently available (${selection.reason}); next retry at ${selection.retryAt.toISOString()}`,
+          isUserError: true,
+        };
+      }
+
       if (selection.status !== 'SELECTED') {
         return {
           error: selection.reason,

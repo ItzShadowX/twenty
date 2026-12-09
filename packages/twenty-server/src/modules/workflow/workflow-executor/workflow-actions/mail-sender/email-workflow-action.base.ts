@@ -1,8 +1,5 @@
 import { isNonEmptyString } from '@sniptt/guards';
-import {
-  CommunicationChannelKind,
-  type EmailOperation,
-} from 'twenty-shared/types';
+import { CommunicationChannelKind, EmailOperation } from 'twenty-shared/types';
 import { type WorkflowRunStepLog } from 'twenty-shared/workflow';
 
 import {
@@ -29,8 +26,13 @@ import {
   WorkflowStepExecutorExceptionCode,
 } from 'src/modules/workflow/workflow-executor/exceptions/workflow-step-executor.exception';
 import { WorkflowExecutionContextService } from 'src/modules/workflow/workflow-executor/services/workflow-execution-context.service';
-import { type WorkflowRunInfo } from 'src/modules/workflow/workflow-executor/types/workflow-action-input.type';
+import {
+  type WorkflowActionInput,
+  type WorkflowRunInfo,
+} from 'src/modules/workflow/workflow-executor/types/workflow-action-input.type';
+import { type WorkflowActionOutput } from 'src/modules/workflow/workflow-executor/types/workflow-action-output.type';
 import { buildWorkflowActorMetadata } from 'src/modules/workflow/workflow-executor/utils/build-workflow-actor-metadata.util';
+import { findStepOrThrow } from 'src/modules/workflow/workflow-executor/utils/find-step-or-throw.util';
 import { getUserFromAuthContext } from 'src/modules/workflow/workflow-executor/utils/get-user-from-auth-context.util';
 import { type WorkflowSendEmailActionInput } from 'src/modules/workflow/workflow-executor/workflow-actions/mail-sender/types/workflow-send-email-action-input.type';
 import { buildEmailStepLog } from 'src/modules/workflow/workflow-executor/workflow-actions/mail-sender/utils/build-email-step-log.util';
@@ -105,75 +107,125 @@ export abstract class EmailWorkflowActionBase extends ToolBackedWorkflowAction<W
     };
   }
 
+  override async execute(
+    actionInput: WorkflowActionInput,
+  ): Promise<WorkflowActionOutput> {
+    if (this.getMode() !== EmailOperation.SEND) {
+      return super.execute(actionInput);
+    }
+
+    const step = findStepOrThrow({
+      stepId: actionInput.currentStepId,
+      steps: actionInput.steps,
+    });
+
+    this.assertStep(step);
+
+    const rawInput = step.settings.input as WorkflowSendEmailActionInput;
+    const resolvedRotationGroupId = isDefined(rawInput.rotationGroupId)
+      ? resolveWorkflowInput(rawInput.rotationGroupId, actionInput.context)
+      : undefined;
+
+    if (
+      !isNonEmptyString(resolvedRotationGroupId) ||
+      !isValidUuid(resolvedRotationGroupId)
+    ) {
+      return super.execute(actionInput);
+    }
+
+    if (!this.communicationRotationService) {
+      throw new WorkflowStepExecutorException(
+        'Communication rotation service is not available',
+        WorkflowStepExecutorExceptionCode.INVALID_STEP_INPUT,
+      );
+    }
+
+    const resolvedTo = isDefined(rawInput.recipients?.to)
+      ? resolveWorkflowInput(rawInput.recipients.to, actionInput.context)
+      : undefined;
+    const recipientEmail =
+      typeof resolvedTo === 'string'
+        ? resolvedTo.split(',')[0]?.trim() || null
+        : null;
+
+    const selection = await this.communicationRotationService.selectSender({
+      workspaceId: actionInput.runInfo.workspaceId,
+      rotationGroupId: resolvedRotationGroupId,
+      expectedChannelKind: CommunicationChannelKind.EMAIL,
+      actionKind: 'EMAIL',
+      recipientEmail,
+    });
+
+    if (selection.status === 'DEFER') {
+      throw new WorkflowStepExecutorException(
+        `No accounts in this rotation group are currently available (${selection.reason}); next retry at ${selection.retryAt.toISOString()}`,
+        WorkflowStepExecutorExceptionCode.INVALID_STEP_INPUT,
+      );
+    }
+
+    if (selection.status !== 'SELECTED') {
+      throw new WorkflowStepExecutorException(
+        selection.reason,
+        WorkflowStepExecutorExceptionCode.INVALID_STEP_INPUT,
+      );
+    }
+
+    const fromAddress =
+      selection.sender.fromAddress ?? rawInput.fromHandle ?? '';
+    const displayName = (selection.sender.displayName ?? fromAddress).trim();
+    const [firstName = '', ...restName] = displayName.split(/\s+/);
+    const lastName = restName.join(' ');
+
+    // Inject resolved sender into template context before resolveInput so {{sender.*}} tokens
+    // are resolved natively with proper HTML/JSON escaping across subjects and TipTap email documents.
+    const augmentedContext: Record<string, unknown> = {
+      ...actionInput.context,
+      sender: {
+        displayName,
+        firstName,
+        lastName,
+        email: fromAddress,
+        handle: fromAddress,
+      },
+    };
+
+    const updatedSteps = actionInput.steps.map((candidateStep) =>
+      candidateStep.id === step.id
+        ? {
+            ...candidateStep,
+            settings: {
+              ...candidateStep.settings,
+              input: {
+                ...rawInput,
+                connectedAccountId: selection.sender.connectedAccountId,
+                fromHandle: fromAddress,
+                rotationGroupId: undefined,
+              },
+            },
+          }
+        : candidateStep,
+    ) as WorkflowActionInput['steps'];
+
+    const output = await super.execute({
+      ...actionInput,
+      steps: updatedSteps,
+      context: augmentedContext,
+    });
+
+    if (!isDefined(output.error)) {
+      await this.communicationRotationService.recordSend({
+        workspaceId: actionInput.runInfo.workspaceId,
+        messageChannelId: selection.sender.messageChannelId,
+      });
+    }
+
+    return output;
+  }
+
   protected override async postprocessInput(
     resolvedInput: WorkflowSendEmailActionInput,
     workspaceId: string,
   ): Promise<WorkflowSendEmailActionInput> {
-    if (
-      isNonEmptyString(resolvedInput.rotationGroupId) &&
-      isValidUuid(resolvedInput.rotationGroupId)
-    ) {
-      if (!this.communicationRotationService) {
-        throw new WorkflowStepExecutorException(
-          'Communication rotation service is not available',
-          WorkflowStepExecutorExceptionCode.INVALID_STEP_INPUT,
-        );
-      }
-
-      const recipientEmail =
-        typeof resolvedInput.recipients?.to === 'string'
-          ? resolvedInput.recipients.to.split(',')[0]?.trim() || null
-          : null;
-
-      const selection = await this.communicationRotationService.selectSender({
-        workspaceId,
-        rotationGroupId: resolvedInput.rotationGroupId,
-        expectedChannelKind: CommunicationChannelKind.EMAIL,
-        actionKind: 'EMAIL',
-        recipientEmail,
-      });
-
-      if (selection.status !== 'SELECTED') {
-        throw new WorkflowStepExecutorException(
-          selection.reason,
-          WorkflowStepExecutorExceptionCode.INVALID_STEP_INPUT,
-        );
-      }
-
-      await this.communicationRotationService.recordSend({
-        workspaceId,
-        messageChannelId: selection.sender.messageChannelId,
-      });
-
-      const fromAddress =
-        selection.sender.fromAddress ?? resolvedInput.fromHandle ?? '';
-      const senderAccount = await this.connectedAccountRepository.findOne({
-        where: { id: selection.sender.connectedAccountId, workspaceId },
-      });
-      const displayName = (senderAccount?.name ?? fromAddress).trim();
-      const [firstName = '', ...restName] = displayName.split(/\s+/);
-      const lastName = restName.join(' ');
-      const applySenderTokens = (
-        text: string | undefined,
-      ): string | undefined =>
-        typeof text === 'string'
-          ? text
-              .replace(/\{\{\s*sender\.displayName\s*\}\}/g, displayName)
-              .replace(/\{\{\s*sender\.firstName\s*\}\}/g, firstName)
-              .replace(/\{\{\s*sender\.lastName\s*\}\}/g, lastName)
-              .replace(/\{\{\s*sender\.email\s*\}\}/g, fromAddress)
-              .replace(/\{\{\s*sender\.handle\s*\}\}/g, fromAddress)
-          : text;
-
-      return {
-        ...resolvedInput,
-        connectedAccountId: selection.sender.connectedAccountId,
-        fromHandle: fromAddress,
-        subject: applySenderTokens(resolvedInput.subject),
-        body: applySenderTokens(resolvedInput.body),
-      };
-    }
-
     if (!isDefined(resolvedInput.connectedAccountId)) {
       return resolvedInput;
     }

@@ -6,7 +6,7 @@ import {
   CommunicationRotationStrategy,
 } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
-import { Callout } from 'twenty-ui/components/feedback';
+import { Callout, useToast } from 'twenty-ui/components/feedback';
 import { Section } from 'twenty-ui/components/layout';
 import {
   IconAlertTriangle,
@@ -293,6 +293,7 @@ export const SettingsWorkspaceGroupedChannelTable = <
 }: SettingsWorkspaceGroupedChannelTableProps<TChannel>) => {
   const { t } = useLingui();
   const theme = useTheme();
+  const { enqueueToast } = useToast();
   const {
     updateRotationGroup,
     moveChannelToRotationGroup,
@@ -387,11 +388,19 @@ export const SettingsWorkspaceGroupedChannelTable = <
       return;
     }
 
-    await moveChannelToRotationGroup(
-      messageChannelId,
-      targetGroupId,
-      targetPosition ?? null,
-    );
+    try {
+      await moveChannelToRotationGroup(
+        messageChannelId,
+        targetGroupId,
+        targetPosition ?? null,
+      );
+    } catch (error) {
+      enqueueToast({
+        status: 'error',
+        children:
+          error instanceof Error ? error.message : t`Failed to move account`,
+      });
+    }
   };
 
   const handleGroupSelectChange = async (
@@ -400,14 +409,49 @@ export const SettingsWorkspaceGroupedChannelTable = <
   ) => {
     const targetGroupId = nextValue === '__ungrouped__' ? null : nextValue;
 
-    await moveChannelToRotationGroup(messageChannelId, targetGroupId);
+    try {
+      await moveChannelToRotationGroup(messageChannelId, targetGroupId);
+    } catch (error) {
+      enqueueToast({
+        status: 'error',
+        children:
+          error instanceof Error ? error.message : t`Failed to move account`,
+      });
+    }
   };
 
   const handleToggleGroupActive = async (group: CommunicationRotationGroup) => {
-    await updateRotationGroup({
-      id: group.id,
-      isActive: !group.isActive,
-    });
+    try {
+      await updateRotationGroup({
+        id: group.id,
+        isActive: !group.isActive,
+      });
+    } catch (error) {
+      enqueueToast({
+        status: 'error',
+        children:
+          error instanceof Error
+            ? error.message
+            : t`Failed to update rotation group`,
+      });
+    }
+  };
+
+  const handleToggleMemberEnabled = async (
+    memberId: string,
+    isEnabled: boolean,
+  ) => {
+    try {
+      await toggleRotationGroupMemberEnabled(memberId, isEnabled);
+    } catch (error) {
+      enqueueToast({
+        status: 'error',
+        children:
+          error instanceof Error
+            ? error.message
+            : t`Failed to update account status`,
+      });
+    }
   };
 
   const renderGroupMoveSelect = (
@@ -727,7 +771,7 @@ export const SettingsWorkspaceGroupedChannelTable = <
                                         checked={member.isEnabled}
                                         disabled={togglingMemberEnabled}
                                         onCheckedChange={(checked) =>
-                                          void toggleRotationGroupMemberEnabled(
+                                          void handleToggleMemberEnabled(
                                             member.id,
                                             checked,
                                           )

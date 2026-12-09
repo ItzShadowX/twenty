@@ -17,7 +17,8 @@ const buildComposedEmail = (shouldPersistMessage: boolean) => ({
   plainTextBody: 'body',
   sanitizedHtmlBody: '<p>body</p>',
   attachments: [],
-  connectedAccount: { id: 'account-1' },
+  connectedAccount: { id: 'account-1', handle: 'sender@example.com' },
+  fromHandle: undefined as string | undefined,
   messageChannelId: 'channel-1',
   shouldPersistMessage,
 });
@@ -92,6 +93,8 @@ describe('SendEmailTool', () => {
 
     expect(result.success).toBe(true);
     expect(result.result).toMatchObject({
+      connectedAccountId: 'account-1',
+      fromHandle: 'sender@example.com',
       headerMessageId: '<sent-message@mail.example.com>',
       threadExternalId: 'provider-thread-id',
       messageId: 'message-record-id',

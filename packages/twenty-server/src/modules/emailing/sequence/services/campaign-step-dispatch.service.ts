@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 
 import { isNonEmptyString } from '@sniptt/guards';
@@ -31,6 +31,7 @@ import { EmailingDomainDriver } from 'src/engine/core-modules/emailing-domain/dr
 import { type CampaignFailureReason } from 'src/engine/core-modules/emailing-domain/types/campaign-failure-reason.type';
 import { type CampaignSkipReason } from 'src/engine/core-modules/emailing-domain/types/campaign-skip-reason.type';
 import { TwentyConfigService } from 'src/engine/core-modules/twenty-config/twenty-config.service';
+import { CommunicationRotationService } from 'src/engine/metadata-modules/communication-rotation-group/services/communication-rotation.service';
 import { MessageChannelEntity } from 'src/engine/metadata-modules/message-channel/entities/message-channel.entity';
 import { WorkspaceOrmManager } from 'src/engine/twenty-orm/workspace-orm.manager';
 import { CAMPAIGN_STEP_DELIVERY_ID_NAMESPACE } from 'src/modules/emailing/sequence/constants/campaign-sequence.constants';
@@ -102,6 +103,8 @@ export class CampaignStepDispatchService {
     private readonly linkedInConnectionService: LinkedInConnectionService,
     private readonly linkedInMessageSendService: LinkedInMessageSendService,
     private readonly scheduleWindowService: CampaignScheduleWindowService,
+    @Optional()
+    private readonly communicationRotationService?: CommunicationRotationService,
   ) {}
 
   resolveSenderKey(
@@ -314,29 +317,41 @@ export class CampaignStepDispatchService {
       recipientEmail,
     };
 
-    if (effectiveStep.settings.senderType === 'CONNECTED_ACCOUNT') {
-      return this.sendViaConnectedAccount({
+    const dispatchResult =
+      effectiveStep.settings.senderType === 'CONNECTED_ACCOUNT'
+        ? await this.sendViaConnectedAccount({
+            workspaceId,
+            campaign,
+            step: effectiveStep,
+            person,
+            delivery,
+            variables,
+            inReplyTo: parentThreadRef?.headerMessageId ?? undefined,
+          })
+        : await this.sendViaEmailGroup({
+            workspaceId,
+            campaign,
+            step: effectiveStep,
+            person,
+            delivery,
+            variables,
+            schedule,
+            inReplyTo: parentThreadRef?.headerMessageId ?? undefined,
+            parentMessageThreadId:
+              parentThreadRef?.messageThreadId ?? undefined,
+          });
+
+    if (
+      dispatchResult.outcome === 'SENT' &&
+      isDefined(resolvedSender?.messageChannelId)
+    ) {
+      await this.communicationRotationService?.recordSend({
         workspaceId,
-        campaign,
-        step: effectiveStep,
-        person,
-        delivery,
-        variables,
-        inReplyTo: parentThreadRef?.headerMessageId ?? undefined,
+        messageChannelId: resolvedSender.messageChannelId,
       });
     }
 
-    return this.sendViaEmailGroup({
-      workspaceId,
-      campaign,
-      step: effectiveStep,
-      person,
-      delivery,
-      variables,
-      schedule,
-      inReplyTo: parentThreadRef?.headerMessageId ?? undefined,
-      parentMessageThreadId: parentThreadRef?.messageThreadId ?? undefined,
-    });
+    return dispatchResult;
   }
 
   async dispatchLinkedInConnectionStep({

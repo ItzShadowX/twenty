@@ -579,10 +579,8 @@ export class CommunicationRotationService {
 
     const dateKey = getDateBucketKey('UTC', now);
     const bounceKey = `rotation-group:feedback:${workspaceId}:${senderKey}:${outcome.toLowerCase()}:${dateKey}`;
-    const pacerKey = `campaign:pacer:${workspaceId}:${senderKey}:daily:${dateKey}`;
 
     let failureCount = 1;
-    let sentToday = 0;
 
     try {
       const client = this.redisClientService.getClient();
@@ -591,10 +589,6 @@ export class CommunicationRotationService {
       if (failureCount === 1) {
         await client.expire(bounceKey, TWO_DAYS_SECONDS);
       }
-
-      const pacerRaw = await client.get(pacerKey);
-
-      sentToday = Number.parseInt(pacerRaw ?? '0', 10) || 0;
     } catch {
       return;
     }
@@ -640,6 +634,12 @@ export class CommunicationRotationService {
 
       const threshold = group.bounceRateQuarantineThreshold;
       const minSamples = Math.max(1, group.quarantineMinSampleSize ?? 20);
+      const sentToday = await this.readEmailSentToday({
+        workspaceId,
+        messageChannelId: member.messageChannelId,
+        senderKey,
+        now,
+      });
       const denominator = Math.max(sentToday, failureCount);
 
       if (

@@ -382,8 +382,6 @@ import { CreateMetadataShareCoreTableFastInstanceCommand } from 'src/database/co
 import { EmptyFastInstanceCommand } from 'src/database/commands/upgrade-version-command/2-71/2-71-instance-command-fast-1796664962056-empty';
 import { AddConditionalAvailabilityToViewFieldFastInstanceCommand } from 'src/database/commands/upgrade-version-command/2-71/2-71-instance-command-fast-1796669781821-add-conditional-availability-to-view-field';
 import { AddCommunicationRotationGroupsFastInstanceCommand } from 'src/database/commands/upgrade-version-command/2-72/2-72-instance-command-fast-1796809700000-add-communication-rotation-groups';
-import { EnhanceCommunicationRotationGroupsFastInstanceCommand } from 'src/database/commands/upgrade-version-command/2-72/2-72-instance-command-fast-1796809800000-enhance-communication-rotation-groups';
-import { ExclusiveRotationGroupMembershipFastInstanceCommand } from 'src/database/commands/upgrade-version-command/2-72/2-72-instance-command-fast-1796809900000-exclusive-rotation-group-membership';
 
 export const INSTANCE_COMMANDS = [
   AddViewFieldGroupIdIndexOnViewFieldFastInstanceCommand,
@@ -768,6 +766,4 @@ export const INSTANCE_COMMANDS = [
   EmptyFastInstanceCommand,
   AddConditionalAvailabilityToViewFieldFastInstanceCommand,
   AddCommunicationRotationGroupsFastInstanceCommand,
-  EnhanceCommunicationRotationGroupsFastInstanceCommand,
-  ExclusiveRotationGroupMembershipFastInstanceCommand,
 ];

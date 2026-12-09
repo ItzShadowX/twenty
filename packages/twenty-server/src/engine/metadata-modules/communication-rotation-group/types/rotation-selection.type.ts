@@ -32,6 +32,7 @@ export type SelectedRotationSender = {
   messageChannelId: string;
   connectedAccountId: string;
   fromAddress: string | null;
+  displayName?: string | null;
   senderKey: string;
 };
 

@@ -17,7 +17,12 @@ export class AddCommunicationRotationGroupsFastInstanceCommand
         "channelKind" character varying NOT NULL,
         "strategy" character varying NOT NULL DEFAULT 'ROUND_ROBIN',
         "stickyPerRecipient" boolean NOT NULL DEFAULT true,
+        "stickyScope" character varying NOT NULL DEFAULT 'RECIPIENT',
+        "espMatchingEnabled" boolean NOT NULL DEFAULT false,
+        "bounceRateQuarantineThreshold" integer DEFAULT 5,
+        "quarantineMinSampleSize" integer NOT NULL DEFAULT 20,
         "failoverEnabled" boolean NOT NULL DEFAULT true,
+        "autoAddNewChannels" boolean NOT NULL DEFAULT false,
         "isActive" boolean NOT NULL DEFAULT true,
         "createdAt" TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
         "updatedAt" TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
@@ -44,6 +49,13 @@ export class AddCommunicationRotationGroupsFastInstanceCommand
         "messageChannelId" uuid NOT NULL,
         "position" integer NOT NULL DEFAULT 0,
         "dailySendCapOverride" integer,
+        "warmupEnabled" boolean NOT NULL DEFAULT false,
+        "warmupStartCap" integer,
+        "warmupIncrement" integer,
+        "warmupIntervalDays" integer,
+        "warmupStartedAt" TIMESTAMP WITH TIME ZONE,
+        "quarantinedUntil" TIMESTAMP WITH TIME ZONE,
+        "quarantineReason" character varying,
         "isEnabled" boolean NOT NULL DEFAULT true,
         "createdAt" TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
         "updatedAt" TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
@@ -55,22 +67,31 @@ export class AddCommunicationRotationGroupsFastInstanceCommand
     `);
 
     await queryRunner.query(`
-      CREATE UNIQUE INDEX IF NOT EXISTS "IDX_COMM_ROTATION_GROUP_MEMBER_GROUP_CHANNEL_UNIQUE"
-      ON "core"."communicationRotationGroupMember" ("rotationGroupId", "messageChannelId")
+      CREATE UNIQUE INDEX IF NOT EXISTS "IDX_COMM_ROTATION_GROUP_MEMBER_WORKSPACE_CHANNEL_UNIQUE"
+      ON "core"."communicationRotationGroupMember" ("workspaceId", "messageChannelId")
     `);
 
     await queryRunner.query(`
       CREATE INDEX IF NOT EXISTS "IDX_COMM_ROTATION_GROUP_MEMBER_WORKSPACE_GROUP"
       ON "core"."communicationRotationGroupMember" ("workspaceId", "rotationGroupId")
     `);
+
+    await queryRunner.query(`
+      ALTER TABLE "core"."connectedAccount"
+        ADD COLUMN IF NOT EXISTS "allowWorkspaceRotation" boolean NOT NULL DEFAULT true
+    `);
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(`
+      ALTER TABLE "core"."connectedAccount"
+        DROP COLUMN IF EXISTS "allowWorkspaceRotation"
+    `);
     await queryRunner.query(
       `DROP INDEX IF EXISTS "core"."IDX_COMM_ROTATION_GROUP_MEMBER_WORKSPACE_GROUP"`,
     );
     await queryRunner.query(
-      `DROP INDEX IF EXISTS "core"."IDX_COMM_ROTATION_GROUP_MEMBER_GROUP_CHANNEL_UNIQUE"`,
+      `DROP INDEX IF EXISTS "core"."IDX_COMM_ROTATION_GROUP_MEMBER_WORKSPACE_CHANNEL_UNIQUE"`,
     );
     await queryRunner.query(
       `DROP TABLE IF EXISTS "core"."communicationRotationGroupMember"`,
