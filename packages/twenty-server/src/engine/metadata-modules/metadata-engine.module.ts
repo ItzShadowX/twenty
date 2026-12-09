@@ -13,6 +13,7 @@ import { ApplicationJobModule } from 'src/engine/core-modules/application/applic
 import { ApplicationKeyValueModule } from 'src/engine/core-modules/application/application-key-value/application-key-value.module';
 import { ApplicationPreferencesModule } from 'src/engine/core-modules/application/application-preferences/application-preferences.module';
 import { CalendarChannelMetadataModule } from 'src/engine/metadata-modules/calendar-channel/calendar-channel-metadata.module';
+import { CommunicationRotationGroupMetadataModule } from 'src/engine/metadata-modules/communication-rotation-group/communication-rotation-group-metadata.module';
 import { ConnectedAccountMetadataModule } from 'src/engine/metadata-modules/connected-account/connected-account-metadata.module';
 import { CommandMenuItemModule } from 'src/engine/metadata-modules/command-menu-item/command-menu-item.module';
 import { FieldMetadataModule } from 'src/engine/metadata-modules/field-metadata/field-metadata.module';
@@ -83,6 +84,7 @@ import { WorkspaceMetadataVersionModule } from 'src/engine/metadata-modules/work
     WebhookModule,
     McpServerModule,
     ConnectedAccountMetadataModule,
+    CommunicationRotationGroupMetadataModule,
     MessageChannelMetadataModule,
     CalendarChannelMetadataModule,
     MessageFolderMetadataModule,

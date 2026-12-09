@@ -65,6 +65,7 @@ export type {
   CampaignEnrollmentThreadRef,
   CampaignEnrollmentStarter,
   CampaignPendingWorkflowRun,
+  CampaignEnrollmentAssignedSender,
   CampaignEnrollmentContext,
   CampaignEnrollmentStepHistoryEntry,
   CampaignBranchMetrics,
@@ -85,6 +86,10 @@ export type { CommandMenuCoreObjectName } from './CommandMenuCoreObjectName';
 export { COMMAND_MENU_CORE_OBJECT_NAMES } from './CommandMenuCoreObjectName';
 export { CommandMenuItemAvailabilityType } from './CommandMenuItemAvailabilityType';
 export { CommandMenuItemViewType } from './CommandMenuItemViewType';
+export {
+  CommunicationChannelKind,
+  CommunicationRotationStrategy,
+} from './CommunicationRotationGroup';
 export type { ActorMetadata } from './composite-types/actor.composite-type';
 export {
   FieldActorSource,

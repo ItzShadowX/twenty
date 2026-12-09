@@ -12,6 +12,7 @@ import { FormSelectFieldInput } from '@/object-record/record-field/ui/form-types
 import { FormTextFieldInput } from '@/object-record/record-field/ui/form-types/components/FormTextFieldInput';
 import { useMyConnectedAccounts } from '@/settings/accounts/hooks/useMyConnectedAccounts';
 import { useMyMessageChannels } from '@/settings/accounts/hooks/useMyMessageChannels';
+import { useCommunicationRotationGroups } from '@/settings/workspace/rotation-groups/hooks/useCommunicationRotationGroups';
 import { CampaignStepDelaySection } from '@/side-panel/pages/campaign-sequence/components/CampaignStepDelaySection';
 import { Select } from '@/ui/input/components/Select';
 import { useTriggerApisOAuth } from '@/settings/accounts/hooks/useTriggerApiOAuth';
@@ -42,6 +43,7 @@ import { styled } from '@linaria/react';
 import { doNotTranslate } from 'twenty-shared/i18n';
 import { useEffect, useState } from 'react';
 import {
+  CommunicationChannelKind,
   ConnectedAccountProvider,
   MessageChannelType,
   SettingsPath,
@@ -50,7 +52,7 @@ import { getSendableEmailHandles, isDefined } from 'twenty-shared/utils';
 import { isStandaloneVariableString } from 'twenty-shared/workflow';
 import { Callout } from 'twenty-ui/components/feedback';
 import { Dropdown } from 'twenty-ui/components/navigation';
-import { IconMail, IconPlus } from 'twenty-ui/icon';
+import { IconMail, IconPlus, IconRefresh } from 'twenty-ui/icon';
 import {
   Button,
   Checkbox,
@@ -64,6 +66,7 @@ import { useLingui } from '@lingui/react/macro';
 
 const EMAIL_GROUP_SENDER_PREFIX = doNotTranslate('EMAIL_GROUP:');
 const CONNECTED_ACCOUNT_SENDER_PREFIX = doNotTranslate('CONNECTED_ACCOUNT:');
+const ROTATION_GROUP_SENDER_PREFIX = doNotTranslate('ROTATION_GROUP:');
 
 const StyledCampaignCheckboxRow = styled.label`
   align-items: center;
@@ -94,6 +97,8 @@ export const WorkflowEditActionEmailBase = ({
   const isCampaignWorkflow =
     campaignWorkflow.isCampaignWorkflow && action.type === 'SEND_EMAIL';
   const { channels: myMessageChannels } = useMyMessageChannels();
+  const { rotationGroups: emailRotationGroups } =
+    useCommunicationRotationGroups(CommunicationChannelKind.EMAIL);
   const { unsubscribeTopics } = useUnsubscribeTopics();
   const { triggerApisOAuth } = useTriggerApisOAuth();
   const { triggerProviderReconnect } = useTriggerProviderReconnect();
@@ -230,7 +235,17 @@ export const WorkflowEditActionEmailBase = ({
     ...(isDefined(otherAccount) ? [otherAccount] : []),
   ];
 
-  const senderOptions = buildConnectedAccountSenderOptions(sendableAccounts);
+  const rotationGroupSenderOptions: SelectOption<string>[] =
+    emailRotationGroups.map((group) => ({
+      label: `${group.name} (${t`Rotation`} · ${group.activeMemberCount}/${group.totalMemberCount})`,
+      value: `${ROTATION_GROUP_SENDER_PREFIX}${group.id}`,
+      Icon: IconRefresh,
+    }));
+
+  const senderOptions = [
+    ...(action.type === 'SEND_EMAIL' ? rotationGroupSenderOptions : []),
+    ...buildConnectedAccountSenderOptions(sendableAccounts),
+  ];
 
   const configuredAccount = ownAccount ?? otherAccount;
 
@@ -238,19 +253,43 @@ export const WorkflowEditActionEmailBase = ({
     ? formData.fromHandle
     : configuredAccount?.handle;
 
-  const selectedSenderValue = isSenderVariable
-    ? configuredAccountId
-    : configuredSenderHandle;
+  const selectedSenderValue = isNonEmptyString(formData.rotationGroupId)
+    ? `${ROTATION_GROUP_SENDER_PREFIX}${formData.rotationGroupId}`
+    : isSenderVariable
+      ? configuredAccountId
+      : configuredSenderHandle;
 
   const handleSenderChange = (senderValue: string | null) => {
     if (!isNonEmptyString(senderValue)) {
-      handleFieldsChange({ connectedAccountId: '', fromHandle: '' });
+      handleFieldsChange({
+        connectedAccountId: '',
+        rotationGroupId: null,
+        fromHandle: '',
+      });
+
+      return;
+    }
+
+    if (senderValue.startsWith(ROTATION_GROUP_SENDER_PREFIX)) {
+      const rotationGroupId = senderValue.slice(
+        ROTATION_GROUP_SENDER_PREFIX.length,
+      );
+
+      handleFieldsChange({
+        connectedAccountId: '',
+        rotationGroupId,
+        fromHandle: '',
+      });
 
       return;
     }
 
     if (isStandaloneVariableString(senderValue)) {
-      handleFieldsChange({ connectedAccountId: senderValue, fromHandle: '' });
+      handleFieldsChange({
+        connectedAccountId: senderValue,
+        rotationGroupId: null,
+        fromHandle: '',
+      });
 
       return;
     }
@@ -265,6 +304,7 @@ export const WorkflowEditActionEmailBase = ({
 
     handleFieldsChange({
       connectedAccountId: senderAccount.id,
+      rotationGroupId: null,
       fromHandle: senderValue,
     });
   };
@@ -274,17 +314,21 @@ export const WorkflowEditActionEmailBase = ({
     : WorkflowVariablePicker;
 
   const currentCampaignSenderValue =
-    formData.senderType === 'CONNECTED_ACCOUNT' &&
-    isNonEmptyString(formData.connectedAccountId)
-      ? `${CONNECTED_ACCOUNT_SENDER_PREFIX}${formData.connectedAccountId}`
-      : isNonEmptyString(formData.fromAddress)
-        ? `${EMAIL_GROUP_SENDER_PREFIX}${formData.fromAddress}`
-        : isNonEmptyString(formData.connectedAccountId)
-          ? `${CONNECTED_ACCOUNT_SENDER_PREFIX}${formData.connectedAccountId}`
-          : '';
+    formData.senderType === 'ROTATION_GROUP' &&
+    isNonEmptyString(formData.rotationGroupId)
+      ? `${ROTATION_GROUP_SENDER_PREFIX}${formData.rotationGroupId}`
+      : formData.senderType === 'CONNECTED_ACCOUNT' &&
+          isNonEmptyString(formData.connectedAccountId)
+        ? `${CONNECTED_ACCOUNT_SENDER_PREFIX}${formData.connectedAccountId}`
+        : isNonEmptyString(formData.fromAddress)
+          ? `${EMAIL_GROUP_SENDER_PREFIX}${formData.fromAddress}`
+          : isNonEmptyString(formData.connectedAccountId)
+            ? `${CONNECTED_ACCOUNT_SENDER_PREFIX}${formData.connectedAccountId}`
+            : '';
 
   const baseCampaignSenderOptions: SelectOption<string>[] = isCampaignWorkflow
     ? [
+        ...rotationGroupSenderOptions,
         ...myMessageChannels
           .filter(
             (channel) =>
@@ -394,7 +438,24 @@ export const WorkflowEditActionEmailBase = ({
                     senderType: 'EMAIL_GROUP',
                     fromAddress: null,
                     connectedAccountId: '',
+                    rotationGroupId: null,
                     fromHandle: '',
+                  });
+
+                  return;
+                }
+
+                if (encoded.startsWith(ROTATION_GROUP_SENDER_PREFIX)) {
+                  const rotationGroupId = encoded.slice(
+                    ROTATION_GROUP_SENDER_PREFIX.length,
+                  );
+
+                  handleFieldsChange({
+                    senderType: 'ROTATION_GROUP',
+                    rotationGroupId,
+                    connectedAccountId: '',
+                    fromHandle: '',
+                    fromAddress: null,
                   });
 
                   return;
@@ -411,6 +472,7 @@ export const WorkflowEditActionEmailBase = ({
                   handleFieldsChange({
                     senderType: 'CONNECTED_ACCOUNT',
                     connectedAccountId: accountId,
+                    rotationGroupId: null,
                     fromHandle: account?.handle ?? '',
                     fromAddress: null,
                   });
@@ -427,6 +489,7 @@ export const WorkflowEditActionEmailBase = ({
                   fromAddress: address,
                   fromHandle: address,
                   connectedAccountId: '',
+                  rotationGroupId: null,
                 });
               }}
             />

@@ -1,8 +1,10 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 
 import { isNonEmptyString } from '@sniptt/guards';
+import { CommunicationChannelKind } from 'twenty-shared/types';
 import { isPlainObject, isValidUuid, resolveInput } from 'twenty-shared/utils';
 
+import { CommunicationRotationService } from 'src/engine/metadata-modules/communication-rotation-group/services/communication-rotation.service';
 import { type WorkflowAction } from 'src/modules/workflow/workflow-executor/interfaces/workflow-action.interface';
 
 import { LinkedInChannelException } from 'src/modules/messaging/linkedin/linkedin.exception';
@@ -44,6 +46,8 @@ const coerceLinkedInUrl = (value: unknown): string => {
 export class SendLinkedInDmWorkflowAction implements WorkflowAction {
   constructor(
     private readonly linkedInMessageSendService: LinkedInMessageSendService,
+    @Optional()
+    private readonly communicationRotationService?: CommunicationRotationService,
   ) {}
 
   async execute({
@@ -64,7 +68,8 @@ export class SendLinkedInDmWorkflowAction implements WorkflowAction {
     const resolvedInput = resolveInput(step.settings.input, context);
     const inputRecord = isPlainObject(resolvedInput) ? resolvedInput : {};
 
-    const messageChannelId = coerceTrimmedString(inputRecord.messageChannelId);
+    let messageChannelId = coerceTrimmedString(inputRecord.messageChannelId);
+    const rotationGroupId = coerceTrimmedString(inputRecord.rotationGroupId);
     const recipientPersonId = coerceTrimmedString(
       inputRecord.recipientPersonId,
     );
@@ -73,9 +78,34 @@ export class SendLinkedInDmWorkflowAction implements WorkflowAction {
     );
     const message = coerceTrimmedString(inputRecord.message);
 
+    if (!isValidUuid(messageChannelId) && isValidUuid(rotationGroupId)) {
+      if (!this.communicationRotationService) {
+        throw new WorkflowStepExecutorException(
+          'Communication rotation service is not available',
+          WorkflowStepExecutorExceptionCode.INVALID_STEP_INPUT,
+        );
+      }
+
+      const selection = await this.communicationRotationService.selectSender({
+        workspaceId: runInfo.workspaceId,
+        rotationGroupId,
+        expectedChannelKind: CommunicationChannelKind.LINKEDIN,
+        actionKind: 'LINKEDIN_DM',
+      });
+
+      if (selection.status !== 'SELECTED') {
+        return {
+          error: selection.reason,
+          isUserError: true,
+        };
+      }
+
+      messageChannelId = selection.sender.messageChannelId;
+    }
+
     if (!isValidUuid(messageChannelId)) {
       throw new WorkflowStepExecutorException(
-        'A connected LinkedIn account must be selected',
+        'A connected LinkedIn account or rotation group must be selected',
         WorkflowStepExecutorExceptionCode.INVALID_STEP_INPUT,
       );
     }
@@ -118,6 +148,7 @@ export class SendLinkedInDmWorkflowAction implements WorkflowAction {
       return {
         result: {
           success: true,
+          messageChannelId,
           messageId: sent.messageId,
           messageThreadId: sent.messageThreadId,
         },

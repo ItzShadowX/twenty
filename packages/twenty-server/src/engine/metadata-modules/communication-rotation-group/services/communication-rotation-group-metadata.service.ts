@@ -1,0 +1,484 @@
+import { Injectable } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+
+import {
+  CommunicationChannelKind,
+  CommunicationRotationStrategy,
+} from 'twenty-shared/types';
+import { isDefined } from 'twenty-shared/utils';
+import { In, Repository } from 'typeorm';
+
+import {
+  CommunicationRotationGroupException,
+  CommunicationRotationGroupExceptionCode,
+} from 'src/engine/metadata-modules/communication-rotation-group/communication-rotation-group.exception';
+import { type CommunicationRotationGroupMemberDTO } from 'src/engine/metadata-modules/communication-rotation-group/dtos/communication-rotation-group-member.dto';
+import { type CommunicationRotationGroupDTO } from 'src/engine/metadata-modules/communication-rotation-group/dtos/communication-rotation-group.dto';
+import { type CreateCommunicationRotationGroupInput } from 'src/engine/metadata-modules/communication-rotation-group/dtos/create-communication-rotation-group.input';
+import { type RotationGroupMemberInput } from 'src/engine/metadata-modules/communication-rotation-group/dtos/rotation-group-member.input';
+import { type UpdateCommunicationRotationGroupInput } from 'src/engine/metadata-modules/communication-rotation-group/dtos/update-communication-rotation-group.input';
+import { CommunicationRotationGroupMemberEntity } from 'src/engine/metadata-modules/communication-rotation-group/entities/communication-rotation-group-member.entity';
+import { CommunicationRotationGroupEntity } from 'src/engine/metadata-modules/communication-rotation-group/entities/communication-rotation-group.entity';
+import { CommunicationRotationService } from 'src/engine/metadata-modules/communication-rotation-group/services/communication-rotation.service';
+import { isChannelCompatibleWithKind } from 'src/engine/metadata-modules/communication-rotation-group/utils/rotation-channel-compatibility.util';
+import { MessageChannelEntity } from 'src/engine/metadata-modules/message-channel/entities/message-channel.entity';
+
+@Injectable()
+export class CommunicationRotationGroupMetadataService {
+  constructor(
+    @InjectRepository(CommunicationRotationGroupEntity)
+    private readonly rotationGroupRepository: Repository<CommunicationRotationGroupEntity>,
+    @InjectRepository(CommunicationRotationGroupMemberEntity)
+    private readonly rotationGroupMemberRepository: Repository<CommunicationRotationGroupMemberEntity>,
+    @InjectRepository(MessageChannelEntity)
+    private readonly messageChannelRepository: Repository<MessageChannelEntity>,
+    private readonly communicationRotationService: CommunicationRotationService,
+  ) {}
+
+  async listGroups({
+    workspaceId,
+    channelKind,
+  }: {
+    workspaceId: string;
+    channelKind?: CommunicationChannelKind;
+  }): Promise<CommunicationRotationGroupDTO[]> {
+    const groups = await this.rotationGroupRepository.find({
+      where: {
+        workspaceId,
+        ...(isDefined(channelKind) ? { channelKind } : {}),
+      },
+      relations: {
+        members: {
+          messageChannel: {
+            connectedAccount: true,
+          },
+        },
+      },
+      order: { createdAt: 'DESC' },
+    });
+
+    return Promise.all(
+      groups.map((group) => this.toDTO({ workspaceId, group })),
+    );
+  }
+
+  async findGroupById({
+    workspaceId,
+    id,
+  }: {
+    workspaceId: string;
+    id: string;
+  }): Promise<CommunicationRotationGroupDTO> {
+    const group = await this.rotationGroupRepository.findOne({
+      where: { id, workspaceId },
+      relations: {
+        members: {
+          messageChannel: {
+            connectedAccount: true,
+          },
+        },
+      },
+    });
+
+    if (!isDefined(group)) {
+      throw new CommunicationRotationGroupException(
+        `Rotation group ${id} not found`,
+        CommunicationRotationGroupExceptionCode.ROTATION_GROUP_NOT_FOUND,
+      );
+    }
+
+    return this.toDTO({ workspaceId, group });
+  }
+
+  async createGroup({
+    workspaceId,
+    input,
+  }: {
+    workspaceId: string;
+    input: CreateCommunicationRotationGroupInput;
+  }): Promise<CommunicationRotationGroupDTO> {
+    const trimmedName = input.name.trim();
+
+    if (trimmedName.length === 0) {
+      throw new CommunicationRotationGroupException(
+        'Rotation group name is required',
+        CommunicationRotationGroupExceptionCode.INVALID_INPUT,
+      );
+    }
+
+    const existing = await this.rotationGroupRepository.findOne({
+      where: {
+        workspaceId,
+        channelKind: input.channelKind,
+        name: trimmedName,
+      },
+    });
+
+    if (isDefined(existing)) {
+      throw new CommunicationRotationGroupException(
+        `Rotation group "${trimmedName}" already exists for ${input.channelKind}`,
+        CommunicationRotationGroupExceptionCode.DUPLICATE_ROTATION_GROUP_NAME,
+      );
+    }
+
+    const memberInputs = input.members ?? [];
+
+    await this.validateMemberInputsOrThrow({
+      workspaceId,
+      channelKind: input.channelKind,
+      members: memberInputs,
+    });
+
+    const createdGroup = await this.rotationGroupRepository.manager.transaction(
+      async (entityManager) => {
+        const groupRepo = entityManager.getRepository(
+          CommunicationRotationGroupEntity,
+        );
+        const memberRepo = entityManager.getRepository(
+          CommunicationRotationGroupMemberEntity,
+        );
+
+        const savedGroup = await groupRepo.save(
+          groupRepo.create({
+            workspaceId,
+            name: trimmedName,
+            description: input.description?.trim() || null,
+            channelKind: input.channelKind,
+            strategy:
+              input.strategy ?? CommunicationRotationStrategy.ROUND_ROBIN,
+            stickyPerRecipient: input.stickyPerRecipient ?? true,
+            failoverEnabled: input.failoverEnabled ?? true,
+            isActive: input.isActive ?? true,
+          }),
+        );
+
+        if (memberInputs.length > 0) {
+          const memberEntities = memberInputs.map((member, index) =>
+            memberRepo.create({
+              workspaceId,
+              rotationGroupId: savedGroup.id,
+              messageChannelId: member.messageChannelId,
+              position: member.position ?? index,
+              dailySendCapOverride: member.dailySendCapOverride ?? null,
+              isEnabled: member.isEnabled ?? true,
+            }),
+          );
+
+          await memberRepo.save(memberEntities);
+        }
+
+        return savedGroup;
+      },
+    );
+
+    return this.findGroupById({ workspaceId, id: createdGroup.id });
+  }
+
+  async updateGroup({
+    workspaceId,
+    input,
+  }: {
+    workspaceId: string;
+    input: UpdateCommunicationRotationGroupInput;
+  }): Promise<CommunicationRotationGroupDTO> {
+    const existingGroup = await this.rotationGroupRepository.findOne({
+      where: { id: input.id, workspaceId },
+    });
+
+    if (!isDefined(existingGroup)) {
+      throw new CommunicationRotationGroupException(
+        `Rotation group ${input.id} not found`,
+        CommunicationRotationGroupExceptionCode.ROTATION_GROUP_NOT_FOUND,
+      );
+    }
+
+    let nextName = existingGroup.name;
+
+    if (isDefined(input.name)) {
+      const trimmedName = input.name.trim();
+
+      if (trimmedName.length === 0) {
+        throw new CommunicationRotationGroupException(
+          'Rotation group name cannot be empty',
+          CommunicationRotationGroupExceptionCode.INVALID_INPUT,
+        );
+      }
+
+      if (trimmedName !== existingGroup.name) {
+        const duplicate = await this.rotationGroupRepository.findOne({
+          where: {
+            workspaceId,
+            channelKind: existingGroup.channelKind,
+            name: trimmedName,
+          },
+        });
+
+        if (isDefined(duplicate) && duplicate.id !== existingGroup.id) {
+          throw new CommunicationRotationGroupException(
+            `Rotation group "${trimmedName}" already exists for ${existingGroup.channelKind}`,
+            CommunicationRotationGroupExceptionCode.DUPLICATE_ROTATION_GROUP_NAME,
+          );
+        }
+      }
+
+      nextName = trimmedName;
+    }
+
+    if (isDefined(input.members)) {
+      await this.validateMemberInputsOrThrow({
+        workspaceId,
+        channelKind: existingGroup.channelKind,
+        members: input.members,
+      });
+    }
+
+    await this.rotationGroupRepository.manager.transaction(
+      async (entityManager) => {
+        const groupRepo = entityManager.getRepository(
+          CommunicationRotationGroupEntity,
+        );
+        const memberRepo = entityManager.getRepository(
+          CommunicationRotationGroupMemberEntity,
+        );
+
+        await groupRepo.update(
+          { id: existingGroup.id, workspaceId },
+          {
+            name: nextName,
+            ...(input.description !== undefined
+              ? { description: input.description?.trim() || null }
+              : {}),
+            ...(isDefined(input.strategy) ? { strategy: input.strategy } : {}),
+            ...(isDefined(input.stickyPerRecipient)
+              ? { stickyPerRecipient: input.stickyPerRecipient }
+              : {}),
+            ...(isDefined(input.failoverEnabled)
+              ? { failoverEnabled: input.failoverEnabled }
+              : {}),
+            ...(isDefined(input.isActive) ? { isActive: input.isActive } : {}),
+          },
+        );
+
+        if (isDefined(input.members)) {
+          await memberRepo.delete({
+            rotationGroupId: existingGroup.id,
+            workspaceId,
+          });
+
+          if (input.members.length > 0) {
+            const memberEntities = input.members.map((member, index) =>
+              memberRepo.create({
+                workspaceId,
+                rotationGroupId: existingGroup.id,
+                messageChannelId: member.messageChannelId,
+                position: member.position ?? index,
+                dailySendCapOverride: member.dailySendCapOverride ?? null,
+                isEnabled: member.isEnabled ?? true,
+              }),
+            );
+
+            await memberRepo.save(memberEntities);
+          }
+        }
+      },
+    );
+
+    return this.findGroupById({ workspaceId, id: existingGroup.id });
+  }
+
+  async deleteGroup({
+    workspaceId,
+    id,
+  }: {
+    workspaceId: string;
+    id: string;
+  }): Promise<boolean> {
+    const result = await this.rotationGroupRepository.delete({
+      id,
+      workspaceId,
+    });
+
+    if ((result.affected ?? 0) === 0) {
+      throw new CommunicationRotationGroupException(
+        `Rotation group ${id} not found`,
+        CommunicationRotationGroupExceptionCode.ROTATION_GROUP_NOT_FOUND,
+      );
+    }
+
+    return true;
+  }
+
+  async validateGroupForLaunch({
+    workspaceId,
+    rotationGroupId,
+    expectedChannelKind,
+  }: {
+    workspaceId: string;
+    rotationGroupId: string;
+    expectedChannelKind: CommunicationChannelKind;
+  }): Promise<string | null> {
+    const group = await this.rotationGroupRepository.findOne({
+      where: { id: rotationGroupId, workspaceId },
+      relations: {
+        members: {
+          messageChannel: {
+            connectedAccount: true,
+          },
+        },
+      },
+    });
+
+    if (!isDefined(group)) {
+      return `Selected rotation group no longer exists`;
+    }
+
+    if (!group.isActive) {
+      return `Rotation group "${group.name}" is paused`;
+    }
+
+    if (group.channelKind !== expectedChannelKind) {
+      return `Rotation group "${group.name}" does not match channel ${expectedChannelKind}`;
+    }
+
+    const actionKind =
+      expectedChannelKind === CommunicationChannelKind.LINKEDIN
+        ? 'LINKEDIN_DM'
+        : 'EMAIL';
+    const evaluations = await Promise.all(
+      (group.members ?? []).map((member) =>
+        this.communicationRotationService.evaluateMemberEligibility({
+          workspaceId,
+          channelKind: group.channelKind,
+          member,
+          actionKind,
+        }),
+      ),
+    );
+
+    if (!evaluations.some((entry) => entry.isHealthy)) {
+      return `Rotation group "${group.name}" has no healthy enabled accounts`;
+    }
+
+    return null;
+  }
+
+  private async validateMemberInputsOrThrow({
+    workspaceId,
+    channelKind,
+    members,
+  }: {
+    workspaceId: string;
+    channelKind: CommunicationChannelKind;
+    members: RotationGroupMemberInput[];
+  }): Promise<void> {
+    if (members.length === 0) {
+      return;
+    }
+
+    const channelIds = members.map((member) => member.messageChannelId);
+    const uniqueChannelIds = new Set(channelIds);
+
+    if (uniqueChannelIds.size !== channelIds.length) {
+      throw new CommunicationRotationGroupException(
+        'Duplicate messageChannelId in rotation group members',
+        CommunicationRotationGroupExceptionCode.DUPLICATE_MEMBER,
+      );
+    }
+
+    const channels = await this.messageChannelRepository.find({
+      where: {
+        workspaceId,
+        id: In([...uniqueChannelIds]),
+      },
+      relations: { connectedAccount: true },
+    });
+
+    if (channels.length !== uniqueChannelIds.size) {
+      throw new CommunicationRotationGroupException(
+        'One or more message channels were not found in this workspace',
+        CommunicationRotationGroupExceptionCode.INVALID_CHANNEL_FOR_GROUP,
+      );
+    }
+
+    for (const channel of channels) {
+      if (!isChannelCompatibleWithKind(channel, channelKind)) {
+        throw new CommunicationRotationGroupException(
+          `Message channel ${channel.id} (${channel.handle}) is not compatible with ${channelKind} rotation groups`,
+          CommunicationRotationGroupExceptionCode.INVALID_CHANNEL_FOR_GROUP,
+        );
+      }
+    }
+  }
+
+  private async toDTO({
+    workspaceId,
+    group,
+  }: {
+    workspaceId: string;
+    group: CommunicationRotationGroupEntity;
+  }): Promise<CommunicationRotationGroupDTO> {
+    const orderedMembers = [...(group.members ?? [])].sort((left, right) => {
+      if (left.position !== right.position) {
+        return left.position - right.position;
+      }
+
+      return left.createdAt.getTime() - right.createdAt.getTime();
+    });
+
+    const actionKind =
+      group.channelKind === CommunicationChannelKind.LINKEDIN
+        ? 'LINKEDIN_DM'
+        : 'EMAIL';
+
+    const memberDTOs: CommunicationRotationGroupMemberDTO[] = await Promise.all(
+      orderedMembers.map(async (member) => {
+        const eligibility =
+          await this.communicationRotationService.evaluateMemberEligibility({
+            workspaceId,
+            channelKind: group.channelKind,
+            member,
+            actionKind,
+          });
+        const channel = member.messageChannel;
+        const connectedAccount = channel.connectedAccount;
+
+        return {
+          id: member.id,
+          messageChannelId: member.messageChannelId,
+          connectedAccountId: channel.connectedAccountId,
+          handle: connectedAccount?.handle ?? channel.handle,
+          displayName: channel.displayName ?? connectedAccount?.name ?? null,
+          provider: connectedAccount.provider,
+          channelType: channel.type,
+          position: member.position,
+          dailySendCapOverride: member.dailySendCapOverride ?? null,
+          isEnabled: member.isEnabled,
+          isHealthy: eligibility.isHealthy,
+          healthReason: eligibility.isHealthy ? null : eligibility.reason,
+          sentToday: eligibility.sentToday,
+          effectiveDailyCap: eligibility.effectiveDailyCap,
+        };
+      }),
+    );
+
+    const activeMemberCount = memberDTOs.filter(
+      (member) => member.isEnabled && member.isHealthy,
+    ).length;
+
+    return {
+      id: group.id,
+      name: group.name,
+      description: group.description,
+      channelKind: group.channelKind,
+      strategy: group.strategy,
+      stickyPerRecipient: group.stickyPerRecipient,
+      failoverEnabled: group.failoverEnabled,
+      isActive: group.isActive,
+      members: memberDTOs,
+      activeMemberCount,
+      totalMemberCount: memberDTOs.length,
+      createdAt: group.createdAt,
+      updatedAt: group.updatedAt,
+    };
+  }
+}

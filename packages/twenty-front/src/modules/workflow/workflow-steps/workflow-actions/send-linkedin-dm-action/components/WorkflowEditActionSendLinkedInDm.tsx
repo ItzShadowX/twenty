@@ -1,10 +1,13 @@
 import { useLingui } from '@lingui/react/macro';
 import { useEffect, useMemo, useState } from 'react';
+import { doNotTranslate } from 'twenty-shared/i18n';
 import {
+  CommunicationChannelKind,
   ConnectedAccountProvider,
   StandardObjectNameSingular,
 } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
+import { IconRefresh } from 'twenty-ui/icon';
 import { useDebouncedCallback } from 'use-debounce';
 
 import { CampaignVariablePicker } from '@/activities/emails/components/CampaignVariablePicker';
@@ -12,6 +15,7 @@ import { useCampaignIdForCurrentWorkflow } from '@/activities/emails/sequence/ho
 import { FormSingleRecordPicker } from '@/object-record/record-field/ui/form-types/components/FormSingleRecordPicker';
 import { FormTextFieldInput } from '@/object-record/record-field/ui/form-types/components/FormTextFieldInput';
 import { useMyMessageChannels } from '@/settings/accounts/hooks/useMyMessageChannels';
+import { useCommunicationRotationGroups } from '@/settings/workspace/rotation-groups/hooks/useCommunicationRotationGroups';
 import { CampaignStepDelaySection } from '@/side-panel/pages/campaign-sequence/components/CampaignStepDelaySection';
 import { Select } from '@/ui/input/components/Select';
 import { GenericDropdownContentWidth } from '@/ui/layout/dropdown/constants/GenericDropdownContentWidth';
@@ -34,6 +38,8 @@ type WorkflowEditActionSendLinkedInDmProps = {
       };
 };
 
+const ROTATION_GROUP_VALUE_PREFIX = doNotTranslate('ROTATION_GROUP:');
+
 export const WorkflowEditActionSendLinkedInDm = ({
   action,
   actionOptions,
@@ -41,6 +47,8 @@ export const WorkflowEditActionSendLinkedInDm = ({
   const { t } = useLingui();
   const { isCampaignWorkflow } = useCampaignIdForCurrentWorkflow();
   const { channels: allChannels } = useMyMessageChannels();
+  const { rotationGroups: linkedInRotationGroups } =
+    useCommunicationRotationGroups(CommunicationChannelKind.LINKEDIN);
   const channels = useMemo(
     () =>
       allChannels.filter(
@@ -94,7 +102,36 @@ export const WorkflowEditActionSendLinkedInDm = ({
     updateFormData({ ...formData, [fieldName]: value });
   };
 
+  const selectedSenderValue =
+    isDefined(formData.rotationGroupId) && formData.rotationGroupId.length > 0
+      ? `${ROTATION_GROUP_VALUE_PREFIX}${formData.rotationGroupId}`
+      : formData.messageChannelId;
+
+  const handleSenderChange = (value: string) => {
+    if (value.startsWith(ROTATION_GROUP_VALUE_PREFIX)) {
+      updateFormData({
+        ...formData,
+        messageChannelId: '',
+        rotationGroupId: value.slice(ROTATION_GROUP_VALUE_PREFIX.length),
+      });
+
+      return;
+    }
+
+    updateFormData({
+      ...formData,
+      messageChannelId: value,
+      rotationGroupId: null,
+    });
+  };
+
   const channelOptions = useMemo(() => {
+    const rotationOptions = linkedInRotationGroups.map((group) => ({
+      label: `${group.name} (${t`Rotation`} · ${group.activeMemberCount}/${group.totalMemberCount})`,
+      value: `${ROTATION_GROUP_VALUE_PREFIX}${group.id}`,
+      Icon: IconRefresh,
+    }));
+
     const linkedInChannels = channels.map((channel) => {
       const handle = channel.connectedAccount?.handle ?? channel.handle;
       const baseLabel = channel.displayName
@@ -109,30 +146,30 @@ export const WorkflowEditActionSendLinkedInDm = ({
       };
     });
 
+    const allOptions = [...rotationOptions, ...linkedInChannels];
+
     const emptyOption = {
       label:
-        linkedInChannels.length > 0
-          ? t`Select a LinkedIn account`
+        allOptions.length > 0
+          ? t`Select a LinkedIn account or rotation group`
           : t`No LinkedIn account connected`,
       value: '',
     };
 
-    const selectedId = formData.messageChannelId;
-
     if (
-      isDefined(selectedId) &&
-      selectedId.length > 0 &&
-      !linkedInChannels.some((option) => option.value === selectedId)
+      isDefined(selectedSenderValue) &&
+      selectedSenderValue.length > 0 &&
+      !allOptions.some((option) => option.value === selectedSenderValue)
     ) {
       return [
         emptyOption,
-        ...linkedInChannels,
-        { label: selectedId, value: selectedId },
+        ...allOptions,
+        { label: selectedSenderValue, value: selectedSenderValue },
       ];
     }
 
-    return [emptyOption, ...linkedInChannels];
-  }, [channels, formData.messageChannelId, t]);
+    return [emptyOption, ...allOptions];
+  }, [channels, linkedInRotationGroups, selectedSenderValue, t]);
 
   const variablePicker = isCampaignWorkflow
     ? CampaignVariablePicker
@@ -165,9 +202,9 @@ export const WorkflowEditActionSendLinkedInDm = ({
           label={t`LinkedIn Account`}
           fullWidth
           disabled={actionOptions.readonly}
-          value={formData.messageChannelId}
+          value={selectedSenderValue}
           options={channelOptions}
-          onChange={(value) => handleFieldChange('messageChannelId', value)}
+          onChange={handleSenderChange}
           dropdownSideOffset={4}
           dropdownWidth={GenericDropdownContentWidth.ExtraLarge}
         />

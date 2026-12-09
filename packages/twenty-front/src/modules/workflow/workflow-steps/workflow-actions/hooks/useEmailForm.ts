@@ -21,6 +21,7 @@ export const useEmailForm = ({
 
     return {
       connectedAccountId: action.settings.input.connectedAccountId,
+      rotationGroupId: action.settings.input.rotationGroupId ?? null,
       fromHandle: action.settings.input.fromHandle ?? '',
       recipients: {
         to: inputRecipients?.to ?? '',
@@ -54,6 +55,9 @@ export const useEmailForm = ({
         ...action.settings,
         input: {
           connectedAccountId: formData.connectedAccountId,
+          ...(formData.rotationGroupId !== undefined
+            ? { rotationGroupId: formData.rotationGroupId }
+            : {}),
           fromHandle: formData.fromHandle,
           recipients: formData.recipients,
           subject: formData.subject,

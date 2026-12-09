@@ -83,6 +83,7 @@ describe('SendLinkedInConnectionWorkflowAction', () => {
     expect(output).toEqual({
       result: {
         success: true,
+        messageChannelId: '11111111-1111-4111-8111-111111111111',
         status: 'SENT',
         recipientLinkedInUrl: 'https://www.linkedin.com/in/ada-lovelace',
       },

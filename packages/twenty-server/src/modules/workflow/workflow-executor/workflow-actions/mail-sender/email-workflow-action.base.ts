@@ -1,5 +1,8 @@
 import { isNonEmptyString } from '@sniptt/guards';
-import { type EmailOperation } from 'twenty-shared/types';
+import {
+  CommunicationChannelKind,
+  type EmailOperation,
+} from 'twenty-shared/types';
 import { type WorkflowRunStepLog } from 'twenty-shared/workflow';
 
 import {
@@ -17,6 +20,7 @@ import { type ToolExecutionContext } from 'src/engine/core-modules/tool/types/to
 import { type ToolInput } from 'src/engine/core-modules/tool/types/tool-input.type';
 import { type ToolOutput } from 'src/engine/core-modules/tool/types/tool-output.type';
 import { type UserWorkspaceEntity } from 'src/engine/core-modules/user-workspace/user-workspace.entity';
+import { type CommunicationRotationService } from 'src/engine/metadata-modules/communication-rotation-group/services/communication-rotation.service';
 import { type ConnectedAccountEntity } from 'src/engine/metadata-modules/connected-account/entities/connected-account.entity';
 import { WorkspaceOrmManager } from 'src/engine/twenty-orm/workspace-orm.manager';
 import { buildSystemAuthContext } from 'src/engine/twenty-orm/utils/build-system-auth-context.util';
@@ -44,6 +48,7 @@ export abstract class EmailWorkflowActionBase extends ToolBackedWorkflowAction<W
     private readonly connectedAccountRepository: Repository<ConnectedAccountEntity>,
     private readonly userWorkspaceRepository: Repository<UserWorkspaceEntity>,
     private readonly workflowExecutionContextService: WorkflowExecutionContextService,
+    private readonly communicationRotationService?: CommunicationRotationService,
   ) {
     super(loggerName, workflowRunStepLogService);
   }
@@ -104,6 +109,43 @@ export abstract class EmailWorkflowActionBase extends ToolBackedWorkflowAction<W
     resolvedInput: WorkflowSendEmailActionInput,
     workspaceId: string,
   ): Promise<WorkflowSendEmailActionInput> {
+    if (
+      isNonEmptyString(resolvedInput.rotationGroupId) &&
+      isValidUuid(resolvedInput.rotationGroupId)
+    ) {
+      if (!this.communicationRotationService) {
+        throw new WorkflowStepExecutorException(
+          'Communication rotation service is not available',
+          WorkflowStepExecutorExceptionCode.INVALID_STEP_INPUT,
+        );
+      }
+
+      const selection = await this.communicationRotationService.selectSender({
+        workspaceId,
+        rotationGroupId: resolvedInput.rotationGroupId,
+        expectedChannelKind: CommunicationChannelKind.EMAIL,
+        actionKind: 'EMAIL',
+      });
+
+      if (selection.status !== 'SELECTED') {
+        throw new WorkflowStepExecutorException(
+          selection.reason,
+          WorkflowStepExecutorExceptionCode.INVALID_STEP_INPUT,
+        );
+      }
+
+      await this.communicationRotationService.recordSend({
+        workspaceId,
+        messageChannelId: selection.sender.messageChannelId,
+      });
+
+      return {
+        ...resolvedInput,
+        connectedAccountId: selection.sender.connectedAccountId,
+        fromHandle: selection.sender.fromAddress ?? resolvedInput.fromHandle,
+      };
+    }
+
     if (!isDefined(resolvedInput.connectedAccountId)) {
       return resolvedInput;
     }

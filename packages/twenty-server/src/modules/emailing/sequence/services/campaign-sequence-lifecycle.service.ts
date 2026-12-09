@@ -1,4 +1,4 @@
-import { forwardRef, Inject, Injectable, Logger } from '@nestjs/common';
+import { forwardRef, Inject, Injectable, Logger, Optional } from '@nestjs/common';
 
 import { msg } from '@lingui/core/macro';
 import {
@@ -8,6 +8,7 @@ import {
   type CampaignSendingSchedule,
   type CampaignSequenceDefinition,
   type CampaignStepMetrics,
+  CommunicationChannelKind,
   MessageCampaignStatus,
 } from 'twenty-shared/types';
 import {
@@ -46,6 +47,7 @@ import { InjectMessageQueue } from 'src/engine/core-modules/message-queue/decora
 import { MessageQueue } from 'src/engine/core-modules/message-queue/message-queue.constants';
 import { MessageQueueService } from 'src/engine/core-modules/message-queue/services/message-queue.service';
 import { PendingWakeUpService } from 'src/engine/core-modules/pending-wake-up/services/pending-wake-up.service';
+import { CommunicationRotationGroupMetadataService } from 'src/engine/metadata-modules/communication-rotation-group/services/communication-rotation-group-metadata.service';
 import { buildSystemAuthContext } from 'src/engine/twenty-orm/utils/build-system-auth-context.util';
 import { WorkspaceOrmManager } from 'src/engine/twenty-orm/workspace-orm.manager';
 import {
@@ -98,6 +100,8 @@ export class CampaignSequenceLifecycleService {
     @InjectMessageQueue(MessageQueue.campaignQueue)
     private readonly campaignQueueService: MessageQueueService,
     private readonly enrollmentQueueService: CampaignEnrollmentQueueService,
+    @Optional()
+    private readonly rotationGroupMetadataService?: CommunicationRotationGroupMetadataService,
   ) {}
 
   async ensureCampaignWorkflow(params: {
@@ -578,7 +582,49 @@ export class CampaignSequenceLifecycleService {
           campaign,
         });
 
-        return { recipientCount, stepCount: sequence.steps.length, issues };
+        const rotationIssues: string[] = [];
+
+        if (this.rotationGroupMetadataService) {
+          for (const step of sequence.steps) {
+            if (
+              step.type === 'SEND_EMAIL' &&
+              step.settings.senderType === 'ROTATION_GROUP' &&
+              isDefined(step.settings.rotationGroupId)
+            ) {
+              const issue =
+                await this.rotationGroupMetadataService.validateGroupForLaunch({
+                  workspaceId,
+                  rotationGroupId: step.settings.rotationGroupId,
+                  expectedChannelKind: CommunicationChannelKind.EMAIL,
+                });
+
+              if (isDefined(issue)) {
+                rotationIssues.push(`Step "${step.name}": ${issue}`);
+              }
+            } else if (
+              (step.type === 'SEND_LINKEDIN_CONNECTION' ||
+                step.type === 'SEND_LINKEDIN_DM') &&
+              isDefined(step.settings.rotationGroupId)
+            ) {
+              const issue =
+                await this.rotationGroupMetadataService.validateGroupForLaunch({
+                  workspaceId,
+                  rotationGroupId: step.settings.rotationGroupId,
+                  expectedChannelKind: CommunicationChannelKind.LINKEDIN,
+                });
+
+              if (isDefined(issue)) {
+                rotationIssues.push(`Step "${step.name}": ${issue}`);
+              }
+            }
+          }
+        }
+
+        return {
+          recipientCount,
+          stepCount: sequence.steps.length,
+          issues: [...issues, ...rotationIssues],
+        };
       } catch (error) {
         if (!(error instanceof CustomException)) {
           throw error;

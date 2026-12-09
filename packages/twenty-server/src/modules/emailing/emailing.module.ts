@@ -22,6 +22,7 @@ import { UnsubscribeTopicEntity } from 'src/engine/core-modules/emailing-domain/
 import { FileUrlModule } from 'src/engine/core-modules/file/file-url/file-url.module';
 import { MessageChannelEntity } from 'src/engine/metadata-modules/message-channel/entities/message-channel.entity';
 import { WorkspaceEntity } from 'src/engine/core-modules/workspace/workspace.entity';
+import { CommunicationRotationGroupMetadataModule } from 'src/engine/metadata-modules/communication-rotation-group/communication-rotation-group-metadata.module';
 import { MessageChannelMetadataModule } from 'src/engine/metadata-modules/message-channel/message-channel-metadata.module';
 import { PermissionsModule } from 'src/engine/permissions/permissions.module';
 import { WorkspaceManyOrAllFlatEntityMapsCacheModule } from 'src/engine/metadata-modules/flat-entity/services/workspace-many-or-all-flat-entity-maps-cache.module';
@@ -104,6 +105,7 @@ import { WorkflowRunModule } from 'src/modules/workflow/workflow-runner/workflow
     UserWorkspaceModule,
     EmailingDomainModule,
     ThrottlerModule,
+    CommunicationRotationGroupMetadataModule,
     MessageChannelMetadataModule,
     FileUrlModule,
     PermissionsModule,

@@ -8,10 +8,11 @@ import { OpenTrackingSwitch } from '@/settings/workspace/components/OpenTracking
 import { SettingsWorkspaceEmailGroupSection } from '@/settings/workspace/components/SettingsWorkspaceEmailGroupSection';
 import { SettingsWorkspaceEmailSyncSection } from '@/settings/workspace/components/SettingsWorkspaceEmailSyncSection';
 import { SettingsWorkspaceLinkedInSection } from '@/settings/workspace/components/SettingsWorkspaceLinkedInSection';
+import { SettingsWorkspaceRotationGroupsSection } from '@/settings/workspace/rotation-groups/components/SettingsWorkspaceRotationGroupsSection';
 import { SettingsPageLayout } from '@/settings/components/layout/SettingsPageLayout';
 import { SettingsTabBar } from '@/settings/components/layout/SettingsTabBar';
 import { useSettingsActiveTabId } from '@/settings/components/layout/useSettingsActiveTabId';
-import { SettingsPath } from 'twenty-shared/types';
+import { CommunicationChannelKind, SettingsPath } from 'twenty-shared/types';
 import { getSettingsPath } from 'twenty-shared/utils';
 import { Section } from 'twenty-ui/components/layout';
 import {
@@ -110,7 +111,15 @@ export const SettingsWorkspaceCommunications = () => {
     >
       <SettingsPageContainer>
         {activeTabId === SETTINGS_COMMUNICATION_TABS.TABS_IDS.LINKEDIN ? (
-          <SettingsWorkspaceLinkedInSection />
+          <>
+            <SettingsWorkspaceLinkedInSection />
+            <SettingsWorkspaceRotationGroupsSection
+              channelKind={CommunicationChannelKind.LINKEDIN}
+              sectionId={
+                SETTINGS_COMMUNICATION_SECTION_IDS.LINKEDIN_ROTATION_GROUPS
+              }
+            />
+          </>
         ) : (
           <>
             <Section.Root>
@@ -122,6 +131,12 @@ export const SettingsWorkspaceCommunications = () => {
               />
             </Section.Root>
             <SettingsWorkspaceEmailGroupSection />
+            <SettingsWorkspaceRotationGroupsSection
+              channelKind={CommunicationChannelKind.EMAIL}
+              sectionId={
+                SETTINGS_COMMUNICATION_SECTION_IDS.EMAIL_ROTATION_GROUPS
+              }
+            />
             <SettingsWorkspaceEmailSyncSection />
             <SettingsSectionAnchor
               sectionId={SETTINGS_COMMUNICATION_SECTION_IDS.BLOCKLIST}
