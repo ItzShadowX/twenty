@@ -25,5 +25,28 @@ export class RotationGroupMemberInput {
   @Field(() => Boolean, { nullable: true })
   @IsOptional()
   @IsBoolean()
+  warmupEnabled?: boolean;
+
+  @Field(() => Int, { nullable: true })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  warmupStartCap?: number | null;
+
+  @Field(() => Int, { nullable: true })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  warmupIncrement?: number | null;
+
+  @Field(() => Int, { nullable: true })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  warmupIntervalDays?: number | null;
+
+  @Field(() => Boolean, { nullable: true })
+  @IsOptional()
+  @IsBoolean()
   isEnabled?: boolean;
 }

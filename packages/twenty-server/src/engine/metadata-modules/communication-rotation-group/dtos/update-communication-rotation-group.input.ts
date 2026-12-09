@@ -1,17 +1,23 @@
-import { Field, InputType } from '@nestjs/graphql';
+import { Field, InputType, Int } from '@nestjs/graphql';
 
 import { Type } from 'class-transformer';
 import {
   IsArray,
   IsBoolean,
   IsEnum,
+  IsInt,
   IsOptional,
   IsString,
   IsUUID,
+  Max,
   MaxLength,
+  Min,
   ValidateNested,
 } from 'class-validator';
-import { CommunicationRotationStrategy } from 'twenty-shared/types';
+import {
+  CommunicationRotationStickyScope,
+  CommunicationRotationStrategy,
+} from 'twenty-shared/types';
 
 import { UUIDScalarType } from 'src/engine/api/graphql/workspace-schema-builder/graphql-types/scalars';
 import { RotationGroupMemberInput } from 'src/engine/metadata-modules/communication-rotation-group/dtos/rotation-group-member.input';
@@ -43,6 +49,29 @@ export class UpdateCommunicationRotationGroupInput {
   @IsOptional()
   @IsBoolean()
   stickyPerRecipient?: boolean;
+
+  @Field(() => CommunicationRotationStickyScope, { nullable: true })
+  @IsOptional()
+  @IsEnum(CommunicationRotationStickyScope)
+  stickyScope?: CommunicationRotationStickyScope;
+
+  @Field(() => Boolean, { nullable: true })
+  @IsOptional()
+  @IsBoolean()
+  espMatchingEnabled?: boolean;
+
+  @Field(() => Int, { nullable: true })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  bounceRateQuarantineThreshold?: number | null;
+
+  @Field(() => Int, { nullable: true })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  quarantineMinSampleSize?: number;
 
   @Field(() => Boolean, { nullable: true })
   @IsOptional()

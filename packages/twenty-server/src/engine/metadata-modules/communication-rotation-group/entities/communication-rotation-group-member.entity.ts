@@ -52,6 +52,27 @@ export class CommunicationRotationGroupMemberEntity extends WorkspaceRelatedEnti
   @Column({ type: 'integer', nullable: true })
   dailySendCapOverride: number | null;
 
+  @Column({ type: 'boolean', nullable: false, default: false })
+  warmupEnabled: boolean;
+
+  @Column({ type: 'integer', nullable: true })
+  warmupStartCap: number | null;
+
+  @Column({ type: 'integer', nullable: true })
+  warmupIncrement: number | null;
+
+  @Column({ type: 'integer', nullable: true })
+  warmupIntervalDays: number | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  warmupStartedAt: Date | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  quarantinedUntil: Date | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  quarantineReason: string | null;
+
   @Column({ type: 'boolean', nullable: false, default: true })
   isEnabled: boolean;
 

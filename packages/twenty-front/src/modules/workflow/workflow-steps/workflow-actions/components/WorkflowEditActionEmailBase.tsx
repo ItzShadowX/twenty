@@ -432,6 +432,16 @@ export const WorkflowEditActionEmailBase = ({
               value={currentCampaignSenderValue}
               options={campaignSenderOptions}
               emptyOption={{ label: t`Select sender`, value: '' }}
+              callToActionButton={{
+                onClick: () => {
+                  closeSidePanelMenu();
+                  navigate(SettingsPath.NewCommunicationRotationGroup, {
+                    channelKind: CommunicationChannelKind.EMAIL,
+                  });
+                },
+                Icon: IconRefresh,
+                text: t`New rotation group`,
+              }}
               onChange={(encoded) => {
                 if (!encoded) {
                   handleFieldsChange({

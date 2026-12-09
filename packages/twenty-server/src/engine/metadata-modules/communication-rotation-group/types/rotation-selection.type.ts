@@ -10,6 +10,8 @@ export type RotationMemberEligibilityReason =
   | 'AUTH_FAILED'
   | 'SYNC_PAUSED'
   | 'THROTTLED'
+  | 'QUARANTINED'
+  | 'ROTATION_OPTED_OUT'
   | 'OUTSIDE_ACTIVE_HOURS'
   | 'DAILY_CAP'
   | 'COOLDOWN'
@@ -22,6 +24,7 @@ export type RotationMemberEligibility = {
   retryAt: Date | null;
   sentToday: number;
   effectiveDailyCap: number | null;
+  isWarmingUp?: boolean;
 };
 
 export type SelectedRotationSender = {

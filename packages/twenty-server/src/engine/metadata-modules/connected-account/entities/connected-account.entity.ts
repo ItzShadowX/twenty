@@ -147,6 +147,9 @@ export class ConnectedAccountEntity extends WorkspaceRelatedEntity {
   })
   scope: ConnectedAccountScope;
 
+  @Column({ type: 'boolean', nullable: false, default: true })
+  allowWorkspaceRotation: boolean;
+
   @WasRemovedInUpgrade({
     upgradeCommandName: DROP_CONNECTED_ACCOUNT_VISIBILITY_UPGRADE_COMMAND_NAME,
   })

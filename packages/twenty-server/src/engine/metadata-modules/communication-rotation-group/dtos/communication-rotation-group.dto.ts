@@ -2,6 +2,7 @@ import { Field, Int, ObjectType } from '@nestjs/graphql';
 
 import {
   CommunicationChannelKind,
+  CommunicationRotationStickyScope,
   CommunicationRotationStrategy,
 } from 'twenty-shared/types';
 
@@ -27,6 +28,18 @@ export class CommunicationRotationGroupDTO {
 
   @Field(() => Boolean)
   stickyPerRecipient: boolean;
+
+  @Field(() => CommunicationRotationStickyScope)
+  stickyScope: CommunicationRotationStickyScope;
+
+  @Field(() => Boolean)
+  espMatchingEnabled: boolean;
+
+  @Field(() => Int, { nullable: true })
+  bounceRateQuarantineThreshold: number | null;
+
+  @Field(() => Int)
+  quarantineMinSampleSize: number;
 
   @Field(() => Boolean)
   failoverEnabled: boolean;

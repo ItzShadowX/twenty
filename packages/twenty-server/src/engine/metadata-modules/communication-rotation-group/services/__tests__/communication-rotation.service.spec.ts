@@ -1,10 +1,14 @@
 import {
   CommunicationChannelKind,
+  CommunicationRotationStickyScope,
   CommunicationRotationStrategy,
   ConnectedAccountProvider,
   MessageChannelType,
 } from 'twenty-shared/types';
 import { type Repository } from 'typeorm';
+
+import { computeEmailWarmupDailyCap } from 'src/engine/metadata-modules/communication-rotation-group/utils/compute-email-warmup-daily-cap.util';
+import { classifyMxHostsToEspProvider } from 'src/engine/metadata-modules/communication-rotation-group/utils/detect-recipient-esp-provider.util';
 
 import { type CacheStorageService } from 'src/engine/core-modules/cache-storage/services/cache-storage.service';
 import { EmailingDomainDriver } from 'src/engine/core-modules/emailing-domain/drivers/types/emailing-domain-driver.type';
@@ -81,7 +85,12 @@ describe('CommunicationRotationService', () => {
   let service: CommunicationRotationService;
   let rotationGroupRepository: { findOne: jest.Mock };
   let redisStore: Map<string, string>;
-  let redisClient: { get: jest.Mock; incr: jest.Mock; expire: jest.Mock };
+  let redisClient: {
+    get: jest.Mock;
+    set: jest.Mock;
+    incr: jest.Mock;
+    expire: jest.Mock;
+  };
   let cacheStore: Map<string, unknown>;
   let messagingCacheStorage: { get: jest.Mock };
 
@@ -91,6 +100,11 @@ describe('CommunicationRotationService', () => {
 
     redisClient = {
       get: jest.fn(async (key: string) => redisStore.get(key) ?? null),
+      set: jest.fn(async (key: string, value: string) => {
+        redisStore.set(key, value);
+
+        return 'OK';
+      }),
       incr: jest.fn(async (key: string) => {
         const next = (Number.parseInt(redisStore.get(key) ?? '0', 10) || 0) + 1;
 
@@ -326,5 +340,139 @@ describe('CommunicationRotationService', () => {
     });
 
     expect(result.status).toBe('DEFER');
+  });
+
+  it('pins sender by company domain when stickyScope is COMPANY_DOMAIN', async () => {
+    const memberA = makeEmailMember({
+      id: 'm-1',
+      channelId: 'ch-1',
+      accountId: 'acc-1',
+      handle: 'a@company.com',
+      position: 0,
+    });
+    const memberB = makeEmailMember({
+      id: 'm-2',
+      channelId: 'ch-2',
+      accountId: 'acc-2',
+      handle: 'b@company.com',
+      position: 1,
+    });
+
+    rotationGroupRepository.findOne.mockResolvedValue({
+      id: 'group-1',
+      workspaceId: 'ws-1',
+      name: 'Domain Sticky Email',
+      channelKind: CommunicationChannelKind.EMAIL,
+      strategy: CommunicationRotationStrategy.ROUND_ROBIN,
+      stickyPerRecipient: true,
+      stickyScope: CommunicationRotationStickyScope.COMPANY_DOMAIN,
+      espMatchingEnabled: false,
+      failoverEnabled: true,
+      isActive: true,
+      members: [memberA, memberB],
+    });
+
+    const first = await service.selectSender({
+      workspaceId: 'ws-1',
+      rotationGroupId: 'group-1',
+      expectedChannelKind: CommunicationChannelKind.EMAIL,
+      actionKind: 'EMAIL',
+      recipientEmail: 'alice@acme.com',
+    });
+    const second = await service.selectSender({
+      workspaceId: 'ws-1',
+      rotationGroupId: 'group-1',
+      expectedChannelKind: CommunicationChannelKind.EMAIL,
+      actionKind: 'EMAIL',
+      recipientEmail: 'bob@acme.com',
+    });
+
+    expect(first.status).toBe('SELECTED');
+    expect(second.status).toBe('SELECTED');
+
+    if (first.status === 'SELECTED' && second.status === 'SELECTED') {
+      expect(second.sender.messageChannelId).toBe(
+        first.sender.messageChannelId,
+      );
+    }
+  });
+
+  it('computes progressive email warm-up ramp caps and classifies ESP MX hosts', () => {
+    const start = new Date('2026-12-01T00:00:00Z');
+    const day0 = computeEmailWarmupDailyCap({
+      warmupEnabled: true,
+      warmupStartCap: 10,
+      warmupIncrement: 5,
+      warmupIntervalDays: 2,
+      warmupStartedAt: start,
+      dailySendCapOverride: 50,
+      now: start,
+    });
+    const day5 = computeEmailWarmupDailyCap({
+      warmupEnabled: true,
+      warmupStartCap: 10,
+      warmupIncrement: 5,
+      warmupIntervalDays: 2,
+      warmupStartedAt: start,
+      dailySendCapOverride: 50,
+      now: new Date('2026-12-06T00:00:00Z'),
+    });
+
+    expect(day0).toEqual({ effectiveDailyCap: 10, isWarmingUp: true });
+    expect(day5).toEqual({ effectiveDailyCap: 20, isWarmingUp: true });
+    expect(classifyMxHostsToEspProvider(['aspmx.l.google.com'])).toBe('google');
+    expect(
+      classifyMxHostsToEspProvider(['acme-com.mail.protection.outlook.com']),
+    ).toBe('microsoft');
+    expect(classifyMxHostsToEspProvider(['mail.custom.org'])).toBe('other');
+  });
+
+  it('simulates next picks without mutating Redis counters', async () => {
+    const memberA = makeEmailMember({
+      id: 'm-1',
+      channelId: 'ch-1',
+      accountId: 'acc-1',
+      handle: 'a@company.com',
+      position: 0,
+    });
+    const memberB = makeEmailMember({
+      id: 'm-2',
+      channelId: 'ch-2',
+      accountId: 'acc-2',
+      handle: 'b@company.com',
+      position: 1,
+      isEnabled: false,
+    });
+
+    rotationGroupRepository.findOne.mockResolvedValue({
+      id: 'group-1',
+      workspaceId: 'ws-1',
+      name: 'Sim Group',
+      channelKind: CommunicationChannelKind.EMAIL,
+      strategy: CommunicationRotationStrategy.ROUND_ROBIN,
+      stickyPerRecipient: true,
+      stickyScope: CommunicationRotationStickyScope.RECIPIENT,
+      espMatchingEnabled: false,
+      failoverEnabled: true,
+      isActive: true,
+      members: [memberA, memberB],
+    });
+
+    const sim = await service.simulateNextPicks({
+      workspaceId: 'ws-1',
+      rotationGroupId: 'group-1',
+      count: 3,
+    });
+
+    expect(sim.nextPicks).toHaveLength(3);
+    expect(sim.skippedMembers).toEqual([
+      {
+        messageChannelId: 'ch-2',
+        handle: 'b@company.com',
+        reason: 'DISABLED',
+        retryAt: null,
+      },
+    ]);
+    expect(redisClient.incr).not.toHaveBeenCalled();
   });
 });

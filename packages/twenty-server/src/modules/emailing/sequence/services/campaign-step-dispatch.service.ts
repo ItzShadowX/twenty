@@ -286,11 +286,15 @@ export class CampaignStepDispatchService {
       };
     }
 
-    const variables =
-      await this.campaignVariableService.buildVariablesForPerson(
+    const [personVariables, senderVariables] = await Promise.all([
+      this.campaignVariableService.buildVariablesForPerson(workspaceId, person),
+      this.campaignVariableService.buildSenderVariables({
         workspaceId,
-        person,
-      );
+        messageChannelId: resolvedSender?.messageChannelId,
+        connectedAccountId: effectiveStep.settings.connectedAccountId,
+      }),
+    ]);
+    const variables = { ...personVariables, ...senderVariables };
     const parentThreadRef = step.settings.replyToPreviousStepId
       ? enrollment.context?.stepThreads?.[step.settings.replyToPreviousStepId]
       : undefined;
@@ -396,11 +400,14 @@ export class CampaignStepDispatchService {
       };
     }
 
-    const variables =
-      await this.campaignVariableService.buildVariablesForPerson(
+    const [personVariables, senderVariables] = await Promise.all([
+      this.campaignVariableService.buildVariablesForPerson(workspaceId, person),
+      this.campaignVariableService.buildSenderVariables({
         workspaceId,
-        person,
-      );
+        messageChannelId,
+      }),
+    ]);
+    const variables = { ...personVariables, ...senderVariables };
     const renderedNote = isNonEmptyString(step.settings.noteTemplate)
       ? renderCampaignTemplate(step.settings.noteTemplate, variables, {
           escapeValues: false,
@@ -582,11 +589,14 @@ export class CampaignStepDispatchService {
       };
     }
 
-    const variables =
-      await this.campaignVariableService.buildVariablesForPerson(
+    const [personVariables, senderVariables] = await Promise.all([
+      this.campaignVariableService.buildVariablesForPerson(workspaceId, person),
+      this.campaignVariableService.buildSenderVariables({
         workspaceId,
-        person,
-      );
+        messageChannelId,
+      }),
+    ]);
+    const variables = { ...personVariables, ...senderVariables };
     const renderedBody = renderCampaignTemplate(
       step.settings.bodyTemplate,
       variables,

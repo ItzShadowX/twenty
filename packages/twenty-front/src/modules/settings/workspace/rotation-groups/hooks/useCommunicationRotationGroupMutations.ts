@@ -1,10 +1,12 @@
 import { useMutation } from '@apollo/client/react';
 
 import {
+  CLEAR_ROTATION_GROUP_MEMBER_QUARANTINE,
   CREATE_COMMUNICATION_ROTATION_GROUP,
   DELETE_COMMUNICATION_ROTATION_GROUP,
   GET_COMMUNICATION_ROTATION_GROUPS,
   UPDATE_COMMUNICATION_ROTATION_GROUP,
+  UPDATE_CONNECTED_ACCOUNT_ROTATION_OPT_IN,
 } from '@/settings/workspace/rotation-groups/graphql/communicationRotationGroupOperations';
 import {
   type CommunicationRotationGroup,
@@ -34,14 +36,40 @@ export const useCommunicationRotationGroupMutations = () => {
     refetchQueries: [GET_COMMUNICATION_ROTATION_GROUPS],
   });
 
+  const [clearQuarantineMutation, { loading: clearingQuarantine }] =
+    useMutation<
+      { clearRotationGroupMemberQuarantine: boolean },
+      { memberId: string }
+    >(CLEAR_ROTATION_GROUP_MEMBER_QUARANTINE, {
+      refetchQueries: [GET_COMMUNICATION_ROTATION_GROUPS],
+    });
+
+  const [updateOptInMutation, { loading: updatingOptIn }] = useMutation<
+    { updateConnectedAccountRotationOptIn: boolean },
+    { connectedAccountId: string; allowWorkspaceRotation: boolean }
+  >(UPDATE_CONNECTED_ACCOUNT_ROTATION_OPT_IN, {
+    refetchQueries: [GET_COMMUNICATION_ROTATION_GROUPS],
+  });
+
   return {
     createRotationGroup: (input: CreateCommunicationRotationGroupInput) =>
       createMutation({ variables: { input } }),
     updateRotationGroup: (input: UpdateCommunicationRotationGroupInput) =>
       updateMutation({ variables: { input } }),
     deleteRotationGroup: (id: string) => deleteMutation({ variables: { id } }),
+    clearMemberQuarantine: (memberId: string) =>
+      clearQuarantineMutation({ variables: { memberId } }),
+    updateConnectedAccountRotationOptIn: (
+      connectedAccountId: string,
+      allowWorkspaceRotation: boolean,
+    ) =>
+      updateOptInMutation({
+        variables: { connectedAccountId, allowWorkspaceRotation },
+      }),
     creating,
     updating,
     deleting,
+    clearingQuarantine,
+    updatingOptIn,
   };
 };

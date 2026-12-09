@@ -89,6 +89,7 @@ export { CommandMenuItemViewType } from './CommandMenuItemViewType';
 export {
   CommunicationChannelKind,
   CommunicationRotationStrategy,
+  CommunicationRotationStickyScope,
 } from './CommunicationRotationGroup';
 export type { ActorMetadata } from './composite-types/actor.composite-type';
 export {

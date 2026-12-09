@@ -4,6 +4,7 @@ import { doNotTranslate } from 'twenty-shared/i18n';
 import {
   CommunicationChannelKind,
   ConnectedAccountProvider,
+  SettingsPath,
   StandardObjectNameSingular,
 } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
@@ -22,6 +23,8 @@ import { GenericDropdownContentWidth } from '@/ui/layout/dropdown/constants/Gene
 import { type WorkflowSendLinkedInDmAction } from '@/workflow/types/Workflow';
 import { WorkflowStepBody } from '@/workflow/workflow-steps/components/WorkflowStepBody';
 import { WorkflowStepFooter } from '@/workflow/workflow-steps/components/WorkflowStepFooter';
+import { useSidePanelMenu } from '@/side-panel/hooks/useSidePanelMenu';
+import { useNavigateSettings } from '~/hooks/useNavigateSettings';
 import { WorkflowVariablePicker } from '@/workflow/workflow-variables/components/WorkflowVariablePicker';
 
 type SendLinkedInDmFormData = WorkflowSendLinkedInDmAction['settings']['input'];
@@ -45,6 +48,8 @@ export const WorkflowEditActionSendLinkedInDm = ({
   actionOptions,
 }: WorkflowEditActionSendLinkedInDmProps) => {
   const { t } = useLingui();
+  const navigateSettings = useNavigateSettings();
+  const { closeSidePanelMenu } = useSidePanelMenu();
   const { isCampaignWorkflow } = useCampaignIdForCurrentWorkflow();
   const { channels: allChannels } = useMyMessageChannels();
   const { rotationGroups: linkedInRotationGroups } =
@@ -205,6 +210,16 @@ export const WorkflowEditActionSendLinkedInDm = ({
           value={selectedSenderValue}
           options={channelOptions}
           onChange={handleSenderChange}
+          callToActionButton={{
+            onClick: () => {
+              closeSidePanelMenu();
+              navigateSettings(SettingsPath.NewCommunicationRotationGroup, {
+                channelKind: CommunicationChannelKind.LINKEDIN,
+              });
+            },
+            Icon: IconRefresh,
+            text: t`New rotation group`,
+          }}
           dropdownSideOffset={4}
           dropdownWidth={GenericDropdownContentWidth.ExtraLarge}
         />

@@ -479,6 +479,7 @@ export class CampaignSequenceExecutionService {
               step,
               rotationGroupId,
               context,
+              recipientEmail: person.emails?.primaryEmail ?? null,
               now,
             });
 
@@ -1127,12 +1128,14 @@ export class CampaignSequenceExecutionService {
     step,
     rotationGroupId,
     context,
+    recipientEmail,
     now,
   }: {
     workspaceId: string;
     step: CampaignStep;
     rotationGroupId: string;
     context: CampaignEnrollmentContext;
+    recipientEmail?: string | null;
     now: Date;
   }): Promise<
     | { status: 'SELECTED'; sender: CampaignEnrollmentAssignedSender }
@@ -1178,6 +1181,7 @@ export class CampaignSequenceExecutionService {
       expectedChannelKind,
       actionKind,
       stickySender,
+      recipientEmail,
       now,
     });
   }

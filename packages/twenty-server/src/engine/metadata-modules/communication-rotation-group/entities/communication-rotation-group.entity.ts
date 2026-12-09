@@ -2,6 +2,7 @@ import { registerEnumType } from '@nestjs/graphql';
 
 import {
   CommunicationChannelKind,
+  CommunicationRotationStickyScope,
   CommunicationRotationStrategy,
 } from 'twenty-shared/types';
 import {
@@ -24,6 +25,10 @@ registerEnumType(CommunicationChannelKind, {
 
 registerEnumType(CommunicationRotationStrategy, {
   name: 'CommunicationRotationStrategy',
+});
+
+registerEnumType(CommunicationRotationStickyScope, {
+  name: 'CommunicationRotationStickyScope',
 });
 
 @Entity({ name: 'communicationRotationGroup', schema: 'core' })
@@ -61,6 +66,22 @@ export class CommunicationRotationGroupEntity extends WorkspaceRelatedEntity {
 
   @Column({ type: 'boolean', nullable: false, default: true })
   stickyPerRecipient: boolean;
+
+  @Column({
+    type: 'varchar',
+    nullable: false,
+    default: CommunicationRotationStickyScope.RECIPIENT,
+  })
+  stickyScope: CommunicationRotationStickyScope;
+
+  @Column({ type: 'boolean', nullable: false, default: false })
+  espMatchingEnabled: boolean;
+
+  @Column({ type: 'integer', nullable: true, default: 5 })
+  bounceRateQuarantineThreshold: number | null;
+
+  @Column({ type: 'integer', nullable: false, default: 20 })
+  quarantineMinSampleSize: number;
 
   @Column({ type: 'boolean', nullable: false, default: true })
   failoverEnabled: boolean;

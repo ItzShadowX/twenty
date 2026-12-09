@@ -120,11 +120,17 @@ export abstract class EmailWorkflowActionBase extends ToolBackedWorkflowAction<W
         );
       }
 
+      const recipientEmail =
+        typeof resolvedInput.recipients?.to === 'string'
+          ? resolvedInput.recipients.to.split(',')[0]?.trim() || null
+          : null;
+
       const selection = await this.communicationRotationService.selectSender({
         workspaceId,
         rotationGroupId: resolvedInput.rotationGroupId,
         expectedChannelKind: CommunicationChannelKind.EMAIL,
         actionKind: 'EMAIL',
+        recipientEmail,
       });
 
       if (selection.status !== 'SELECTED') {
@@ -139,10 +145,30 @@ export abstract class EmailWorkflowActionBase extends ToolBackedWorkflowAction<W
         messageChannelId: selection.sender.messageChannelId,
       });
 
+      const fromAddress =
+        selection.sender.fromAddress ?? resolvedInput.fromHandle ?? '';
+      const senderAccount = await this.connectedAccountRepository.findOne({
+        where: { id: selection.sender.connectedAccountId, workspaceId },
+      });
+      const displayName = (senderAccount?.name ?? fromAddress).trim();
+      const [firstName = '', ...restName] = displayName.split(/\s+/);
+      const lastName = restName.join(' ');
+      const applySenderTokens = (text: string | undefined): string | undefined =>
+        typeof text === 'string'
+          ? text
+              .replace(/\{\{\s*sender\.displayName\s*\}\}/g, displayName)
+              .replace(/\{\{\s*sender\.firstName\s*\}\}/g, firstName)
+              .replace(/\{\{\s*sender\.lastName\s*\}\}/g, lastName)
+              .replace(/\{\{\s*sender\.email\s*\}\}/g, fromAddress)
+              .replace(/\{\{\s*sender\.handle\s*\}\}/g, fromAddress)
+          : text;
+
       return {
         ...resolvedInput,
         connectedAccountId: selection.sender.connectedAccountId,
-        fromHandle: selection.sender.fromAddress ?? resolvedInput.fromHandle,
+        fromHandle: fromAddress,
+        subject: applySenderTokens(resolvedInput.subject),
+        body: applySenderTokens(resolvedInput.body),
       };
     }
 

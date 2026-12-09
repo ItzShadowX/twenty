@@ -1,14 +1,19 @@
+import { promises as dnsPromises } from 'dns';
+
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 
 import {
   CommunicationChannelKind,
+  CommunicationRotationStickyScope,
   CommunicationRotationStrategy,
+  ConnectedAccountProvider,
   EmailOperation,
   MessageChannelType,
 } from 'twenty-shared/types';
 import {
   canConnectedAccountPerformEmailOperation,
+  getDomainFromEmail,
   isDefined,
   isPlainObject,
 } from 'twenty-shared/utils';
@@ -28,6 +33,11 @@ import {
   type RotationSelectionResult,
   type SelectedRotationSender,
 } from 'src/engine/metadata-modules/communication-rotation-group/types/rotation-selection.type';
+import { computeEmailWarmupDailyCap } from 'src/engine/metadata-modules/communication-rotation-group/utils/compute-email-warmup-daily-cap.util';
+import {
+  classifyMxHostsToEspProvider,
+  type EspProviderHint,
+} from 'src/engine/metadata-modules/communication-rotation-group/utils/detect-recipient-esp-provider.util';
 import {
   buildResolvedSenderFromChannel,
   isChannelCompatibleWithKind,
@@ -47,7 +57,9 @@ import {
   isWithinLinkedInActiveHours,
 } from 'src/modules/messaging/linkedin/services/linkedin-safety-guard.service';
 
-const TWO_DAYS_SECONDS = 2 * 24 * 60 * 60;
+const ONE_DAY_SECONDS = 24 * 60 * 60;
+const TWO_DAYS_SECONDS = 2 * ONE_DAY_SECONDS;
+const THIRTY_DAYS_SECONDS = 30 * ONE_DAY_SECONDS;
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 
 const getDateBucketKey = (timezone = 'UTC', now: Date = new Date()): string => {
@@ -74,8 +86,8 @@ const getDateBucketKey = (timezone = 'UTC', now: Date = new Date()): string => {
   return now.toISOString().slice(0, 10);
 };
 
-const computeNextUtcMidnight = (now: Date): Date => {
-  const next = new Date(
+const computeNextUtcMidnight = (now: Date): Date =>
+  new Date(
     Date.UTC(
       now.getUTCFullYear(),
       now.getUTCMonth(),
@@ -86,9 +98,6 @@ const computeNextUtcMidnight = (now: Date): Date => {
       0,
     ),
   );
-
-  return next;
-};
 
 type EvaluatedMember = {
   member: CommunicationRotationGroupMemberEntity;
@@ -107,6 +116,9 @@ export class CommunicationRotationService {
     @Optional()
     @InjectCacheStorage(CacheStorageNamespace.ModuleMessaging)
     private readonly messagingCacheStorage?: CacheStorageService,
+    @Optional()
+    @InjectRepository(CommunicationRotationGroupMemberEntity)
+    private readonly rotationGroupMemberRepository?: Repository<CommunicationRotationGroupMemberEntity>,
   ) {}
 
   async selectSender({
@@ -115,6 +127,7 @@ export class CommunicationRotationService {
     expectedChannelKind,
     actionKind,
     stickySender,
+    recipientEmail,
     now = new Date(),
   }: {
     workspaceId: string;
@@ -122,6 +135,7 @@ export class CommunicationRotationService {
     expectedChannelKind: CommunicationChannelKind;
     actionKind: RotationActionKind;
     stickySender?: SelectedRotationSender | null;
+    recipientEmail?: string | null;
     now?: Date;
   }): Promise<RotationSelectionResult> {
     const group = await this.rotationGroupRepository.findOne({
@@ -156,13 +170,7 @@ export class CommunicationRotationService {
       };
     }
 
-    const orderedMembers = [...(group.members ?? [])].sort((left, right) => {
-      if (left.position !== right.position) {
-        return left.position - right.position;
-      }
-
-      return left.createdAt.getTime() - right.createdAt.getTime();
-    });
+    const orderedMembers = this.sortMembers(group.members ?? []);
 
     if (orderedMembers.length === 0) {
       return {
@@ -184,10 +192,29 @@ export class CommunicationRotationService {
       })),
     );
 
-    if (group.stickyPerRecipient && isDefined(stickySender)) {
+    const recipientDomain = isDefined(recipientEmail)
+      ? (getDomainFromEmail(recipientEmail)?.toLowerCase() ?? null)
+      : null;
+
+    let effectiveStickyChannelId: string | null =
+      stickySender?.messageChannelId ?? null;
+
+    if (
+      !isDefined(effectiveStickyChannelId) &&
+      group.stickyPerRecipient &&
+      group.stickyScope === CommunicationRotationStickyScope.COMPANY_DOMAIN &&
+      isDefined(recipientDomain)
+    ) {
+      effectiveStickyChannelId = await this.readDomainStickyChannelId({
+        workspaceId,
+        rotationGroupId: group.id,
+        recipientDomain,
+      });
+    }
+
+    if (group.stickyPerRecipient && isDefined(effectiveStickyChannelId)) {
       const stickyEntry = evaluatedMembers.find(
-        (entry) =>
-          entry.member.messageChannelId === stickySender.messageChannelId,
+        (entry) => entry.member.messageChannelId === effectiveStickyChannelId,
       );
 
       if (isDefined(stickyEntry)) {
@@ -246,19 +273,253 @@ export class CommunicationRotationService {
       };
     }
 
+    let candidatePool = evaluatedMembers;
+    let eligiblePool = eligibleMembers;
+
+    if (
+      group.channelKind === CommunicationChannelKind.EMAIL &&
+      group.espMatchingEnabled &&
+      isDefined(recipientDomain)
+    ) {
+      const espProvider = await this.resolveRecipientEspProvider(recipientDomain);
+      const espMatched = this.filterMembersByEspProvider(
+        eligibleMembers,
+        espProvider,
+      );
+
+      if (espMatched.length > 0) {
+        const espMatchedIds = new Set(espMatched.map((entry) => entry.member.id));
+
+        eligiblePool = espMatched;
+        candidatePool = evaluatedMembers.map((entry) =>
+          espMatchedIds.has(entry.member.id)
+            ? entry
+            : {
+                ...entry,
+                eligibility: { ...entry.eligibility, eligible: false },
+              },
+        );
+      }
+    }
+
     const chosen =
       group.strategy === CommunicationRotationStrategy.LEAST_USED_TODAY
-        ? this.pickLeastUsedMember(eligibleMembers)
+        ? this.pickLeastUsedMember(eligiblePool)
         : await this.pickRoundRobinMember({
             workspaceId,
             rotationGroupId: group.id,
-            orderedMembers: evaluatedMembers,
+            orderedMembers: candidatePool,
           });
+
+    const resolvedSender = buildResolvedSenderFromChannel(
+      chosen.member.messageChannel,
+    );
+
+    if (
+      group.stickyPerRecipient &&
+      group.stickyScope === CommunicationRotationStickyScope.COMPANY_DOMAIN &&
+      isDefined(recipientDomain)
+    ) {
+      await this.writeDomainStickyChannelId({
+        workspaceId,
+        rotationGroupId: group.id,
+        recipientDomain,
+        messageChannelId: resolvedSender.messageChannelId,
+      });
+    }
 
     return {
       status: 'SELECTED',
-      sender: buildResolvedSenderFromChannel(chosen.member.messageChannel),
+      sender: resolvedSender,
     };
+  }
+
+  async simulateNextPicks({
+    workspaceId,
+    rotationGroupId,
+    count = 5,
+    recipientEmail,
+    now = new Date(),
+  }: {
+    workspaceId: string;
+    rotationGroupId: string;
+    count?: number;
+    recipientEmail?: string | null;
+    now?: Date;
+  }): Promise<{
+    matchedEspProvider: string | null;
+    nextPicks: Array<{
+      pickNumber: number;
+      messageChannelId: string;
+      handle: string;
+      displayName: string | null;
+      provider: ConnectedAccountProvider;
+      sentToday: number;
+      effectiveDailyCap: number | null;
+    }>;
+    skippedMembers: Array<{
+      messageChannelId: string;
+      handle: string;
+      reason: string;
+      retryAt: Date | null;
+    }>;
+  }> {
+    const group = await this.rotationGroupRepository.findOne({
+      where: { id: rotationGroupId, workspaceId },
+      relations: {
+        members: {
+          messageChannel: {
+            connectedAccount: true,
+          },
+        },
+      },
+    });
+
+    if (!isDefined(group)) {
+      return { matchedEspProvider: null, nextPicks: [], skippedMembers: [] };
+    }
+
+    const orderedMembers = this.sortMembers(group.members ?? []);
+    const actionKind: RotationActionKind =
+      group.channelKind === CommunicationChannelKind.LINKEDIN
+        ? 'LINKEDIN_DM'
+        : 'EMAIL';
+
+    const evaluatedMembers: EvaluatedMember[] = await Promise.all(
+      orderedMembers.map(async (member) => ({
+        member,
+        eligibility: await this.evaluateMemberEligibility({
+          workspaceId,
+          channelKind: group.channelKind,
+          member,
+          actionKind,
+          now,
+        }),
+      })),
+    );
+
+    const skippedMembers = evaluatedMembers
+      .filter((entry) => !entry.eligibility.eligible)
+      .map((entry) => ({
+        messageChannelId: entry.member.messageChannelId,
+        handle:
+          entry.member.messageChannel?.connectedAccount?.handle ??
+          entry.member.messageChannel?.handle ??
+          entry.member.messageChannelId,
+        reason: entry.eligibility.reason,
+        retryAt: entry.eligibility.retryAt,
+      }));
+
+    let eligible = evaluatedMembers.filter((entry) => entry.eligibility.eligible);
+    let matchedEspProvider: string | null = null;
+
+    const recipientDomain = isDefined(recipientEmail)
+      ? (getDomainFromEmail(recipientEmail)?.toLowerCase() ?? null)
+      : null;
+
+    if (
+      group.channelKind === CommunicationChannelKind.EMAIL &&
+      group.espMatchingEnabled &&
+      isDefined(recipientDomain)
+    ) {
+      const espProvider = await this.resolveRecipientEspProvider(recipientDomain);
+
+      matchedEspProvider = espProvider;
+      const espMatched = this.filterMembersByEspProvider(eligible, espProvider);
+
+      if (espMatched.length > 0) {
+        eligible = espMatched;
+      }
+    }
+
+    if (eligible.length === 0) {
+      return { matchedEspProvider, nextPicks: [], skippedMembers };
+    }
+
+    const clampedCount = Math.max(1, Math.min(20, count));
+    const simulatedCounts = new Map(
+      eligible.map((entry) => [entry.member.id, entry.eligibility.sentToday]),
+    );
+
+    let simulatedCursor = 0;
+
+    if (group.strategy === CommunicationRotationStrategy.ROUND_ROBIN) {
+      try {
+        const rawCursor = await this.redisClientService
+          .getClient()
+          .get(`rotation-group:${workspaceId}:${group.id}:cursor`);
+
+        simulatedCursor = Number.parseInt(rawCursor ?? '0', 10) || 0;
+      } catch {
+        simulatedCursor = 0;
+      }
+    }
+
+    const nextPicks: Array<{
+      pickNumber: number;
+      messageChannelId: string;
+      handle: string;
+      displayName: string | null;
+      provider: ConnectedAccountProvider;
+      sentToday: number;
+      effectiveDailyCap: number | null;
+    }> = [];
+
+    for (let step = 0; step < clampedCount; step++) {
+      const availableForStep = eligible.filter((entry) => {
+        const currentSent = simulatedCounts.get(entry.member.id) ?? 0;
+
+        return (
+          !isDefined(entry.eligibility.effectiveDailyCap) ||
+          currentSent < entry.eligibility.effectiveDailyCap
+        );
+      });
+
+      if (availableForStep.length === 0) {
+        break;
+      }
+
+      const chosen =
+        group.strategy === CommunicationRotationStrategy.LEAST_USED_TODAY
+          ? [...availableForStep].sort((left, right) => {
+              const leftSent = simulatedCounts.get(left.member.id) ?? 0;
+              const rightSent = simulatedCounts.get(right.member.id) ?? 0;
+              const leftRatio = isDefined(left.eligibility.effectiveDailyCap)
+                ? leftSent / Math.max(1, left.eligibility.effectiveDailyCap)
+                : leftSent;
+              const rightRatio = isDefined(right.eligibility.effectiveDailyCap)
+                ? rightSent / Math.max(1, right.eligibility.effectiveDailyCap)
+                : rightSent;
+
+              if (leftRatio !== rightRatio) {
+                return leftRatio - rightRatio;
+              }
+
+              return left.member.position - right.member.position;
+            })[0]
+          : availableForStep[simulatedCursor++ % availableForStep.length];
+
+      const currentSent = simulatedCounts.get(chosen.member.id) ?? 0;
+
+      nextPicks.push({
+        pickNumber: step + 1,
+        messageChannelId: chosen.member.messageChannelId,
+        handle:
+          chosen.member.messageChannel.connectedAccount?.handle ??
+          chosen.member.messageChannel.handle,
+        displayName:
+          chosen.member.messageChannel.displayName ??
+          chosen.member.messageChannel.connectedAccount?.name ??
+          null,
+        provider: chosen.member.messageChannel.connectedAccount.provider,
+        sentToday: currentSent,
+        effectiveDailyCap: chosen.eligibility.effectiveDailyCap,
+      });
+
+      simulatedCounts.set(chosen.member.id, currentSent + 1);
+    }
+
+    return { matchedEspProvider, nextPicks, skippedMembers };
   }
 
   async recordSend({
@@ -286,6 +547,125 @@ export class CommunicationRotationService {
         }`,
       );
     }
+  }
+
+  // Rolling 24h circuit-breaker: quarantines a member when hard-bounce rate crosses its group's threshold or on spam complaint.
+  async recordDeliveryFeedback({
+    workspaceId,
+    senderKey,
+    outcome,
+    now = new Date(),
+  }: {
+    workspaceId: string;
+    senderKey: string;
+    outcome: 'BOUNCED' | 'COMPLAINED';
+    now?: Date;
+  }): Promise<void> {
+    if (!this.rotationGroupMemberRepository) {
+      return;
+    }
+
+    const dateKey = getDateBucketKey('UTC', now);
+    const bounceKey = `rotation-group:feedback:${workspaceId}:${senderKey}:${outcome.toLowerCase()}:${dateKey}`;
+    const pacerKey = `campaign:pacer:${workspaceId}:${senderKey}:daily:${dateKey}`;
+
+    let failureCount = 1;
+    let sentToday = 0;
+
+    try {
+      const client = this.redisClientService.getClient();
+
+      failureCount = await client.incr(bounceKey);
+      if (failureCount === 1) {
+        await client.expire(bounceKey, TWO_DAYS_SECONDS);
+      }
+
+      const pacerRaw = await client.get(pacerKey);
+
+      sentToday = Number.parseInt(pacerRaw ?? '0', 10) || 0;
+    } catch {
+      return;
+    }
+
+    const members = await this.rotationGroupMemberRepository.find({
+      where: { workspaceId, isEnabled: true },
+      relations: {
+        rotationGroup: true,
+        messageChannel: { connectedAccount: true },
+      },
+    });
+
+    const matchingMembers = members.filter((member) => {
+      if (!isDefined(member.messageChannel?.connectedAccount)) {
+        return false;
+      }
+
+      return (
+        buildResolvedSenderFromChannel(member.messageChannel).senderKey ===
+        senderKey
+      );
+    });
+
+    const quarantineUntil = new Date(now.getTime() + ONE_DAY_MS);
+
+    for (const member of matchingMembers) {
+      const group = member.rotationGroup;
+
+      if (!isDefined(group)) {
+        continue;
+      }
+
+      if (outcome === 'COMPLAINED') {
+        await this.rotationGroupMemberRepository.update(
+          { id: member.id, workspaceId },
+          {
+            quarantinedUntil: quarantineUntil,
+            quarantineReason: 'Spam complaint detected (auto-quarantined 24h)',
+          },
+        );
+        continue;
+      }
+
+      const threshold = group.bounceRateQuarantineThreshold;
+      const minSamples = Math.max(1, group.quarantineMinSampleSize ?? 20);
+      const denominator = Math.max(sentToday, failureCount);
+
+      if (
+        isDefined(threshold) &&
+        threshold > 0 &&
+        denominator >= minSamples &&
+        (failureCount / denominator) * 100 >= threshold
+      ) {
+        const pct = Math.round((failureCount / denominator) * 1000) / 10;
+
+        await this.rotationGroupMemberRepository.update(
+          { id: member.id, workspaceId },
+          {
+            quarantinedUntil: quarantineUntil,
+            quarantineReason: `Bounce rate ${pct}% exceeded ${threshold}% threshold (${failureCount}/${denominator})`,
+          },
+        );
+      }
+    }
+  }
+
+  async clearMemberQuarantine({
+    workspaceId,
+    memberId,
+  }: {
+    workspaceId: string;
+    memberId: string;
+  }): Promise<boolean> {
+    if (!this.rotationGroupMemberRepository) {
+      return false;
+    }
+
+    const result = await this.rotationGroupMemberRepository.update(
+      { id: memberId, workspaceId },
+      { quarantinedUntil: null, quarantineReason: null },
+    );
+
+    return (result.affected ?? 0) > 0;
   }
 
   async evaluateMemberEligibility({
@@ -348,6 +728,34 @@ export class CommunicationRotationService {
       };
     }
 
+    if (
+      connectedAccount.scope === 'USER' &&
+      connectedAccount.allowWorkspaceRotation === false
+    ) {
+      return {
+        eligible: false,
+        isHealthy: false,
+        reason: 'ROTATION_OPTED_OUT',
+        retryAt: null,
+        sentToday: 0,
+        effectiveDailyCap: member.dailySendCapOverride ?? null,
+      };
+    }
+
+    if (
+      isDefined(member.quarantinedUntil) &&
+      member.quarantinedUntil.getTime() > now.getTime()
+    ) {
+      return {
+        eligible: false,
+        isHealthy: false,
+        reason: 'QUARANTINED',
+        retryAt: member.quarantinedUntil,
+        sentToday: 0,
+        effectiveDailyCap: member.dailySendCapOverride ?? null,
+      };
+    }
+
     if (!isChannelCompatibleWithKind(channel, channelKind)) {
       return {
         eligible: false,
@@ -399,6 +807,124 @@ export class CommunicationRotationService {
     };
   }
 
+  private sortMembers(
+    members: CommunicationRotationGroupMemberEntity[],
+  ): CommunicationRotationGroupMemberEntity[] {
+    return [...members].sort((left, right) => {
+      if (left.position !== right.position) {
+        return left.position - right.position;
+      }
+
+      return left.createdAt.getTime() - right.createdAt.getTime();
+    });
+  }
+
+  private filterMembersByEspProvider(
+    members: EvaluatedMember[],
+    espProvider: EspProviderHint,
+  ): EvaluatedMember[] {
+    if (espProvider === 'google') {
+      return members.filter(
+        (entry) =>
+          entry.member.messageChannel.connectedAccount.provider ===
+          ConnectedAccountProvider.GOOGLE,
+      );
+    }
+
+    if (espProvider === 'microsoft') {
+      return members.filter(
+        (entry) =>
+          entry.member.messageChannel.connectedAccount.provider ===
+          ConnectedAccountProvider.MICROSOFT,
+      );
+    }
+
+    return [];
+  }
+
+  private async resolveRecipientEspProvider(
+    recipientDomain: string,
+  ): Promise<EspProviderHint> {
+    const cacheKey = `rotation-group:mx-provider:${recipientDomain}`;
+
+    try {
+      const cached = await this.redisClientService.getClient().get(cacheKey);
+
+      if (cached === 'google' || cached === 'microsoft' || cached === 'other') {
+        return cached;
+      }
+    } catch {
+      // Proceed to DNS lookup
+    }
+
+    let provider: EspProviderHint = 'other';
+
+    try {
+      const mxRecords = await dnsPromises.resolveMx(recipientDomain);
+
+      provider = classifyMxHostsToEspProvider(
+        mxRecords.map((record) => record.exchange),
+      );
+    } catch {
+      provider = 'other';
+    }
+
+    try {
+      await this.redisClientService
+        .getClient()
+        .set(cacheKey, provider, 'EX', ONE_DAY_SECONDS);
+    } catch {
+      // Non-fatal cache write error
+    }
+
+    return provider;
+  }
+
+  private async readDomainStickyChannelId({
+    workspaceId,
+    rotationGroupId,
+    recipientDomain,
+  }: {
+    workspaceId: string;
+    rotationGroupId: string;
+    recipientDomain: string;
+  }): Promise<string | null> {
+    try {
+      return await this.redisClientService
+        .getClient()
+        .get(
+          `rotation-group:domain-sticky:${workspaceId}:${rotationGroupId}:${recipientDomain}`,
+        );
+    } catch {
+      return null;
+    }
+  }
+
+  private async writeDomainStickyChannelId({
+    workspaceId,
+    rotationGroupId,
+    recipientDomain,
+    messageChannelId,
+  }: {
+    workspaceId: string;
+    rotationGroupId: string;
+    recipientDomain: string;
+    messageChannelId: string;
+  }): Promise<void> {
+    try {
+      await this.redisClientService
+        .getClient()
+        .set(
+          `rotation-group:domain-sticky:${workspaceId}:${rotationGroupId}:${recipientDomain}`,
+          messageChannelId,
+          'EX',
+          THIRTY_DAYS_SECONDS,
+        );
+    } catch {
+      // Non-fatal
+    }
+  }
+
   private async evaluateEmailMember({
     workspaceId,
     member,
@@ -448,7 +974,15 @@ export class CommunicationRotationService {
       senderKey: sender.senderKey,
       now,
     });
-    const effectiveDailyCap = member.dailySendCapOverride ?? null;
+    const { effectiveDailyCap, isWarmingUp } = computeEmailWarmupDailyCap({
+      warmupEnabled: member.warmupEnabled ?? false,
+      warmupStartCap: member.warmupStartCap,
+      warmupIncrement: member.warmupIncrement,
+      warmupIntervalDays: member.warmupIntervalDays,
+      warmupStartedAt: member.warmupStartedAt ?? member.createdAt,
+      dailySendCapOverride: member.dailySendCapOverride,
+      now,
+    });
 
     if (isDefined(effectiveDailyCap) && sentToday >= effectiveDailyCap) {
       return {
@@ -458,6 +992,7 @@ export class CommunicationRotationService {
         retryAt: computeNextUtcMidnight(now),
         sentToday,
         effectiveDailyCap,
+        isWarmingUp,
       };
     }
 
@@ -468,6 +1003,7 @@ export class CommunicationRotationService {
       retryAt: null,
       sentToday,
       effectiveDailyCap,
+      isWarmingUp,
     };
   }
 

@@ -8,6 +8,7 @@ import { buildCampaignDeliveryOutcomeUpdate } from 'src/engine/core-modules/emai
 import { MessageCampaignStatisticsService } from 'src/modules/emailing/services/message-campaign-statistics.service';
 import { CampaignEngagementSignalService } from 'src/modules/emailing/sequence/services/campaign-engagement-signal.service';
 import { CAMPAIGN_PROVIDER_OUTCOME } from 'src/engine/core-modules/emailing-domain/constants/campaign-provider-outcome.constant';
+import { CommunicationRotationService } from 'src/engine/metadata-modules/communication-rotation-group/services/communication-rotation.service';
 import { isDefined } from 'twenty-shared/utils';
 
 @Injectable()
@@ -17,6 +18,8 @@ export class MessageCampaignDeliveryFeedbackService {
     private readonly messageCampaignStatisticsService: MessageCampaignStatisticsService,
     @Optional()
     private readonly campaignEngagementSignalService?: CampaignEngagementSignalService,
+    @Optional()
+    private readonly communicationRotationService?: CommunicationRotationService,
   ) {}
 
   async recordProviderOutcomeByProviderMessageId({
@@ -50,7 +53,7 @@ export class MessageCampaignDeliveryFeedbackService {
           { shouldSkipEventEmission: true },
         );
       return campaignDeliveryRepository.update({ providerMessageId }, update, {
-        columnsToReturn: ['id', 'campaignId'],
+        columnsToReturn: ['id', 'campaignId', 'senderKey'],
       });
     }, buildSystemAuthContext(workspaceId));
 
@@ -62,6 +65,25 @@ export class MessageCampaignDeliveryFeedbackService {
       await this.campaignEngagementSignalService?.onHardBounce({
         workspaceId,
         deliveryId: updatedDelivery.id,
+      });
+
+      if (isDefined(updatedDelivery.senderKey)) {
+        await this.communicationRotationService?.recordDeliveryFeedback({
+          workspaceId,
+          senderKey: updatedDelivery.senderKey,
+          outcome: 'BOUNCED',
+        });
+      }
+    }
+
+    if (
+      outcome === CAMPAIGN_PROVIDER_OUTCOME.COMPLAINED &&
+      isDefined(updatedDelivery.senderKey)
+    ) {
+      await this.communicationRotationService?.recordDeliveryFeedback({
+        workspaceId,
+        senderKey: updatedDelivery.senderKey,
+        outcome: 'COMPLAINED',
       });
     }
 

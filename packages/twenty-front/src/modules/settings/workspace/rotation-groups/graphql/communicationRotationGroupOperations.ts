@@ -8,6 +8,10 @@ const COMMUNICATION_ROTATION_GROUP_FRAGMENT = gql`
     channelKind
     strategy
     stickyPerRecipient
+    stickyScope
+    espMatchingEnabled
+    bounceRateQuarantineThreshold
+    quarantineMinSampleSize
     failoverEnabled
     isActive
     activeMemberCount
@@ -24,6 +28,14 @@ const COMMUNICATION_ROTATION_GROUP_FRAGMENT = gql`
       channelType
       position
       dailySendCapOverride
+      warmupEnabled
+      warmupStartCap
+      warmupIncrement
+      warmupIntervalDays
+      isWarmingUp
+      quarantinedUntil
+      quarantineReason
+      allowWorkspaceRotation
       isEnabled
       isHealthy
       healthReason
@@ -47,6 +59,68 @@ export const GET_COMMUNICATION_ROTATION_GROUP = gql`
   query GetCommunicationRotationGroup($id: UUID!) {
     communicationRotationGroup(id: $id) {
       ...CommunicationRotationGroupFields
+    }
+  }
+`;
+
+export const SIMULATE_COMMUNICATION_ROTATION_GROUP = gql`
+  query SimulateCommunicationRotationGroup(
+    $id: UUID!
+    $count: Int
+    $recipientEmail: String
+  ) {
+    simulateCommunicationRotationGroup(
+      id: $id
+      count: $count
+      recipientEmail: $recipientEmail
+    ) {
+      matchedEspProvider
+      nextPicks {
+        pickNumber
+        messageChannelId
+        handle
+        displayName
+        provider
+        sentToday
+        effectiveDailyCap
+      }
+      skippedMembers {
+        messageChannelId
+        handle
+        reason
+        retryAt
+      }
+    }
+  }
+`;
+
+export const GET_COMMUNICATION_ROTATION_GROUP_STATS = gql`
+  query GetCommunicationRotationGroupStats($id: UUID!, $days: Int) {
+    communicationRotationGroupStats(id: $id, days: $days) {
+      messageChannelId
+      handle
+      displayName
+      sentCount
+      openedCount
+      clickedCount
+      repliedCount
+      bouncedCount
+      acceptedCount
+      openRate
+      replyRate
+      bounceRate
+    }
+  }
+`;
+
+export const GET_COMMUNICATION_ROTATION_GROUP_USAGES = gql`
+  query GetCommunicationRotationGroupUsages($id: UUID!) {
+    communicationRotationGroupUsages(id: $id) {
+      id
+      kind
+      name
+      status
+      stepCount
     }
   }
 `;
@@ -76,5 +150,23 @@ export const UPDATE_COMMUNICATION_ROTATION_GROUP = gql`
 export const DELETE_COMMUNICATION_ROTATION_GROUP = gql`
   mutation DeleteCommunicationRotationGroup($id: UUID!) {
     deleteCommunicationRotationGroup(id: $id)
+  }
+`;
+
+export const CLEAR_ROTATION_GROUP_MEMBER_QUARANTINE = gql`
+  mutation ClearRotationGroupMemberQuarantine($memberId: UUID!) {
+    clearRotationGroupMemberQuarantine(memberId: $memberId)
+  }
+`;
+
+export const UPDATE_CONNECTED_ACCOUNT_ROTATION_OPT_IN = gql`
+  mutation UpdateConnectedAccountRotationOptIn(
+    $connectedAccountId: UUID!
+    $allowWorkspaceRotation: Boolean!
+  ) {
+    updateConnectedAccountRotationOptIn(
+      connectedAccountId: $connectedAccountId
+      allowWorkspaceRotation: $allowWorkspaceRotation
+    )
   }
 `;

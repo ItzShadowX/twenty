@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import {
   CommunicationChannelKind,
+  CommunicationRotationStickyScope,
   CommunicationRotationStrategy,
   SettingsPath,
 } from 'twenty-shared/types';
@@ -54,6 +55,11 @@ export const SettingsWorkspaceNewRotationGroup = () => {
     description: '',
     strategy: CommunicationRotationStrategy.ROUND_ROBIN,
     stickyPerRecipient: true,
+    stickyScope: CommunicationRotationStickyScope.RECIPIENT,
+    espMatchingEnabled: false,
+    bounceRateQuarantineThreshold:
+      channelKind === CommunicationChannelKind.EMAIL ? 5 : null,
+    quarantineMinSampleSize: 20,
     failoverEnabled: true,
     isActive: true,
     members: [],
@@ -69,12 +75,20 @@ export const SettingsWorkspaceNewRotationGroup = () => {
         channelKind,
         strategy: formState.strategy,
         stickyPerRecipient: formState.stickyPerRecipient,
+        stickyScope: formState.stickyScope,
+        espMatchingEnabled: formState.espMatchingEnabled,
+        bounceRateQuarantineThreshold: formState.bounceRateQuarantineThreshold,
+        quarantineMinSampleSize: formState.quarantineMinSampleSize,
         failoverEnabled: formState.failoverEnabled,
         isActive: true,
         members: formState.members.map((member, index) => ({
           messageChannelId: member.messageChannelId,
           position: index,
           dailySendCapOverride: member.dailySendCapOverride,
+          warmupEnabled: member.warmupEnabled,
+          warmupStartCap: member.warmupStartCap,
+          warmupIncrement: member.warmupIncrement,
+          warmupIntervalDays: member.warmupIntervalDays,
           isEnabled: member.isEnabled,
         })),
       });

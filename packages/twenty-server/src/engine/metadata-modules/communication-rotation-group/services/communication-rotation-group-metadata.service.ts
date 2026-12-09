@@ -3,10 +3,13 @@ import { InjectRepository } from '@nestjs/typeorm';
 
 import {
   CommunicationChannelKind,
+  CommunicationRotationStickyScope,
   CommunicationRotationStrategy,
 } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
 import { In, Repository } from 'typeorm';
+
+import { ConnectedAccountEntity } from 'src/engine/metadata-modules/connected-account/entities/connected-account.entity';
 
 import {
   CommunicationRotationGroupException,
@@ -32,6 +35,8 @@ export class CommunicationRotationGroupMetadataService {
     private readonly rotationGroupMemberRepository: Repository<CommunicationRotationGroupMemberEntity>,
     @InjectRepository(MessageChannelEntity)
     private readonly messageChannelRepository: Repository<MessageChannelEntity>,
+    @InjectRepository(ConnectedAccountEntity)
+    private readonly connectedAccountRepository: Repository<ConnectedAccountEntity>,
     private readonly communicationRotationService: CommunicationRotationService,
   ) {}
 
@@ -147,12 +152,23 @@ export class CommunicationRotationGroupMetadataService {
             strategy:
               input.strategy ?? CommunicationRotationStrategy.ROUND_ROBIN,
             stickyPerRecipient: input.stickyPerRecipient ?? true,
+            stickyScope:
+              input.stickyScope ?? CommunicationRotationStickyScope.RECIPIENT,
+            espMatchingEnabled: input.espMatchingEnabled ?? false,
+            bounceRateQuarantineThreshold:
+              input.bounceRateQuarantineThreshold !== undefined
+                ? input.bounceRateQuarantineThreshold
+                : input.channelKind === CommunicationChannelKind.EMAIL
+                  ? 5
+                  : null,
+            quarantineMinSampleSize: input.quarantineMinSampleSize ?? 20,
             failoverEnabled: input.failoverEnabled ?? true,
             isActive: input.isActive ?? true,
           }),
         );
 
         if (memberInputs.length > 0) {
+          const now = new Date();
           const memberEntities = memberInputs.map((member, index) =>
             memberRepo.create({
               workspaceId,
@@ -160,6 +176,11 @@ export class CommunicationRotationGroupMetadataService {
               messageChannelId: member.messageChannelId,
               position: member.position ?? index,
               dailySendCapOverride: member.dailySendCapOverride ?? null,
+              warmupEnabled: member.warmupEnabled ?? false,
+              warmupStartCap: member.warmupStartCap ?? null,
+              warmupIncrement: member.warmupIncrement ?? null,
+              warmupIntervalDays: member.warmupIntervalDays ?? null,
+              warmupStartedAt: member.warmupEnabled ? now : null,
               isEnabled: member.isEnabled ?? true,
             }),
           );
@@ -252,6 +273,21 @@ export class CommunicationRotationGroupMetadataService {
             ...(isDefined(input.stickyPerRecipient)
               ? { stickyPerRecipient: input.stickyPerRecipient }
               : {}),
+            ...(isDefined(input.stickyScope)
+              ? { stickyScope: input.stickyScope }
+              : {}),
+            ...(isDefined(input.espMatchingEnabled)
+              ? { espMatchingEnabled: input.espMatchingEnabled }
+              : {}),
+            ...(input.bounceRateQuarantineThreshold !== undefined
+              ? {
+                  bounceRateQuarantineThreshold:
+                    input.bounceRateQuarantineThreshold,
+                }
+              : {}),
+            ...(isDefined(input.quarantineMinSampleSize)
+              ? { quarantineMinSampleSize: input.quarantineMinSampleSize }
+              : {}),
             ...(isDefined(input.failoverEnabled)
               ? { failoverEnabled: input.failoverEnabled }
               : {}),
@@ -260,22 +296,46 @@ export class CommunicationRotationGroupMetadataService {
         );
 
         if (isDefined(input.members)) {
+          const previousMembers = await memberRepo.find({
+            where: {
+              rotationGroupId: existingGroup.id,
+              workspaceId,
+            },
+          });
+          const previousByChannelId = new Map(
+            previousMembers.map((prev) => [prev.messageChannelId, prev]),
+          );
+
           await memberRepo.delete({
             rotationGroupId: existingGroup.id,
             workspaceId,
           });
 
           if (input.members.length > 0) {
-            const memberEntities = input.members.map((member, index) =>
-              memberRepo.create({
+            const now = new Date();
+            const memberEntities = input.members.map((member, index) => {
+              const previous = previousByChannelId.get(member.messageChannelId);
+              const warmupEnabled = member.warmupEnabled ?? false;
+              const warmupStartedAt = warmupEnabled
+                ? (previous?.warmupStartedAt ?? now)
+                : null;
+
+              return memberRepo.create({
                 workspaceId,
                 rotationGroupId: existingGroup.id,
                 messageChannelId: member.messageChannelId,
                 position: member.position ?? index,
                 dailySendCapOverride: member.dailySendCapOverride ?? null,
+                warmupEnabled,
+                warmupStartCap: member.warmupStartCap ?? null,
+                warmupIncrement: member.warmupIncrement ?? null,
+                warmupIntervalDays: member.warmupIntervalDays ?? null,
+                warmupStartedAt,
+                quarantinedUntil: previous?.quarantinedUntil ?? null,
+                quarantineReason: previous?.quarantineReason ?? null,
                 isEnabled: member.isEnabled ?? true,
-              }),
-            );
+              });
+            });
 
             await memberRepo.save(memberEntities);
           }
@@ -284,6 +344,25 @@ export class CommunicationRotationGroupMetadataService {
     );
 
     return this.findGroupById({ workspaceId, id: existingGroup.id });
+  }
+
+  async updateConnectedAccountRotationOptIn({
+    workspaceId,
+    connectedAccountId,
+    userWorkspaceId,
+    allowWorkspaceRotation,
+  }: {
+    workspaceId: string;
+    connectedAccountId: string;
+    userWorkspaceId: string;
+    allowWorkspaceRotation: boolean;
+  }): Promise<boolean> {
+    const result = await this.connectedAccountRepository.update(
+      { id: connectedAccountId, workspaceId, userWorkspaceId },
+      { allowWorkspaceRotation },
+    );
+
+    return (result.affected ?? 0) > 0;
   }
 
   async deleteGroup({
@@ -452,6 +531,15 @@ export class CommunicationRotationGroupMetadataService {
           channelType: channel.type,
           position: member.position,
           dailySendCapOverride: member.dailySendCapOverride ?? null,
+          warmupEnabled: member.warmupEnabled ?? false,
+          warmupStartCap: member.warmupStartCap ?? null,
+          warmupIncrement: member.warmupIncrement ?? null,
+          warmupIntervalDays: member.warmupIntervalDays ?? null,
+          isWarmingUp: eligibility.isWarmingUp ?? false,
+          quarantinedUntil: member.quarantinedUntil ?? null,
+          quarantineReason: member.quarantineReason ?? null,
+          allowWorkspaceRotation:
+            connectedAccount?.allowWorkspaceRotation ?? true,
           isEnabled: member.isEnabled,
           isHealthy: eligibility.isHealthy,
           healthReason: eligibility.isHealthy ? null : eligibility.reason,
@@ -472,6 +560,12 @@ export class CommunicationRotationGroupMetadataService {
       channelKind: group.channelKind,
       strategy: group.strategy,
       stickyPerRecipient: group.stickyPerRecipient,
+      stickyScope:
+        group.stickyScope ?? CommunicationRotationStickyScope.RECIPIENT,
+      espMatchingEnabled: group.espMatchingEnabled ?? false,
+      bounceRateQuarantineThreshold:
+        group.bounceRateQuarantineThreshold ?? null,
+      quarantineMinSampleSize: group.quarantineMinSampleSize ?? 20,
       failoverEnabled: group.failoverEnabled,
       isActive: group.isActive,
       members: memberDTOs,

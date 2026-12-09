@@ -37,6 +37,30 @@ export class CommunicationRotationGroupMemberDTO {
   dailySendCapOverride: number | null;
 
   @Field(() => Boolean)
+  warmupEnabled: boolean;
+
+  @Field(() => Int, { nullable: true })
+  warmupStartCap: number | null;
+
+  @Field(() => Int, { nullable: true })
+  warmupIncrement: number | null;
+
+  @Field(() => Int, { nullable: true })
+  warmupIntervalDays: number | null;
+
+  @Field(() => Boolean)
+  isWarmingUp: boolean;
+
+  @Field(() => Date, { nullable: true })
+  quarantinedUntil: Date | null;
+
+  @Field(() => String, { nullable: true })
+  quarantineReason: string | null;
+
+  @Field(() => Boolean)
+  allowWorkspaceRotation: boolean;
+
+  @Field(() => Boolean)
   isEnabled: boolean;
 
   @Field(() => Boolean)
