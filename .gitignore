@@ -3,7 +3,11 @@
 /.idea
 .claude/*
 !.claude/settings.json
-!.claude/skills/
+!.claude/skills
+.agents/*
+!.agents/skills/
+.gemini/*
+!.gemini/settings.json
 **/**/node_modules/
 .cache
 
@@ -53,7 +57,7 @@ dump.rdb
 
 mcp.json
 /.junie/
-/.agents/plugins/marketplace.json
+/.claude/plugins/marketplace.json
 TRANSLATION_QA_REPORT.md
 .playwright-mcp/
 .playwright-cli/
