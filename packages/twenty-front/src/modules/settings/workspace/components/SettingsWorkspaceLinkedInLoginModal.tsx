@@ -537,7 +537,7 @@ const SettingsWorkspaceLinkedInLoginForm = ({
           <SettingsTextInput
             instanceId="linkedin-login-email"
             label={t`Email or phone`}
-            placeholder="name@acme.com"
+            placeholder={t`name@acme.com`}
             value={emailOrPhone}
             onChange={setEmailOrPhone}
             autoComplete="username"
