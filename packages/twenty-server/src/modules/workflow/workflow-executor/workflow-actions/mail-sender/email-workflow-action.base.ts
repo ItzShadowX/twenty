@@ -153,7 +153,9 @@ export abstract class EmailWorkflowActionBase extends ToolBackedWorkflowAction<W
       const displayName = (senderAccount?.name ?? fromAddress).trim();
       const [firstName = '', ...restName] = displayName.split(/\s+/);
       const lastName = restName.join(' ');
-      const applySenderTokens = (text: string | undefined): string | undefined =>
+      const applySenderTokens = (
+        text: string | undefined,
+      ): string | undefined =>
         typeof text === 'string'
           ? text
               .replace(/\{\{\s*sender\.displayName\s*\}\}/g, displayName)

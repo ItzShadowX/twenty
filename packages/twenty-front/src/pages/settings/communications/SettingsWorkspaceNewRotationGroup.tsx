@@ -25,8 +25,8 @@ import { useNavigateSettings } from '~/hooks/useNavigateSettings';
 
 const StyledFooterRow = styled.div`
   display: flex;
-  justify-content: flex-end;
   gap: ${themeCssVariables.spacing[2]};
+  justify-content: flex-end;
   margin-top: ${themeCssVariables.spacing[2]};
 `;
 

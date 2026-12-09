@@ -109,6 +109,7 @@ export class CommunicationRotationService {
   private readonly logger = new Logger(CommunicationRotationService.name);
 
   constructor(
+    // eslint-disable-next-line twenty/prefer-workspace-scoped-repository -- every query scopes explicitly by workspaceId
     @InjectRepository(CommunicationRotationGroupEntity)
     private readonly rotationGroupRepository: Repository<CommunicationRotationGroupEntity>,
     private readonly redisClientService: RedisClientService,
@@ -117,6 +118,7 @@ export class CommunicationRotationService {
     @InjectCacheStorage(CacheStorageNamespace.ModuleMessaging)
     private readonly messagingCacheStorage?: CacheStorageService,
     @Optional()
+    // eslint-disable-next-line twenty/prefer-workspace-scoped-repository -- every query scopes explicitly by workspaceId
     @InjectRepository(CommunicationRotationGroupMemberEntity)
     private readonly rotationGroupMemberRepository?: Repository<CommunicationRotationGroupMemberEntity>,
   ) {}
@@ -281,14 +283,17 @@ export class CommunicationRotationService {
       group.espMatchingEnabled &&
       isDefined(recipientDomain)
     ) {
-      const espProvider = await this.resolveRecipientEspProvider(recipientDomain);
+      const espProvider =
+        await this.resolveRecipientEspProvider(recipientDomain);
       const espMatched = this.filterMembersByEspProvider(
         eligibleMembers,
         espProvider,
       );
 
       if (espMatched.length > 0) {
-        const espMatchedIds = new Set(espMatched.map((entry) => entry.member.id));
+        const espMatchedIds = new Set(
+          espMatched.map((entry) => entry.member.id),
+        );
 
         eligiblePool = espMatched;
         candidatePool = evaluatedMembers.map((entry) =>
@@ -410,7 +415,9 @@ export class CommunicationRotationService {
         retryAt: entry.eligibility.retryAt,
       }));
 
-    let eligible = evaluatedMembers.filter((entry) => entry.eligibility.eligible);
+    let eligible = evaluatedMembers.filter(
+      (entry) => entry.eligibility.eligible,
+    );
     let matchedEspProvider: string | null = null;
 
     const recipientDomain = isDefined(recipientEmail)
@@ -422,7 +429,8 @@ export class CommunicationRotationService {
       group.espMatchingEnabled &&
       isDefined(recipientDomain)
     ) {
-      const espProvider = await this.resolveRecipientEspProvider(recipientDomain);
+      const espProvider =
+        await this.resolveRecipientEspProvider(recipientDomain);
 
       matchedEspProvider = espProvider;
       const espMatched = this.filterMembersByEspProvider(eligible, espProvider);
@@ -531,7 +539,11 @@ export class CommunicationRotationService {
     messageChannelId: string;
     now?: Date;
   }): Promise<void> {
-    const key = this.getRotationDailyCountKey(workspaceId, messageChannelId, now);
+    const key = this.getRotationDailyCountKey(
+      workspaceId,
+      messageChannelId,
+      now,
+    );
 
     try {
       const client = this.redisClientService.getClient();
@@ -941,7 +953,10 @@ export class CommunicationRotationService {
       EmailingDomainDriver.LOG;
 
     if (channel.type === MessageChannelType.EMAIL_GROUP) {
-      if (!isLogDriver && !isDefined(connectedAccount.connectionParameters?.SMTP)) {
+      if (
+        !isLogDriver &&
+        !isDefined(connectedAccount.connectionParameters?.SMTP)
+      ) {
         return {
           eligible: false,
           isHealthy: false,

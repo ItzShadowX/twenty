@@ -12,9 +12,7 @@ import {
 } from 'src/engine/metadata-modules/communication-rotation-group/communication-rotation-group.exception';
 
 @Catch(CommunicationRotationGroupException)
-export class CommunicationRotationGroupGraphqlApiExceptionFilter
-  implements ExceptionFilter
-{
+export class CommunicationRotationGroupGraphqlApiExceptionFilter implements ExceptionFilter {
   catch(exception: CommunicationRotationGroupException) {
     switch (exception.code) {
       case CommunicationRotationGroupExceptionCode.ROTATION_GROUP_NOT_FOUND:

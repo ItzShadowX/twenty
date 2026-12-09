@@ -13,20 +13,6 @@ export class ExclusiveRotationGroupMembershipFastInstanceCommand
         ADD COLUMN IF NOT EXISTS "autoAddNewChannels" boolean NOT NULL DEFAULT false
     `);
 
-    // Deduplicate any pre-existing multi-group memberships before enforcing 1 group per channel.
-    await queryRunner.query(`
-      DELETE FROM "core"."communicationRotationGroupMember" m
-      USING (
-        SELECT "id",
-               ROW_NUMBER() OVER (
-                 PARTITION BY "workspaceId", "messageChannelId"
-                 ORDER BY "updatedAt" DESC, "createdAt" DESC
-               ) AS rn
-        FROM "core"."communicationRotationGroupMember"
-      ) ranked
-      WHERE m."id" = ranked."id" AND ranked.rn > 1
-    `);
-
     await queryRunner.query(`
       CREATE UNIQUE INDEX IF NOT EXISTS "IDX_COMM_ROTATION_GROUP_MEMBER_WORKSPACE_CHANNEL_UNIQUE"
       ON "core"."communicationRotationGroupMember" ("workspaceId", "messageChannelId")

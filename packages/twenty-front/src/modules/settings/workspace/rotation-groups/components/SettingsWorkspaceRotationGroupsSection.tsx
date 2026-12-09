@@ -30,11 +30,19 @@ const StyledRightCell = styled.div`
   justify-content: flex-end;
 `;
 
-type RotationGroupCellProps = {
+type RotationGroupNameCellProps = {
   item: CommunicationRotationGroup;
 };
 
-const RotationGroupNameCell = ({ item }: RotationGroupCellProps) => {
+type RotationGroupStrategyCellProps = {
+  item: CommunicationRotationGroup;
+};
+
+type RotationGroupStatusCellProps = {
+  item: CommunicationRotationGroup;
+};
+
+const RotationGroupNameCell = ({ item }: RotationGroupNameCellProps) => {
   const theme = useTheme();
 
   return (
@@ -49,7 +57,9 @@ const RotationGroupNameCell = ({ item }: RotationGroupCellProps) => {
   );
 };
 
-const RotationGroupStrategyCell = ({ item }: RotationGroupCellProps) => {
+const RotationGroupStrategyCell = ({
+  item,
+}: RotationGroupStrategyCellProps) => {
   const { t } = useLingui();
 
   const label =
@@ -60,7 +70,7 @@ const RotationGroupStrategyCell = ({ item }: RotationGroupCellProps) => {
   return <Text color="secondary">{label}</Text>;
 };
 
-const RotationGroupStatusCell = ({ item }: RotationGroupCellProps) => {
+const RotationGroupStatusCell = ({ item }: RotationGroupStatusCellProps) => {
   const { t } = useLingui();
 
   if (!item.isActive) {

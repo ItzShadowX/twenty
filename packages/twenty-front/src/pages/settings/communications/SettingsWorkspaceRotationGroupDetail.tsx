@@ -35,7 +35,8 @@ import { useDialog } from '@/ui/layout/dialog/hooks/useDialog';
 import { useNavigateSettings } from '~/hooks/useNavigateSettings';
 import { NotFound } from '~/pages/not-found/NotFound';
 
-const DELETE_ROTATION_GROUP_MODAL_ID = 'delete-communication-rotation-group-modal';
+const DELETE_ROTATION_GROUP_MODAL_ID =
+  'delete-communication-rotation-group-modal';
 
 const StyledSaveRow = styled.div`
   display: flex;
@@ -185,9 +186,7 @@ export const SettingsWorkspaceRotationGroupDetail = () => {
       });
 
       if (isDefined(result.data?.updateCommunicationRotationGroup)) {
-        setFormState(
-          toFormState(result.data.updateCommunicationRotationGroup),
-        );
+        setFormState(toFormState(result.data.updateCommunicationRotationGroup));
       }
 
       await refetch();

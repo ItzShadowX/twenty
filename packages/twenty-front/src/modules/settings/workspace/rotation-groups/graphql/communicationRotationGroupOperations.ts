@@ -191,9 +191,6 @@ export const TOGGLE_ROTATION_GROUP_MEMBER_ENABLED = gql`
     $memberId: UUID!
     $isEnabled: Boolean!
   ) {
-    toggleRotationGroupMemberEnabled(
-      memberId: $memberId
-      isEnabled: $isEnabled
-    )
+    toggleRotationGroupMemberEnabled(memberId: $memberId, isEnabled: $isEnabled)
   }
 `;

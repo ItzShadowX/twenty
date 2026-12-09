@@ -17,11 +17,7 @@ import {
   IconTrash,
 } from 'twenty-ui/icon';
 import { Status } from 'twenty-ui/primitives/data-display';
-import {
-  Button,
-  Switch,
-  type SelectOption,
-} from 'twenty-ui/primitives/input';
+import { Button, Switch, type SelectOption } from 'twenty-ui/primitives/input';
 import { Card } from 'twenty-ui/primitives/surfaces';
 import { Text } from 'twenty-ui/primitives/typography';
 import { themeCssVariables } from 'twenty-ui/theme';
@@ -74,8 +70,8 @@ const StyledSwitchRow = styled.div`
   align-items: center;
   border-bottom: 1px solid ${themeCssVariables.border.color.light};
   display: flex;
-  justify-content: space-between;
   gap: ${themeCssVariables.spacing[3]};
+  justify-content: space-between;
   padding: ${themeCssVariables.spacing[3]} ${themeCssVariables.spacing[4]};
 
   &:last-child {
@@ -690,7 +686,9 @@ export const SettingsCommunicationRotationGroupForm = ({
                         size="sm"
                         variant="ghost"
                         aria-label={t`Move down`}
-                        disabled={disabled || index === value.members.length - 1}
+                        disabled={
+                          disabled || index === value.members.length - 1
+                        }
                         onClick={() => handleMoveMember(index, 1)}
                       />
                       <Button

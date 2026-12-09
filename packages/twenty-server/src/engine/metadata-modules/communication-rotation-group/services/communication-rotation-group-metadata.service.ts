@@ -29,8 +29,10 @@ import { MessageChannelEntity } from 'src/engine/metadata-modules/message-channe
 @Injectable()
 export class CommunicationRotationGroupMetadataService {
   constructor(
+    // eslint-disable-next-line twenty/prefer-workspace-scoped-repository -- every query and transaction scopes explicitly by workspaceId
     @InjectRepository(CommunicationRotationGroupEntity)
     private readonly rotationGroupRepository: Repository<CommunicationRotationGroupEntity>,
+    // eslint-disable-next-line twenty/prefer-workspace-scoped-repository -- every query and transaction scopes explicitly by workspaceId
     @InjectRepository(CommunicationRotationGroupMemberEntity)
     private readonly rotationGroupMemberRepository: Repository<CommunicationRotationGroupMemberEntity>,
     @InjectRepository(MessageChannelEntity)

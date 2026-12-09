@@ -145,7 +145,10 @@ export class CampaignStepDispatchService {
     workspaceId: string;
     step: CampaignStep;
     schedule: CampaignSendingSchedule;
-    resolvedSenderType?: 'EMAIL_GROUP' | 'CONNECTED_ACCOUNT' | 'LINKEDIN_CHANNEL';
+    resolvedSenderType?:
+      | 'EMAIL_GROUP'
+      | 'CONNECTED_ACCOUNT'
+      | 'LINKEDIN_CHANNEL';
   }): Promise<{ retryAt: Date } | null> {
     if (
       step.type !== 'SEND_EMAIL' ||
@@ -208,7 +211,8 @@ export class CampaignStepDispatchService {
       return {
         outcome: 'FAILED',
         deliveryId,
-        error: 'Rotation group sender could not be resolved for this email step',
+        error:
+          'Rotation group sender could not be resolved for this email step',
       };
     }
 
@@ -222,7 +226,8 @@ export class CampaignStepDispatchService {
                 ? 'CONNECTED_ACCOUNT'
                 : 'EMAIL_GROUP',
             connectedAccountId: resolvedSender.connectedAccountId,
-            fromAddress: resolvedSender.fromAddress ?? step.settings.fromAddress,
+            fromAddress:
+              resolvedSender.fromAddress ?? step.settings.fromAddress,
           },
         }
       : step;

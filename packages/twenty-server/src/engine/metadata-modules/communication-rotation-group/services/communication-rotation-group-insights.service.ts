@@ -32,8 +32,10 @@ const roundPercent = (numerator: number, denominator: number): number => {
 @Injectable()
 export class CommunicationRotationGroupInsightsService {
   constructor(
+    // eslint-disable-next-line twenty/prefer-workspace-scoped-repository -- every query scopes explicitly by workspaceId
     @InjectRepository(CommunicationRotationGroupEntity)
     private readonly rotationGroupRepository: Repository<CommunicationRotationGroupEntity>,
+    // eslint-disable-next-line twenty/prefer-workspace-scoped-repository -- every query scopes explicitly by workspaceId
     @InjectRepository(WorkflowVersionEntity)
     private readonly workflowVersionRepository: Repository<WorkflowVersionEntity>,
     private readonly workspaceOrmManager: WorkspaceOrmManager,
@@ -94,8 +96,8 @@ export class CommunicationRotationGroupInsightsService {
 
     const cutoff = new Date(Date.now() - Math.max(1, days) * ONE_DAY_MS);
 
-    const deliveries =
-      await this.workspaceOrmManager.executeInWorkspaceContext(async () => {
+    const deliveries = await this.workspaceOrmManager.executeInWorkspaceContext(
+      async () => {
         const deliveryRepo =
           this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(
             CampaignDeliveryWorkspaceEntity,
@@ -117,7 +119,9 @@ export class CommunicationRotationGroupInsightsService {
             'acceptedAt',
           ],
         });
-      }, buildSystemAuthContext(workspaceId));
+      },
+      buildSystemAuthContext(workspaceId),
+    );
 
     const statsBySenderKey = new Map<
       string,

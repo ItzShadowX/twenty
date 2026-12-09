@@ -5,6 +5,7 @@ import {
   type CommunicationChannelKind,
   CommunicationRotationStrategy,
 } from 'twenty-shared/types';
+import { isDefined } from 'twenty-shared/utils';
 import { Callout } from 'twenty-ui/components/feedback';
 import { Section } from 'twenty-ui/components/layout';
 import {
@@ -238,34 +239,35 @@ const readCollapsedState = (
 const isMemberQuarantined = (member: CommunicationRotationGroupMember) =>
   Boolean(
     member.quarantinedUntil &&
-      new Date(member.quarantinedUntil).getTime() > Date.now(),
+    new Date(member.quarantinedUntil).getTime() > Date.now(),
   );
 
-type SettingsWorkspaceGroupedChannelTableProps<TChannel extends { id: string }> =
-  {
-    channelKind: CommunicationChannelKind;
-    title: string;
-    description: string;
-    primaryColumnLabel: string;
-    statusColumnLabel: string;
-    channels: TChannel[];
-    rotationGroups: CommunicationRotationGroup[];
-    renderChannelSource: (channel: TChannel) => ReactNode;
-    renderChannelStatus: (channel: TChannel) => ReactNode;
-    renderFallbackMemberSource?: (
-      member: CommunicationRotationGroupMember,
-    ) => ReactNode;
-    renderFallbackMemberStatus?: (
-      member: CommunicationRotationGroupMember,
-    ) => ReactNode;
-    onChannelClick: (channel: TChannel) => void;
-    onFallbackMemberClick?: (member: CommunicationRotationGroupMember) => void;
-    onRotationGroupClick: (group: CommunicationRotationGroup) => void;
-    addChannelLabel: string;
-    onAddChannelClick: () => void;
-    addGroupLabel: string;
-    onAddGroupClick: () => void;
-  };
+type SettingsWorkspaceGroupedChannelTableProps<
+  TChannel extends { id: string },
+> = {
+  channelKind: CommunicationChannelKind;
+  title: string;
+  description: string;
+  primaryColumnLabel: string;
+  statusColumnLabel: string;
+  channels: TChannel[];
+  rotationGroups: CommunicationRotationGroup[];
+  renderChannelSource: (channel: TChannel) => ReactNode;
+  renderChannelStatus: (channel: TChannel) => ReactNode;
+  renderFallbackMemberSource?: (
+    member: CommunicationRotationGroupMember,
+  ) => ReactNode;
+  renderFallbackMemberStatus?: (
+    member: CommunicationRotationGroupMember,
+  ) => ReactNode;
+  onChannelClick: (channel: TChannel) => void;
+  onFallbackMemberClick?: (member: CommunicationRotationGroupMember) => void;
+  onRotationGroupClick: (group: CommunicationRotationGroup) => void;
+  addChannelLabel: string;
+  onAddChannelClick: () => void;
+  addGroupLabel: string;
+  onAddGroupClick: () => void;
+};
 
 export const SettingsWorkspaceGroupedChannelTable = <
   TChannel extends { id: string },
@@ -440,7 +442,7 @@ export const SettingsWorkspaceGroupedChannelTable = <
   return (
     <Section.Root>
       <Section.Header title={title} description={description} />
-      {firstDegradedGroup && (
+      {isDefined(firstDegradedGroup) && (
         <StyledBannerWrapper>
           <Callout
             status="warning"
