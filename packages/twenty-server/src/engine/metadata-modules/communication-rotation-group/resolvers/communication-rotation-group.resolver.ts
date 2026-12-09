@@ -178,6 +178,42 @@ export class CommunicationRotationGroupResolver {
 
   @Mutation(() => Boolean)
   @UseGuards(AccessPolicyGuard(ROTATION_GROUP_ADMIN_ACCESS_POLICY))
+  async moveChannelToRotationGroup(
+    @Args('messageChannelId', { type: () => UUIDScalarType })
+    messageChannelId: string,
+    @AuthWorkspace() workspace: WorkspaceEntity,
+    @Args('targetRotationGroupId', {
+      type: () => UUIDScalarType,
+      nullable: true,
+    })
+    targetRotationGroupId?: string | null,
+    @Args('targetPosition', { type: () => Int, nullable: true })
+    targetPosition?: number | null,
+  ): Promise<boolean> {
+    return this.rotationGroupMetadataService.moveChannelToRotationGroup({
+      workspaceId: workspace.id,
+      messageChannelId,
+      targetRotationGroupId: targetRotationGroupId ?? null,
+      targetPosition,
+    });
+  }
+
+  @Mutation(() => Boolean)
+  @UseGuards(AccessPolicyGuard(ROTATION_GROUP_ADMIN_ACCESS_POLICY))
+  async toggleRotationGroupMemberEnabled(
+    @Args('memberId', { type: () => UUIDScalarType }) memberId: string,
+    @Args('isEnabled', { type: () => Boolean }) isEnabled: boolean,
+    @AuthWorkspace() workspace: WorkspaceEntity,
+  ): Promise<boolean> {
+    return this.rotationGroupMetadataService.toggleRotationGroupMemberEnabled({
+      workspaceId: workspace.id,
+      memberId,
+      isEnabled,
+    });
+  }
+
+  @Mutation(() => Boolean)
+  @UseGuards(AccessPolicyGuard(ROTATION_GROUP_ADMIN_ACCESS_POLICY))
   async clearRotationGroupMemberQuarantine(
     @Args('memberId', { type: () => UUIDScalarType }) memberId: string,
     @AuthWorkspace() workspace: WorkspaceEntity,

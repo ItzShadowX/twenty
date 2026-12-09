@@ -84,6 +84,7 @@ const toFormState = (
   bounceRateQuarantineThreshold: group.bounceRateQuarantineThreshold,
   quarantineMinSampleSize: group.quarantineMinSampleSize,
   failoverEnabled: group.failoverEnabled,
+  autoAddNewChannels: group.autoAddNewChannels,
   isActive: group.isActive,
   members: group.members.map((member) => ({
     messageChannelId: member.messageChannelId,
@@ -169,6 +170,7 @@ export const SettingsWorkspaceRotationGroupDetail = () => {
           effectiveFormState.bounceRateQuarantineThreshold,
         quarantineMinSampleSize: effectiveFormState.quarantineMinSampleSize,
         failoverEnabled: effectiveFormState.failoverEnabled,
+        autoAddNewChannels: effectiveFormState.autoAddNewChannels,
         isActive: effectiveFormState.isActive,
         members: effectiveFormState.members.map((member, index) => ({
           messageChannelId: member.messageChannelId,
@@ -276,6 +278,7 @@ export const SettingsWorkspaceRotationGroupDetail = () => {
       <SettingsPageContainer>
         <SettingsCommunicationRotationGroupForm
           channelKind={rotationGroup.channelKind}
+          currentGroupId={rotationGroup.id}
           value={effectiveFormState}
           onChange={setFormState}
           existingMembersByChannelId={existingMembersByChannelId}

@@ -49,6 +49,7 @@ export const SettingsWorkspaceEmailGroupSection = () => {
       sectionId={SETTINGS_COMMUNICATION_SECTION_IDS.CHANNELS}
     >
       <SettingsWorkspaceGroupedChannelTable<MessageChannel>
+        channelKind={CommunicationChannelKind.EMAIL}
         title={t(CHANNELS_SECTION.label)}
         description={t`Shared workspace email addresses and rotation groups for outbound sending`}
         primaryColumnLabel={t`Email`}

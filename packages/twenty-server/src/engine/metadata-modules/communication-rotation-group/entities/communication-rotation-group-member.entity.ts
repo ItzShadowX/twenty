@@ -20,6 +20,11 @@ import { WorkspaceRelatedEntity } from 'src/engine/workspace-manager/types/works
   ['rotationGroupId', 'messageChannelId'],
   { unique: true },
 )
+@Index(
+  'IDX_COMM_ROTATION_GROUP_MEMBER_WORKSPACE_CHANNEL_UNIQUE',
+  ['workspaceId', 'messageChannelId'],
+  { unique: true },
+)
 @Index('IDX_COMM_ROTATION_GROUP_MEMBER_WORKSPACE_GROUP', [
   'workspaceId',
   'rotationGroupId',

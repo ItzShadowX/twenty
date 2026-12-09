@@ -5,6 +5,8 @@ import {
   CREATE_COMMUNICATION_ROTATION_GROUP,
   DELETE_COMMUNICATION_ROTATION_GROUP,
   GET_COMMUNICATION_ROTATION_GROUPS,
+  MOVE_CHANNEL_TO_ROTATION_GROUP,
+  TOGGLE_ROTATION_GROUP_MEMBER_ENABLED,
   UPDATE_COMMUNICATION_ROTATION_GROUP,
   UPDATE_CONNECTED_ACCOUNT_ROTATION_OPT_IN,
 } from '@/settings/workspace/rotation-groups/graphql/communicationRotationGroupOperations';
@@ -51,6 +53,25 @@ export const useCommunicationRotationGroupMutations = () => {
     refetchQueries: [GET_COMMUNICATION_ROTATION_GROUPS],
   });
 
+  const [moveChannelMutation, { loading: movingChannel }] = useMutation<
+    { moveChannelToRotationGroup: boolean },
+    {
+      messageChannelId: string;
+      targetRotationGroupId?: string | null;
+      targetPosition?: number | null;
+    }
+  >(MOVE_CHANNEL_TO_ROTATION_GROUP, {
+    refetchQueries: [GET_COMMUNICATION_ROTATION_GROUPS],
+  });
+
+  const [toggleMemberEnabledMutation, { loading: togglingMemberEnabled }] =
+    useMutation<
+      { toggleRotationGroupMemberEnabled: boolean },
+      { memberId: string; isEnabled: boolean }
+    >(TOGGLE_ROTATION_GROUP_MEMBER_ENABLED, {
+      refetchQueries: [GET_COMMUNICATION_ROTATION_GROUPS],
+    });
+
   return {
     createRotationGroup: (input: CreateCommunicationRotationGroupInput) =>
       createMutation({ variables: { input } }),
@@ -66,10 +87,28 @@ export const useCommunicationRotationGroupMutations = () => {
       updateOptInMutation({
         variables: { connectedAccountId, allowWorkspaceRotation },
       }),
+    moveChannelToRotationGroup: (
+      messageChannelId: string,
+      targetRotationGroupId: string | null,
+      targetPosition?: number | null,
+    ) =>
+      moveChannelMutation({
+        variables: {
+          messageChannelId,
+          targetRotationGroupId,
+          targetPosition: targetPosition ?? null,
+        },
+      }),
+    toggleRotationGroupMemberEnabled: (memberId: string, isEnabled: boolean) =>
+      toggleMemberEnabledMutation({
+        variables: { memberId, isEnabled },
+      }),
     creating,
     updating,
     deleting,
     clearingQuarantine,
     updatingOptIn,
+    movingChannel,
+    togglingMemberEnabled,
   };
 };

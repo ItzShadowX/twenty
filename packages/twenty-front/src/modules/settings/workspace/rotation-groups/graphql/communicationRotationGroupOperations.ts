@@ -13,6 +13,7 @@ const COMMUNICATION_ROTATION_GROUP_FRAGMENT = gql`
     bounceRateQuarantineThreshold
     quarantineMinSampleSize
     failoverEnabled
+    autoAddNewChannels
     isActive
     activeMemberCount
     totalMemberCount
@@ -167,6 +168,32 @@ export const UPDATE_CONNECTED_ACCOUNT_ROTATION_OPT_IN = gql`
     updateConnectedAccountRotationOptIn(
       connectedAccountId: $connectedAccountId
       allowWorkspaceRotation: $allowWorkspaceRotation
+    )
+  }
+`;
+
+export const MOVE_CHANNEL_TO_ROTATION_GROUP = gql`
+  mutation MoveChannelToRotationGroup(
+    $messageChannelId: UUID!
+    $targetRotationGroupId: UUID
+    $targetPosition: Int
+  ) {
+    moveChannelToRotationGroup(
+      messageChannelId: $messageChannelId
+      targetRotationGroupId: $targetRotationGroupId
+      targetPosition: $targetPosition
+    )
+  }
+`;
+
+export const TOGGLE_ROTATION_GROUP_MEMBER_ENABLED = gql`
+  mutation ToggleRotationGroupMemberEnabled(
+    $memberId: UUID!
+    $isEnabled: Boolean!
+  ) {
+    toggleRotationGroupMemberEnabled(
+      memberId: $memberId
+      isEnabled: $isEnabled
     )
   }
 `;

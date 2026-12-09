@@ -31,6 +31,7 @@ export const SettingsWorkspaceLinkedInSection = () => {
       sectionId={SETTINGS_COMMUNICATION_SECTION_IDS.LINKEDIN_ACCOUNTS}
     >
       <SettingsWorkspaceGroupedChannelTable<LinkedInChannel>
+        channelKind={CommunicationChannelKind.LINKEDIN}
         title={t(LINKEDIN_SECTION.label)}
         description={t`Connected LinkedIn DM accounts and rotation groups with daily send caps and checkpoint protection`}
         primaryColumnLabel={t`Account`}

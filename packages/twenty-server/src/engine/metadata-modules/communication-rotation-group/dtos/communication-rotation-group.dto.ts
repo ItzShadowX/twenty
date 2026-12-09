@@ -45,6 +45,9 @@ export class CommunicationRotationGroupDTO {
   failoverEnabled: boolean;
 
   @Field(() => Boolean)
+  autoAddNewChannels: boolean;
+
+  @Field(() => Boolean)
   isActive: boolean;
 
   @Field(() => [CommunicationRotationGroupMemberDTO])

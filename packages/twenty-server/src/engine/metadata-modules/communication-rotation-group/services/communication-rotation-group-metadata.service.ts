@@ -143,6 +143,13 @@ export class CommunicationRotationGroupMetadataService {
           CommunicationRotationGroupMemberEntity,
         );
 
+        if (input.autoAddNewChannels) {
+          await groupRepo.update(
+            { workspaceId, channelKind: input.channelKind },
+            { autoAddNewChannels: false },
+          );
+        }
+
         const savedGroup = await groupRepo.save(
           groupRepo.create({
             workspaceId,
@@ -163,27 +170,59 @@ export class CommunicationRotationGroupMetadataService {
                   : null,
             quarantineMinSampleSize: input.quarantineMinSampleSize ?? 20,
             failoverEnabled: input.failoverEnabled ?? true,
+            autoAddNewChannels: input.autoAddNewChannels ?? false,
             isActive: input.isActive ?? true,
           }),
         );
 
         if (memberInputs.length > 0) {
+          const channelIds = memberInputs.map((m) => m.messageChannelId);
+          const existingElsewhere = await memberRepo.find({
+            where: { workspaceId, messageChannelId: In(channelIds) },
+          });
+          const previousByChannelId = new Map(
+            existingElsewhere.map((prev) => [prev.messageChannelId, prev]),
+          );
+
+          if (existingElsewhere.length > 0) {
+            await memberRepo.delete({
+              workspaceId,
+              messageChannelId: In(channelIds),
+            });
+          }
+
           const now = new Date();
-          const memberEntities = memberInputs.map((member, index) =>
-            memberRepo.create({
+          const memberEntities = memberInputs.map((member, index) => {
+            const previous = previousByChannelId.get(member.messageChannelId);
+            const warmupEnabled =
+              member.warmupEnabled ?? previous?.warmupEnabled ?? false;
+
+            return memberRepo.create({
               workspaceId,
               rotationGroupId: savedGroup.id,
               messageChannelId: member.messageChannelId,
               position: member.position ?? index,
-              dailySendCapOverride: member.dailySendCapOverride ?? null,
-              warmupEnabled: member.warmupEnabled ?? false,
-              warmupStartCap: member.warmupStartCap ?? null,
-              warmupIncrement: member.warmupIncrement ?? null,
-              warmupIntervalDays: member.warmupIntervalDays ?? null,
-              warmupStartedAt: member.warmupEnabled ? now : null,
+              dailySendCapOverride:
+                member.dailySendCapOverride !== undefined
+                  ? member.dailySendCapOverride
+                  : (previous?.dailySendCapOverride ?? null),
+              warmupEnabled,
+              warmupStartCap:
+                member.warmupStartCap ?? previous?.warmupStartCap ?? null,
+              warmupIncrement:
+                member.warmupIncrement ?? previous?.warmupIncrement ?? null,
+              warmupIntervalDays:
+                member.warmupIntervalDays ??
+                previous?.warmupIntervalDays ??
+                null,
+              warmupStartedAt: warmupEnabled
+                ? (previous?.warmupStartedAt ?? now)
+                : null,
+              quarantinedUntil: previous?.quarantinedUntil ?? null,
+              quarantineReason: previous?.quarantineReason ?? null,
               isEnabled: member.isEnabled ?? true,
-            }),
-          );
+            });
+          });
 
           await memberRepo.save(memberEntities);
         }
@@ -262,6 +301,13 @@ export class CommunicationRotationGroupMetadataService {
           CommunicationRotationGroupMemberEntity,
         );
 
+        if (input.autoAddNewChannels) {
+          await groupRepo.update(
+            { workspaceId, channelKind: existingGroup.channelKind },
+            { autoAddNewChannels: false },
+          );
+        }
+
         await groupRepo.update(
           { id: existingGroup.id, workspaceId },
           {
@@ -291,16 +337,32 @@ export class CommunicationRotationGroupMetadataService {
             ...(isDefined(input.failoverEnabled)
               ? { failoverEnabled: input.failoverEnabled }
               : {}),
+            ...(isDefined(input.autoAddNewChannels)
+              ? { autoAddNewChannels: input.autoAddNewChannels }
+              : {}),
             ...(isDefined(input.isActive) ? { isActive: input.isActive } : {}),
           },
         );
 
         if (isDefined(input.members)) {
+          const incomingChannelIds = input.members.map(
+            (m) => m.messageChannelId,
+          );
           const previousMembers = await memberRepo.find({
-            where: {
-              rotationGroupId: existingGroup.id,
-              workspaceId,
-            },
+            where: [
+              {
+                rotationGroupId: existingGroup.id,
+                workspaceId,
+              },
+              ...(incomingChannelIds.length > 0
+                ? [
+                    {
+                      workspaceId,
+                      messageChannelId: In(incomingChannelIds),
+                    },
+                  ]
+                : []),
+            ],
           });
           const previousByChannelId = new Map(
             previousMembers.map((prev) => [prev.messageChannelId, prev]),
@@ -310,6 +372,13 @@ export class CommunicationRotationGroupMetadataService {
             rotationGroupId: existingGroup.id,
             workspaceId,
           });
+
+          if (incomingChannelIds.length > 0) {
+            await memberRepo.delete({
+              workspaceId,
+              messageChannelId: In(incomingChannelIds),
+            });
+          }
 
           if (input.members.length > 0) {
             const now = new Date();
@@ -344,6 +413,159 @@ export class CommunicationRotationGroupMetadataService {
     );
 
     return this.findGroupById({ workspaceId, id: existingGroup.id });
+  }
+
+  async moveChannelToRotationGroup({
+    workspaceId,
+    messageChannelId,
+    targetRotationGroupId,
+    targetPosition,
+  }: {
+    workspaceId: string;
+    messageChannelId: string;
+    targetRotationGroupId: string | null;
+    targetPosition?: number | null;
+  }): Promise<boolean> {
+    if (!isDefined(targetRotationGroupId)) {
+      await this.rotationGroupMemberRepository.delete({
+        workspaceId,
+        messageChannelId,
+      });
+
+      return true;
+    }
+
+    const [targetGroup, channel] = await Promise.all([
+      this.rotationGroupRepository.findOne({
+        where: { id: targetRotationGroupId, workspaceId },
+      }),
+      this.messageChannelRepository.findOne({
+        where: { id: messageChannelId, workspaceId },
+        relations: { connectedAccount: true },
+      }),
+    ]);
+
+    if (!isDefined(targetGroup)) {
+      throw new CommunicationRotationGroupException(
+        `Rotation group ${targetRotationGroupId} not found`,
+        CommunicationRotationGroupExceptionCode.ROTATION_GROUP_NOT_FOUND,
+      );
+    }
+
+    if (
+      !isDefined(channel) ||
+      !isChannelCompatibleWithKind(channel, targetGroup.channelKind)
+    ) {
+      throw new CommunicationRotationGroupException(
+        `Channel ${messageChannelId} is not compatible with ${targetGroup.channelKind} rotation groups`,
+        CommunicationRotationGroupExceptionCode.INVALID_CHANNEL_FOR_GROUP,
+      );
+    }
+
+    await this.rotationGroupRepository.manager.transaction(
+      async (entityManager) => {
+        const memberRepo = entityManager.getRepository(
+          CommunicationRotationGroupMemberEntity,
+        );
+
+        const existing = await memberRepo.findOne({
+          where: { workspaceId, messageChannelId },
+        });
+
+        if (isDefined(existing)) {
+          await memberRepo.delete({ id: existing.id, workspaceId });
+        }
+
+        const currentTargetMembers = await memberRepo.find({
+          where: { workspaceId, rotationGroupId: targetGroup.id },
+          order: { position: 'ASC', createdAt: 'ASC' },
+        });
+
+        const insertAt = isDefined(targetPosition)
+          ? Math.max(0, Math.min(currentTargetMembers.length, targetPosition))
+          : currentTargetMembers.length;
+
+        const inserted = memberRepo.create({
+          workspaceId,
+          rotationGroupId: targetGroup.id,
+          messageChannelId,
+          position: insertAt,
+          dailySendCapOverride: existing?.dailySendCapOverride ?? null,
+          warmupEnabled: existing?.warmupEnabled ?? false,
+          warmupStartCap: existing?.warmupStartCap ?? null,
+          warmupIncrement: existing?.warmupIncrement ?? null,
+          warmupIntervalDays: existing?.warmupIntervalDays ?? null,
+          warmupStartedAt: existing?.warmupStartedAt ?? null,
+          quarantinedUntil: existing?.quarantinedUntil ?? null,
+          quarantineReason: existing?.quarantineReason ?? null,
+          isEnabled: existing?.isEnabled ?? true,
+        });
+
+        const reordered = [...currentTargetMembers];
+
+        reordered.splice(insertAt, 0, inserted);
+
+        await memberRepo.save(
+          reordered.map((member, index) => ({ ...member, position: index })),
+        );
+      },
+    );
+
+    return true;
+  }
+
+  async toggleRotationGroupMemberEnabled({
+    workspaceId,
+    memberId,
+    isEnabled,
+  }: {
+    workspaceId: string;
+    memberId: string;
+    isEnabled: boolean;
+  }): Promise<boolean> {
+    const result = await this.rotationGroupMemberRepository.update(
+      { id: memberId, workspaceId },
+      { isEnabled },
+    );
+
+    return (result.affected ?? 0) > 0;
+  }
+
+  async assignChannelToAutoAddGroupIfConfigured({
+    workspaceId,
+    messageChannelId,
+    channelKind,
+  }: {
+    workspaceId: string;
+    messageChannelId: string;
+    channelKind: CommunicationChannelKind;
+  }): Promise<void> {
+    const autoGroup = await this.rotationGroupRepository.findOne({
+      where: {
+        workspaceId,
+        channelKind,
+        autoAddNewChannels: true,
+        isActive: true,
+      },
+    });
+
+    if (!isDefined(autoGroup)) {
+      return;
+    }
+
+    const alreadyGrouped = await this.rotationGroupMemberRepository.findOne({
+      where: { workspaceId, messageChannelId },
+    });
+
+    if (isDefined(alreadyGrouped)) {
+      return;
+    }
+
+    await this.moveChannelToRotationGroup({
+      workspaceId,
+      messageChannelId,
+      targetRotationGroupId: autoGroup.id,
+    });
   }
 
   async updateConnectedAccountRotationOptIn({
@@ -567,6 +789,7 @@ export class CommunicationRotationGroupMetadataService {
         group.bounceRateQuarantineThreshold ?? null,
       quarantineMinSampleSize: group.quarantineMinSampleSize ?? 20,
       failoverEnabled: group.failoverEnabled,
+      autoAddNewChannels: group.autoAddNewChannels ?? false,
       isActive: group.isActive,
       members: memberDTOs,
       activeMemberCount,

@@ -28,6 +28,7 @@ import { themeCssVariables } from 'twenty-ui/theme';
 
 import { type MessageChannel } from '@/accounts/types/MessageChannel';
 import { useMyMessageChannels } from '@/settings/accounts/hooks/useMyMessageChannels';
+import { useCommunicationRotationGroups } from '@/settings/workspace/rotation-groups/hooks/useCommunicationRotationGroups';
 import { type CommunicationRotationGroupMember } from '@/settings/workspace/rotation-groups/types/CommunicationRotationGroup';
 import { Select } from '@/ui/input/components/Select';
 import { SettingsTextInput } from '@/ui/input/components/SettingsTextInput';
@@ -53,6 +54,7 @@ export type RotationGroupFormState = {
   bounceRateQuarantineThreshold: number | null;
   quarantineMinSampleSize: number;
   failoverEnabled: boolean;
+  autoAddNewChannels: boolean;
   isActive: boolean;
   members: RotationGroupMemberDraft[];
 };
@@ -184,6 +186,7 @@ const parsePositiveIntOrNull = (raw: string): number | null => {
 
 type SettingsCommunicationRotationGroupFormProps = {
   channelKind: CommunicationChannelKind;
+  currentGroupId?: string;
   value: RotationGroupFormState;
   onChange: (next: RotationGroupFormState) => void;
   existingMembersByChannelId?: Record<string, CommunicationRotationGroupMember>;
@@ -194,6 +197,7 @@ type SettingsCommunicationRotationGroupFormProps = {
 
 export const SettingsCommunicationRotationGroupForm = ({
   channelKind,
+  currentGroupId,
   value,
   onChange,
   existingMembersByChannelId,
@@ -203,7 +207,24 @@ export const SettingsCommunicationRotationGroupForm = ({
 }: SettingsCommunicationRotationGroupFormProps) => {
   const { t } = useLingui();
   const { channels } = useMyMessageChannels();
+  const { rotationGroups } = useCommunicationRotationGroups(channelKind);
   const isEmail = channelKind === CommunicationChannelKind.EMAIL;
+
+  const otherGroupNameByChannelId = useMemo(() => {
+    const map = new Map<string, string>();
+
+    for (const group of rotationGroups) {
+      if (group.id === currentGroupId) {
+        continue;
+      }
+
+      for (const member of group.members) {
+        map.set(member.messageChannelId, group.name);
+      }
+    }
+
+    return map;
+  }, [rotationGroups, currentGroupId]);
 
   const compatibleChannels = useMemo(
     () =>
@@ -234,9 +255,13 @@ export const SettingsCommunicationRotationGroupForm = ({
           ? t`Shared SMTP`
           : t`Personal`
         : t`LinkedIn`;
+      const otherGroupName = otherGroupNameByChannelId.get(channel.id);
+      const baseLabel = `${channel.displayName ? `${channel.displayName} (${handle})` : handle} · ${typeSuffix}`;
 
       return {
-        label: `${channel.displayName ? `${channel.displayName} (${handle})` : handle} · ${typeSuffix}`,
+        label: otherGroupName
+          ? `${baseLabel} · ${t`In "${otherGroupName}" (will move)`}`
+          : baseLabel,
         value: channel.id,
       };
     });
@@ -251,7 +276,7 @@ export const SettingsCommunicationRotationGroupForm = ({
       },
       ...remaining,
     ];
-  }, [remainingChannels, isEmail, t]);
+  }, [remainingChannels, isEmail, otherGroupNameByChannelId, t]);
 
   const strategyOptions: SelectOption<CommunicationRotationStrategy>[] = [
     {
@@ -466,6 +491,23 @@ export const SettingsCommunicationRotationGroupForm = ({
               checked={value.failoverEnabled}
               onCheckedChange={(failoverEnabled) =>
                 onChange({ ...value, failoverEnabled })
+              }
+              disabled={disabled}
+            />
+          </StyledSwitchRow>
+          <StyledSwitchRow>
+            <StyledSwitchText>
+              <Text weight="medium">{t`Auto-add newly connected accounts`}</Text>
+              <Text size="sm" color="secondary">
+                {isEmail
+                  ? t`Automatically enroll newly connected workspace email channels into this rotation group`
+                  : t`Automatically enroll newly connected LinkedIn accounts into this rotation group`}
+              </Text>
+            </StyledSwitchText>
+            <Switch
+              checked={value.autoAddNewChannels}
+              onCheckedChange={(autoAddNewChannels) =>
+                onChange({ ...value, autoAddNewChannels })
               }
               disabled={disabled}
             />

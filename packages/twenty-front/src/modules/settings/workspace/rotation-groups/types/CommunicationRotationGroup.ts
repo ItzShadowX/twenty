@@ -43,6 +43,7 @@ export type CommunicationRotationGroup = {
   bounceRateQuarantineThreshold: number | null;
   quarantineMinSampleSize: number;
   failoverEnabled: boolean;
+  autoAddNewChannels: boolean;
   isActive: boolean;
   members: CommunicationRotationGroupMember[];
   activeMemberCount: number;
@@ -73,6 +74,7 @@ export type CreateCommunicationRotationGroupInput = {
   bounceRateQuarantineThreshold?: number | null;
   quarantineMinSampleSize?: number;
   failoverEnabled?: boolean;
+  autoAddNewChannels?: boolean;
   isActive?: boolean;
   members?: RotationGroupMemberInput[];
 };
@@ -88,6 +90,7 @@ export type UpdateCommunicationRotationGroupInput = {
   bounceRateQuarantineThreshold?: number | null;
   quarantineMinSampleSize?: number;
   failoverEnabled?: boolean;
+  autoAddNewChannels?: boolean;
   isActive?: boolean;
   members?: RotationGroupMemberInput[];
 };

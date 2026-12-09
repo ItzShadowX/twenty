@@ -1,4 +1,4 @@
-import { Injectable, Logger, Optional } from '@nestjs/common';
+import { forwardRef, Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 
 import { msg } from '@lingui/core/macro';
@@ -11,6 +11,7 @@ import {
   CalendarChannelSyncStage,
   CalendarChannelSyncStatus,
   CalendarChannelVisibility,
+  CommunicationChannelKind,
   ConnectedAccountProvider,
   MessageChannelContactAutoCreationPolicy,
   MessageChannelPendingGroupEmailsAction,
@@ -28,6 +29,7 @@ import { InjectMessageQueue } from 'src/engine/core-modules/message-queue/decora
 import { MessageQueue } from 'src/engine/core-modules/message-queue/message-queue.constants';
 import { MessageQueueService } from 'src/engine/core-modules/message-queue/services/message-queue.service';
 import { CalendarChannelEntity } from 'src/engine/metadata-modules/calendar-channel/entities/calendar-channel.entity';
+import { CommunicationRotationGroupMetadataService } from 'src/engine/metadata-modules/communication-rotation-group/services/communication-rotation-group-metadata.service';
 import { ConnectedAccountMetadataService } from 'src/engine/metadata-modules/connected-account/connected-account-metadata.service';
 import { ConnectedAccountTokenEncryptionService } from 'src/engine/metadata-modules/connected-account/services/connected-account-token-encryption.service';
 import { MESSAGE_CHANNEL_DELETED_EVENT } from 'src/engine/metadata-modules/message-channel/constants/message-channel-deleted.constant';
@@ -70,6 +72,9 @@ export class MessageChannelMetadataService {
     private readonly calendarChannelRepository?: Repository<CalendarChannelEntity>,
     @Optional()
     private readonly cacheLockService?: CacheLockService,
+    @Optional()
+    @Inject(forwardRef(() => CommunicationRotationGroupMetadataService))
+    private readonly rotationGroupMetadataService?: CommunicationRotationGroupMetadataService,
   ) {}
 
   async getImportProgress({
@@ -436,6 +441,14 @@ export class MessageChannelMetadataService {
         workspaceId,
       });
     }
+
+    await this.rotationGroupMetadataService
+      ?.assignChannelToAutoAddGroupIfConfigured({
+        workspaceId,
+        messageChannelId: messageChannel.id,
+        channelKind: CommunicationChannelKind.EMAIL,
+      })
+      .catch(() => undefined);
 
     return { messageChannel };
   }

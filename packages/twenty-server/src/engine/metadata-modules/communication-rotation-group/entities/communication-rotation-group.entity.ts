@@ -86,6 +86,9 @@ export class CommunicationRotationGroupEntity extends WorkspaceRelatedEntity {
   @Column({ type: 'boolean', nullable: false, default: true })
   failoverEnabled: boolean;
 
+  @Column({ type: 'boolean', nullable: false, default: false })
+  autoAddNewChannels: boolean;
+
   @Column({ type: 'boolean', nullable: false, default: true })
   isActive: boolean;
 

@@ -61,6 +61,7 @@ export const SettingsWorkspaceNewRotationGroup = () => {
       channelKind === CommunicationChannelKind.EMAIL ? 5 : null,
     quarantineMinSampleSize: 20,
     failoverEnabled: true,
+    autoAddNewChannels: false,
     isActive: true,
     members: [],
   });
@@ -80,6 +81,7 @@ export const SettingsWorkspaceNewRotationGroup = () => {
         bounceRateQuarantineThreshold: formState.bounceRateQuarantineThreshold,
         quarantineMinSampleSize: formState.quarantineMinSampleSize,
         failoverEnabled: formState.failoverEnabled,
+        autoAddNewChannels: formState.autoAddNewChannels,
         isActive: true,
         members: formState.members.map((member, index) => ({
           messageChannelId: member.messageChannelId,

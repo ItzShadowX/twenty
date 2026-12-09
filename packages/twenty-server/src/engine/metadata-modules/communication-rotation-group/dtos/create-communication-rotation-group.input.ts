@@ -81,6 +81,11 @@ export class CreateCommunicationRotationGroupInput {
   @Field(() => Boolean, { nullable: true })
   @IsOptional()
   @IsBoolean()
+  autoAddNewChannels?: boolean;
+
+  @Field(() => Boolean, { nullable: true })
+  @IsOptional()
+  @IsBoolean()
   isActive?: boolean;
 
   @Field(() => [RotationGroupMemberInput], { nullable: true })
