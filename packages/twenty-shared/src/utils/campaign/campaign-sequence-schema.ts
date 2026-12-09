@@ -91,9 +91,10 @@ const campaignStepBaseSchema = z.object({
 export const campaignSendEmailStepSchema = campaignStepBaseSchema.extend({
   type: z.literal('SEND_EMAIL'),
   settings: z.object({
-    senderType: z.enum(['EMAIL_GROUP', 'CONNECTED_ACCOUNT']),
+    senderType: z.enum(['EMAIL_GROUP', 'CONNECTED_ACCOUNT', 'ROTATION_GROUP']),
     fromAddress: z.string().nullable().optional(),
     connectedAccountId: z.string().nullable().optional(),
+    rotationGroupId: z.string().nullable().optional(),
     unsubscribeTopicId: z.string().nullable().optional(),
     replyToPreviousStepId: z.string().nullable().optional(),
     subject: z.string(),
@@ -108,6 +109,7 @@ export const campaignSendLinkedInConnectionStepSchema =
     type: z.literal('SEND_LINKEDIN_CONNECTION'),
     settings: z.object({
       messageChannelId: z.string().nullable().optional(),
+      rotationGroupId: z.string().nullable().optional(),
       noteTemplate: z.string().nullable().optional(),
       ifAlreadyConnected: z.enum(['CONTINUE', 'SKIP_TO_NEXT']),
     }),
@@ -117,6 +119,7 @@ export const campaignSendLinkedInDmStepSchema = campaignStepBaseSchema.extend({
   type: z.literal('SEND_LINKEDIN_DM'),
   settings: z.object({
     messageChannelId: z.string().nullable().optional(),
+    rotationGroupId: z.string().nullable().optional(),
     bodyTemplate: z.string(),
     ifNotConnected: z.enum(['SKIP_STEP', 'FAIL_STEP']),
   }),

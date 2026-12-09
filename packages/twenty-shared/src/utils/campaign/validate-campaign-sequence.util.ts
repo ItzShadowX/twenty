@@ -335,7 +335,9 @@ export const validateCampaignSequence = ({
         const hasSender =
           step.settings.senderType === 'EMAIL_GROUP'
             ? Boolean(step.settings.fromAddress?.trim())
-            : Boolean(step.settings.connectedAccountId?.trim());
+            : step.settings.senderType === 'ROTATION_GROUP'
+              ? Boolean(step.settings.rotationGroupId?.trim())
+              : Boolean(step.settings.connectedAccountId?.trim());
 
         if (!hasSender) {
           issues.push({
@@ -380,7 +382,11 @@ export const validateCampaignSequence = ({
         });
       }
 
-      if (requireExecutableSteps && !step.settings.messageChannelId?.trim()) {
+      if (
+        requireExecutableSteps &&
+        !step.settings.messageChannelId?.trim() &&
+        !step.settings.rotationGroupId?.trim()
+      ) {
         issues.push({
           code: 'MISSING_LINKEDIN_CHANNEL',
           stepId: step.id,
@@ -390,7 +396,10 @@ export const validateCampaignSequence = ({
     }
 
     if (step.type === 'SEND_LINKEDIN_DM' && requireExecutableSteps) {
-      if (!step.settings.messageChannelId?.trim()) {
+      if (
+        !step.settings.messageChannelId?.trim() &&
+        !step.settings.rotationGroupId?.trim()
+      ) {
         issues.push({
           code: 'MISSING_LINKEDIN_CHANNEL',
           stepId: step.id,

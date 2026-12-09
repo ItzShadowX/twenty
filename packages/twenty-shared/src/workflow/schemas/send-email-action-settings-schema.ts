@@ -19,6 +19,7 @@ export const workflowSendEmailActionSettingsSchema =
   baseWorkflowActionSettingsSchema.extend({
     input: z.object({
       connectedAccountId: z.string(),
+      rotationGroupId: z.string().nullable().optional(),
       fromHandle: z.string().trim().optional(),
       recipients: z.object({
         to: z.string().optional(),
@@ -35,7 +36,9 @@ export const workflowSendEmailActionSettingsSchema =
         ),
       files: workflowEmailFilesSchema.optional(),
       inReplyTo: z.string().trim().optional(),
-      senderType: z.enum(['EMAIL_GROUP', 'CONNECTED_ACCOUNT']).optional(),
+      senderType: z
+        .enum(['EMAIL_GROUP', 'CONNECTED_ACCOUNT', 'ROTATION_GROUP'])
+        .optional(),
       fromAddress: z.string().nullable().optional(),
       unsubscribeTopicId: z.string().nullable().optional(),
       replyToPreviousStepId: z.string().nullable().optional(),

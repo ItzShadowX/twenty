@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { EmailOperation } from 'twenty-shared/types';
 import { InjectRepository } from '@nestjs/typeorm';
 
@@ -7,6 +7,7 @@ import { type Repository } from 'typeorm';
 import { SendEmailTool } from 'src/engine/core-modules/tool/tools/email-tool/send-email-tool';
 import { type Tool } from 'src/engine/core-modules/tool/types/tool.type';
 import { UserWorkspaceEntity } from 'src/engine/core-modules/user-workspace/user-workspace.entity';
+import { CommunicationRotationService } from 'src/engine/metadata-modules/communication-rotation-group/services/communication-rotation.service';
 import { ConnectedAccountEntity } from 'src/engine/metadata-modules/connected-account/entities/connected-account.entity';
 import { WorkspaceOrmManager } from 'src/engine/twenty-orm/workspace-orm.manager';
 import {
@@ -30,6 +31,8 @@ export class SendEmailWorkflowAction extends EmailWorkflowActionBase {
     @InjectRepository(UserWorkspaceEntity)
     userWorkspaceRepository: Repository<UserWorkspaceEntity>,
     workflowExecutionContextService: WorkflowExecutionContextService,
+    @Optional()
+    communicationRotationService?: CommunicationRotationService,
   ) {
     super(
       SendEmailWorkflowAction.name,
@@ -38,6 +41,7 @@ export class SendEmailWorkflowAction extends EmailWorkflowActionBase {
       connectedAccountRepository,
       userWorkspaceRepository,
       workflowExecutionContextService,
+      communicationRotationService,
     );
   }
 

@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 
 import { isNonEmptyString } from '@sniptt/guards';
@@ -31,6 +31,7 @@ import { EmailingDomainDriver } from 'src/engine/core-modules/emailing-domain/dr
 import { type CampaignFailureReason } from 'src/engine/core-modules/emailing-domain/types/campaign-failure-reason.type';
 import { type CampaignSkipReason } from 'src/engine/core-modules/emailing-domain/types/campaign-skip-reason.type';
 import { TwentyConfigService } from 'src/engine/core-modules/twenty-config/twenty-config.service';
+import { CommunicationRotationService } from 'src/engine/metadata-modules/communication-rotation-group/services/communication-rotation.service';
 import { MessageChannelEntity } from 'src/engine/metadata-modules/message-channel/entities/message-channel.entity';
 import { WorkspaceOrmManager } from 'src/engine/twenty-orm/workspace-orm.manager';
 import { CAMPAIGN_STEP_DELIVERY_ID_NAMESPACE } from 'src/modules/emailing/sequence/constants/campaign-sequence.constants';
@@ -102,6 +103,8 @@ export class CampaignStepDispatchService {
     private readonly linkedInConnectionService: LinkedInConnectionService,
     private readonly linkedInMessageSendService: LinkedInMessageSendService,
     private readonly scheduleWindowService: CampaignScheduleWindowService,
+    @Optional()
+    private readonly communicationRotationService?: CommunicationRotationService,
   ) {}
 
   resolveSenderKey(
@@ -140,14 +143,20 @@ export class CampaignStepDispatchService {
     workspaceId,
     step,
     schedule,
+    resolvedSenderType,
   }: {
     workspaceId: string;
     step: CampaignStep;
     schedule: CampaignSendingSchedule;
+    resolvedSenderType?:
+      | 'EMAIL_GROUP'
+      | 'CONNECTED_ACCOUNT'
+      | 'LINKEDIN_CHANNEL';
   }): Promise<{ retryAt: Date } | null> {
     if (
       step.type !== 'SEND_EMAIL' ||
-      step.settings.senderType === 'CONNECTED_ACCOUNT'
+      step.settings.senderType === 'CONNECTED_ACCOUNT' ||
+      resolvedSenderType === 'CONNECTED_ACCOUNT'
     ) {
       return null;
     }
@@ -191,7 +200,42 @@ export class CampaignStepDispatchService {
       personId: person.id,
       stepId: step.id,
     });
-    const senderKey = this.resolveSenderKey(step);
+    const resolvedSender =
+      step.settings.senderType === 'ROTATION_GROUP' ||
+      isNonEmptyString(step.settings.rotationGroupId)
+        ? enrollment.context?.stepSenders?.[step.id]
+        : undefined;
+
+    if (
+      (step.settings.senderType === 'ROTATION_GROUP' ||
+        isNonEmptyString(step.settings.rotationGroupId)) &&
+      !isDefined(resolvedSender)
+    ) {
+      return {
+        outcome: 'FAILED',
+        deliveryId,
+        error:
+          'Rotation group sender could not be resolved for this email step',
+      };
+    }
+
+    const effectiveStep: CampaignSendEmailStep = isDefined(resolvedSender)
+      ? {
+          ...step,
+          settings: {
+            ...step.settings,
+            senderType:
+              resolvedSender.senderType === 'CONNECTED_ACCOUNT'
+                ? 'CONNECTED_ACCOUNT'
+                : 'EMAIL_GROUP',
+            connectedAccountId: resolvedSender.connectedAccountId,
+            fromAddress:
+              resolvedSender.fromAddress ?? step.settings.fromAddress,
+          },
+        }
+      : step;
+    const senderKey =
+      resolvedSender?.senderKey ?? this.resolveSenderKey(effectiveStep);
     const recordedResult = await this.findRecordedResult(deliveryId);
 
     if (isDefined(recordedResult)) {
@@ -250,11 +294,15 @@ export class CampaignStepDispatchService {
       };
     }
 
-    const variables =
-      await this.campaignVariableService.buildVariablesForPerson(
+    const [personVariables, senderVariables] = await Promise.all([
+      this.campaignVariableService.buildVariablesForPerson(workspaceId, person),
+      this.campaignVariableService.buildSenderVariables({
         workspaceId,
-        person,
-      );
+        messageChannelId: resolvedSender?.messageChannelId,
+        connectedAccountId: effectiveStep.settings.connectedAccountId,
+      }),
+    ]);
+    const variables = { ...personVariables, ...senderVariables };
     const parentThreadRef = step.settings.replyToPreviousStepId
       ? enrollment.context?.stepThreads?.[step.settings.replyToPreviousStepId]
       : undefined;
@@ -269,29 +317,41 @@ export class CampaignStepDispatchService {
       recipientEmail,
     };
 
-    if (step.settings.senderType === 'CONNECTED_ACCOUNT') {
-      return this.sendViaConnectedAccount({
+    const dispatchResult =
+      effectiveStep.settings.senderType === 'CONNECTED_ACCOUNT'
+        ? await this.sendViaConnectedAccount({
+            workspaceId,
+            campaign,
+            step: effectiveStep,
+            person,
+            delivery,
+            variables,
+            inReplyTo: parentThreadRef?.headerMessageId ?? undefined,
+          })
+        : await this.sendViaEmailGroup({
+            workspaceId,
+            campaign,
+            step: effectiveStep,
+            person,
+            delivery,
+            variables,
+            schedule,
+            inReplyTo: parentThreadRef?.headerMessageId ?? undefined,
+            parentMessageThreadId:
+              parentThreadRef?.messageThreadId ?? undefined,
+          });
+
+    if (
+      dispatchResult.outcome === 'SENT' &&
+      isDefined(resolvedSender?.messageChannelId)
+    ) {
+      await this.communicationRotationService?.recordSend({
         workspaceId,
-        campaign,
-        step,
-        person,
-        delivery,
-        variables,
-        inReplyTo: parentThreadRef?.headerMessageId ?? undefined,
+        messageChannelId: resolvedSender.messageChannelId,
       });
     }
 
-    return this.sendViaEmailGroup({
-      workspaceId,
-      campaign,
-      step,
-      person,
-      delivery,
-      variables,
-      schedule,
-      inReplyTo: parentThreadRef?.headerMessageId ?? undefined,
-      parentMessageThreadId: parentThreadRef?.messageThreadId ?? undefined,
-    });
+    return dispatchResult;
   }
 
   async dispatchLinkedInConnectionStep({
@@ -314,7 +374,10 @@ export class CampaignStepDispatchService {
       personId: person.id,
       stepId: step.id,
     });
-    const senderKey = this.resolveSenderKey(step);
+    const resolvedSender = isNonEmptyString(step.settings.rotationGroupId)
+      ? enrollment.context?.stepSenders?.[step.id]
+      : undefined;
+    const senderKey = resolvedSender?.senderKey ?? this.resolveSenderKey(step);
     const rawUrl = person.linkedinLink?.primaryLinkUrl ?? '';
     const vanitySlug = extractLinkedInVanitySlug(rawUrl);
     const recordedResult = await this.findRecordedResult(deliveryId);
@@ -346,7 +409,8 @@ export class CampaignStepDispatchService {
     }
 
     const normalizedUrl = normalizeLinkedInProfileUrl(rawUrl) ?? rawUrl;
-    const messageChannelId = step.settings.messageChannelId ?? '';
+    const messageChannelId =
+      resolvedSender?.messageChannelId ?? step.settings.messageChannelId ?? '';
 
     if (!isNonEmptyString(messageChannelId)) {
       return {
@@ -356,11 +420,14 @@ export class CampaignStepDispatchService {
       };
     }
 
-    const variables =
-      await this.campaignVariableService.buildVariablesForPerson(
+    const [personVariables, senderVariables] = await Promise.all([
+      this.campaignVariableService.buildVariablesForPerson(workspaceId, person),
+      this.campaignVariableService.buildSenderVariables({
         workspaceId,
-        person,
-      );
+        messageChannelId,
+      }),
+    ]);
+    const variables = { ...personVariables, ...senderVariables };
     const renderedNote = isNonEmptyString(step.settings.noteTemplate)
       ? renderCampaignTemplate(step.settings.noteTemplate, variables, {
           escapeValues: false,
@@ -496,7 +563,10 @@ export class CampaignStepDispatchService {
       personId: person.id,
       stepId: step.id,
     });
-    const senderKey = this.resolveSenderKey(step);
+    const resolvedSender = isNonEmptyString(step.settings.rotationGroupId)
+      ? enrollment.context?.stepSenders?.[step.id]
+      : undefined;
+    const senderKey = resolvedSender?.senderKey ?? this.resolveSenderKey(step);
     const rawUrl = person.linkedinLink?.primaryLinkUrl ?? '';
     const vanitySlug = extractLinkedInVanitySlug(rawUrl);
     const recordedResult = await this.findRecordedResult(deliveryId);
@@ -528,7 +598,8 @@ export class CampaignStepDispatchService {
     }
 
     const normalizedUrl = normalizeLinkedInProfileUrl(rawUrl) ?? rawUrl;
-    const messageChannelId = step.settings.messageChannelId ?? '';
+    const messageChannelId =
+      resolvedSender?.messageChannelId ?? step.settings.messageChannelId ?? '';
 
     if (!isNonEmptyString(messageChannelId)) {
       return {
@@ -538,11 +609,14 @@ export class CampaignStepDispatchService {
       };
     }
 
-    const variables =
-      await this.campaignVariableService.buildVariablesForPerson(
+    const [personVariables, senderVariables] = await Promise.all([
+      this.campaignVariableService.buildVariablesForPerson(workspaceId, person),
+      this.campaignVariableService.buildSenderVariables({
         workspaceId,
-        person,
-      );
+        messageChannelId,
+      }),
+    ]);
+    const variables = { ...personVariables, ...senderVariables };
     const renderedBody = renderCampaignTemplate(
       step.settings.bodyTemplate,
       variables,

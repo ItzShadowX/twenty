@@ -1,11 +1,13 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 
 import {
+  type CampaignEnrollmentAssignedSender,
   type CampaignEnrollmentContext,
   type CampaignEnrollmentStepHistoryEntry,
   type CampaignSendingSchedule,
   type CampaignSequenceDefinition,
   type CampaignStep,
+  CommunicationChannelKind,
   MessageCampaignStatus,
 } from 'twenty-shared/types';
 import {
@@ -15,6 +17,7 @@ import {
 import { In } from 'typeorm';
 
 import { CacheLockService } from 'src/engine/core-modules/cache-lock/cache-lock.service';
+import { CommunicationRotationService } from 'src/engine/metadata-modules/communication-rotation-group/services/communication-rotation.service';
 import { PendingWakeUpService } from 'src/engine/core-modules/pending-wake-up/services/pending-wake-up.service';
 import { buildSystemAuthContext } from 'src/engine/twenty-orm/utils/build-system-auth-context.util';
 import { WorkspaceOrmManager } from 'src/engine/twenty-orm/workspace-orm.manager';
@@ -58,6 +61,8 @@ export class CampaignSequenceExecutionService {
     private readonly enrollmentStateService: CampaignEnrollmentStateService,
     private readonly statisticsService: MessageCampaignStatisticsService,
     private readonly enrollmentQueueService: CampaignEnrollmentQueueService,
+    @Optional()
+    private readonly communicationRotationService?: CommunicationRotationService,
   ) {}
 
   async advanceEnrollment(
@@ -457,11 +462,94 @@ export class CampaignSequenceExecutionService {
           continue;
         }
 
+        const isResumedForReservedSlot = resumedPurpose === 'SEND_SLOT';
+        let resolvedRotationSender: CampaignEnrollmentAssignedSender | null =
+          null;
+
+        const rotationGroupId = this.getStepRotationGroupId(step);
+
+        if (isDefined(rotationGroupId)) {
+          const existingStepSender = context.stepSenders?.[step.id];
+
+          if (isResumedForReservedSlot && isDefined(existingStepSender)) {
+            resolvedRotationSender = existingStepSender;
+          } else {
+            const rotationResolution = await this.resolveRotationSenderForStep({
+              workspaceId: data.workspaceId,
+              step,
+              rotationGroupId,
+              context,
+              recipientEmail: person.emails?.primaryEmail ?? null,
+              now,
+            });
+
+            if (rotationResolution.status === 'DEFER') {
+              await this.armSendSlotWakeUp({
+                workspaceId: data.workspaceId,
+                campaignId: campaign.id,
+                enrollmentId: enrollment.id,
+                stepId: step.id,
+                resumeAt: rotationResolution.retryAt,
+                isSlotReserved: false,
+                context,
+                stepHistory,
+              });
+
+              return;
+            }
+
+            if (rotationResolution.status === 'UNAVAILABLE') {
+              const failedAt = new Date().toISOString();
+
+              stepHistory.push({
+                stepId: step.id,
+                stepType: step.type,
+                status: 'FAILED',
+                enteredAt: failedAt,
+                finishedAt: failedAt,
+                error: rotationResolution.reason,
+              });
+
+              await this.enrollmentStateService.finish({
+                enrollmentId: enrollment.id,
+                outcome: {
+                  status: 'FAILED',
+                  currentStepId: step.id,
+                  exitReason: 'STEP_FAILED',
+                  context: { ...context, lastError: rotationResolution.reason },
+                  stepHistory,
+                },
+              });
+
+              await this.refreshCampaignProgress({
+                workspaceId: data.workspaceId,
+                campaignId: campaign.id,
+              });
+
+              return;
+            }
+
+            resolvedRotationSender = rotationResolution.sender;
+            context = {
+              ...context,
+              assignedSenders: {
+                ...(context.assignedSenders ?? {}),
+                [rotationGroupId]: resolvedRotationSender,
+              },
+              stepSenders: {
+                ...(context.stepSenders ?? {}),
+                [step.id]: resolvedRotationSender,
+              },
+            };
+          }
+        }
+
         // Checked before the pacer so a blocked send never uses up the daily cap.
         const deferral = await this.stepDispatchService.findSendDeferral({
           workspaceId: data.workspaceId,
           step,
           schedule,
+          resolvedSenderType: resolvedRotationSender?.senderType,
         });
 
         if (isDefined(deferral)) {
@@ -482,10 +570,10 @@ export class CampaignSequenceExecutionService {
         context = { ...context, isHeldForCredits: false };
 
         // Phase 3: Outbound action steps respect sending windows and per-sender interval pacing.
-        const isResumedForReservedSlot = resumedPurpose === 'SEND_SLOT';
-
         if (!isResumedForReservedSlot) {
-          const senderKey = this.stepDispatchService.resolveSenderKey(step);
+          const senderKey =
+            resolvedRotationSender?.senderKey ??
+            this.stepDispatchService.resolveSenderKey(step);
           const slot = await this.sendPacerService.reserveSlot({
             workspaceId: data.workspaceId,
             senderKey,
@@ -1003,5 +1091,98 @@ export class CampaignSequenceExecutionService {
           }`,
         );
       });
+  }
+
+  private getStepRotationGroupId(step: CampaignStep): string | null {
+    if (step.type === 'SEND_EMAIL') {
+      if (
+        step.settings.senderType === 'ROTATION_GROUP' &&
+        isDefined(step.settings.rotationGroupId) &&
+        step.settings.rotationGroupId.trim().length > 0
+      ) {
+        return step.settings.rotationGroupId.trim();
+      }
+
+      return null;
+    }
+
+    if (
+      step.type === 'SEND_LINKEDIN_CONNECTION' ||
+      step.type === 'SEND_LINKEDIN_DM'
+    ) {
+      if (
+        isDefined(step.settings.rotationGroupId) &&
+        step.settings.rotationGroupId.trim().length > 0
+      ) {
+        return step.settings.rotationGroupId.trim();
+      }
+
+      return null;
+    }
+
+    return null;
+  }
+
+  private async resolveRotationSenderForStep({
+    workspaceId,
+    step,
+    rotationGroupId,
+    context,
+    recipientEmail,
+    now,
+  }: {
+    workspaceId: string;
+    step: CampaignStep;
+    rotationGroupId: string;
+    context: CampaignEnrollmentContext;
+    recipientEmail?: string | null;
+    now: Date;
+  }): Promise<
+    | { status: 'SELECTED'; sender: CampaignEnrollmentAssignedSender }
+    | { status: 'DEFER'; retryAt: Date; reason: string }
+    | { status: 'UNAVAILABLE'; reason: string }
+  > {
+    if (!this.communicationRotationService) {
+      return {
+        status: 'UNAVAILABLE',
+        reason: 'Communication rotation service is not available',
+      };
+    }
+
+    const expectedChannelKind =
+      step.type === 'SEND_EMAIL'
+        ? CommunicationChannelKind.EMAIL
+        : CommunicationChannelKind.LINKEDIN;
+
+    const actionKind =
+      step.type === 'SEND_EMAIL'
+        ? 'EMAIL'
+        : step.type === 'SEND_LINKEDIN_CONNECTION'
+          ? 'LINKEDIN_CONNECTION'
+          : 'LINKEDIN_DM';
+
+    const replyParentSender =
+      step.type === 'SEND_EMAIL' &&
+      isDefined(step.settings.replyToPreviousStepId)
+        ? context.stepSenders?.[step.settings.replyToPreviousStepId]
+        : undefined;
+    const rawSticky =
+      replyParentSender ?? context.assignedSenders?.[rotationGroupId];
+    const stickySender = isDefined(rawSticky)
+      ? {
+          ...rawSticky,
+          fromAddress: rawSticky.fromAddress ?? null,
+        }
+      : null;
+
+    return this.communicationRotationService.selectSender({
+      workspaceId,
+      rotationGroupId,
+      expectedChannelKind,
+      actionKind,
+      stickySender,
+      recipientEmail,
+      now,
+    });
   }
 }

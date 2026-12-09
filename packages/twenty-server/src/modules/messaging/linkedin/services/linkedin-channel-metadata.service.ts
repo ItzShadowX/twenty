@@ -1,10 +1,11 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 
 import { msg } from '@lingui/core/macro';
 import { isNonEmptyString } from '@sniptt/guards';
 import { STANDARD_OBJECTS } from 'twenty-shared/metadata';
 import {
+  CommunicationChannelKind,
   ConnectedAccountProvider,
   MessageChannelContactAutoCreationPolicy,
   MessageChannelPendingGroupEmailsAction,
@@ -21,6 +22,7 @@ import { InjectMessageQueue } from 'src/engine/core-modules/message-queue/decora
 import { MessageQueue } from 'src/engine/core-modules/message-queue/message-queue.constants';
 import { MessageQueueService } from 'src/engine/core-modules/message-queue/services/message-queue.service';
 import { ConnectedAccountMetadataService } from 'src/engine/metadata-modules/connected-account/connected-account-metadata.service';
+import { CommunicationRotationGroupMetadataService } from 'src/engine/metadata-modules/communication-rotation-group/services/communication-rotation-group-metadata.service';
 import { ConnectedAccountEntity } from 'src/engine/metadata-modules/connected-account/entities/connected-account.entity';
 import { MessageChannelEntity } from 'src/engine/metadata-modules/message-channel/entities/message-channel.entity';
 import { MessageChannelMetadataService } from 'src/engine/metadata-modules/message-channel/message-channel-metadata.service';
@@ -64,6 +66,8 @@ export class LinkedInChannelMetadataService {
     private readonly cacheLockService: CacheLockService,
     @InjectMessageQueue(MessageQueue.messagingQueue)
     private readonly messageQueueService: MessageQueueService,
+    @Optional()
+    private readonly rotationGroupMetadataService?: CommunicationRotationGroupMetadataService,
   ) {}
 
   async listChannels(workspaceId: string): Promise<LinkedInChannelDTO[]> {
@@ -301,6 +305,14 @@ export class LinkedInChannelMetadataService {
               pendingGroupEmailsAction:
                 MessageChannelPendingGroupEmailsAction.NONE,
             });
+
+          await this.rotationGroupMetadataService
+            ?.assignChannelToAutoAddGroupIfConfigured({
+              workspaceId,
+              messageChannelId: messageChannel.id,
+              channelKind: CommunicationChannelKind.LINKEDIN,
+            })
+            .catch(() => undefined);
 
           return messageChannel.id;
         } catch (error) {

@@ -6,6 +6,7 @@ export const workflowSendLinkedInConnectionActionSettingsSchema =
   baseWorkflowActionSettingsSchema.extend({
     input: z.object({
       messageChannelId: z.string(),
+      rotationGroupId: z.string().nullable().optional(),
       recipientPersonId: z.string().optional(),
       recipientLinkedInUrl: z.string().optional(),
       note: z.string().optional(),

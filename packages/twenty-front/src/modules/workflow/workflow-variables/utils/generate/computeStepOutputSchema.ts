@@ -317,6 +317,18 @@ export const computeStepOutputSchema = ({
           label: t`Message thread ID`,
           value: '',
         },
+        connectedAccountId: {
+          isLeaf: true,
+          type: FieldMetadataType.TEXT,
+          label: t`Sender account ID`,
+          value: '',
+        },
+        fromHandle: {
+          isLeaf: true,
+          type: FieldMetadataType.TEXT,
+          label: t`Sender email`,
+          value: '',
+        },
       };
     }
 
@@ -327,6 +339,12 @@ export const computeStepOutputSchema = ({
           type: FieldMetadataType.BOOLEAN,
           label: t`Success`,
           value: true,
+        },
+        messageChannelId: {
+          isLeaf: true,
+          type: FieldMetadataType.TEXT,
+          label: t`Sender LinkedIn channel ID`,
+          value: '',
         },
         messageId: {
           isLeaf: true,
@@ -350,6 +368,12 @@ export const computeStepOutputSchema = ({
           type: FieldMetadataType.BOOLEAN,
           label: t`Success`,
           value: true,
+        },
+        messageChannelId: {
+          isLeaf: true,
+          type: FieldMetadataType.TEXT,
+          label: t`Sender LinkedIn channel ID`,
+          value: '',
         },
         status: {
           isLeaf: true,

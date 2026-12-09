@@ -33,6 +33,11 @@ export const useCampaignEmailEditorVariables = () => {
     }).map(({ label, name }) => ({ label, name })),
     { label: t`Full name`, name: 'fullName' },
     { label: t`Person ID`, name: 'personId' },
+    { label: t`Sender name`, name: 'sender.displayName' },
+    { label: t`Sender first name`, name: 'sender.firstName' },
+    { label: t`Sender last name`, name: 'sender.lastName' },
+    { label: t`Sender email`, name: 'sender.email' },
+    { label: t`Sender handle`, name: 'sender.handle' },
   ];
 
   const findExistingFallbacksByName = () =>

@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
 
 import { STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS } from 'twenty-shared/metadata';
 import { FieldMetadataType } from 'twenty-shared/types';
@@ -9,11 +10,13 @@ import {
   readLruEntry,
   writeLruEntry,
 } from 'twenty-shared/utils';
+import { Repository } from 'typeorm';
 
 import {
   EmailingDomainException,
   EmailingDomainExceptionCode,
 } from 'src/engine/core-modules/emailing-domain/exceptions/emailing-domain.exception';
+import { MessageChannelEntity } from 'src/engine/metadata-modules/message-channel/entities/message-channel.entity';
 import { resolveFlatFieldMetadataOptions } from 'src/engine/metadata-modules/flat-field-metadata-option/utils/resolve-flat-field-metadata-options.util';
 import { getFlatFieldsFromFlatObjectMetadata } from 'src/engine/metadata-modules/flat-object-metadata/utils/get-flat-fields-for-flat-object-metadata.util';
 import { type FlatFieldMetadata } from 'src/engine/metadata-modules/flat-field-metadata/types/flat-field-metadata.type';
@@ -31,7 +34,15 @@ type PersonVariableSchema = PersonCampaignVariables & {
   fieldsByName: Map<string, FlatFieldMetadata>;
 };
 
-const COMPUTED_VARIABLE_NAMES = ['fullName', 'personId'];
+const COMPUTED_VARIABLE_NAMES = [
+  'fullName',
+  'personId',
+  'sender.displayName',
+  'sender.firstName',
+  'sender.lastName',
+  'sender.email',
+  'sender.handle',
+];
 
 const MAX_VARIABLES_IN_ERROR_MESSAGE = 40;
 
@@ -52,7 +63,60 @@ export class CampaignVariableService {
 
   constructor(
     private readonly flatEntityMapsCacheService: WorkspaceManyOrAllFlatEntityMapsCacheService,
+    @Optional()
+    @InjectRepository(MessageChannelEntity)
+    private readonly messageChannelRepository?: Repository<MessageChannelEntity>,
   ) {}
+
+  async buildSenderVariables({
+    workspaceId,
+    messageChannelId,
+    connectedAccountId,
+  }: {
+    workspaceId: string;
+    messageChannelId?: string | null;
+    connectedAccountId?: string | null;
+  }): Promise<Record<string, string>> {
+    if (!this.messageChannelRepository) {
+      return {};
+    }
+
+    const where = isDefined(messageChannelId)
+      ? { id: messageChannelId, workspaceId }
+      : isDefined(connectedAccountId)
+        ? { connectedAccountId, workspaceId }
+        : null;
+
+    if (!isDefined(where)) {
+      return {};
+    }
+
+    const channel = await this.messageChannelRepository.findOne({
+      where,
+      relations: { connectedAccount: true },
+    });
+
+    if (!isDefined(channel)) {
+      return {};
+    }
+
+    const handle = channel.connectedAccount?.handle ?? channel.handle ?? '';
+    const displayName = (
+      channel.displayName ??
+      channel.connectedAccount?.name ??
+      handle
+    ).trim();
+    const [firstName = '', ...rest] = displayName.split(/\s+/);
+    const lastName = rest.join(' ');
+
+    return {
+      'sender.displayName': displayName,
+      'sender.firstName': firstName,
+      'sender.lastName': lastName,
+      'sender.email': handle.includes('@') ? handle : '',
+      'sender.handle': handle,
+    };
+  }
 
   async getPersonCampaignVariables(
     workspaceId: string,

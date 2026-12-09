@@ -76,12 +76,16 @@ export type CampaignStepBase = {
   nextStepIds: string[];
 };
 
-export type CampaignEmailSenderType = 'EMAIL_GROUP' | 'CONNECTED_ACCOUNT';
+export type CampaignEmailSenderType =
+  | 'EMAIL_GROUP'
+  | 'CONNECTED_ACCOUNT'
+  | 'ROTATION_GROUP';
 
 export type CampaignSendEmailStepSettings = {
   senderType: CampaignEmailSenderType;
   fromAddress?: string | null;
   connectedAccountId?: string | null;
+  rotationGroupId?: string | null;
   unsubscribeTopicId?: string | null;
   replyToPreviousStepId?: string | null;
   subject: string;
@@ -97,6 +101,7 @@ export type CampaignSendEmailStep = CampaignStepBase & {
 
 export type CampaignSendLinkedInConnectionStepSettings = {
   messageChannelId?: string | null;
+  rotationGroupId?: string | null;
   noteTemplate?: string | null;
   ifAlreadyConnected: 'CONTINUE' | 'SKIP_TO_NEXT';
 };
@@ -108,6 +113,7 @@ export type CampaignSendLinkedInConnectionStep = CampaignStepBase & {
 
 export type CampaignSendLinkedInDmStepSettings = {
   messageChannelId?: string | null;
+  rotationGroupId?: string | null;
   bodyTemplate: string;
   ifNotConnected: 'SKIP_STEP' | 'FAIL_STEP';
 };
@@ -235,8 +241,18 @@ export type CampaignPendingWorkflowRun = {
   startedAt?: string;
 };
 
+export type CampaignEnrollmentAssignedSender = {
+  senderType: 'EMAIL_GROUP' | 'CONNECTED_ACCOUNT' | 'LINKEDIN_CHANNEL';
+  messageChannelId: string;
+  connectedAccountId: string;
+  fromAddress?: string | null;
+  senderKey: string;
+};
+
 export type CampaignEnrollmentContext = {
   stepThreads: Record<string, CampaignEnrollmentThreadRef>;
+  assignedSenders?: Record<string, CampaignEnrollmentAssignedSender>;
+  stepSenders?: Record<string, CampaignEnrollmentAssignedSender>;
   retryCount?: number;
   lastError?: string | null;
   isHeldForCredits?: boolean;

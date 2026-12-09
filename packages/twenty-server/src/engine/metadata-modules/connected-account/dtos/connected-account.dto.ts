@@ -2,6 +2,7 @@ import { Field, HideField, ObjectType } from '@nestjs/graphql';
 
 import {
   IsArray,
+  IsBoolean,
   IsDateString,
   IsEnum,
   IsNotEmpty,
@@ -104,6 +105,10 @@ export class ConnectedAccountDTO {
   @IsEnum(ConnectedAccountScopeEnum)
   @Field(() => ConnectedAccountScopeEnum)
   scope: ConnectedAccountScope;
+
+  @IsBoolean()
+  @Field(() => Boolean)
+  allowWorkspaceRotation: boolean;
 
   @IsString()
   @Field(() => String, { deprecationReason: 'Use scope instead.' })

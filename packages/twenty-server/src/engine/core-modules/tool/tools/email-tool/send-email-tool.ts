@@ -79,6 +79,7 @@ export class SendEmailTool implements Tool {
           sanitizedHtmlBody: data.sanitizedHtmlBody,
           plainTextBody: data.plainTextBody,
           connectedAccountId: data.connectedAccount.id,
+          fromHandle: data.fromHandle ?? data.connectedAccount.handle,
           attachmentCount: data.attachments.length,
           headerMessageId: sendResult.headerMessageId,
           threadExternalId: sendResult.threadExternalId,

@@ -547,6 +547,18 @@ describe('computeStepOutputSchema', () => {
           label: 'Message thread ID',
           value: '',
         },
+        connectedAccountId: {
+          isLeaf: true,
+          type: FieldMetadataType.TEXT,
+          label: 'Sender account ID',
+          value: '',
+        },
+        fromHandle: {
+          isLeaf: true,
+          type: FieldMetadataType.TEXT,
+          label: 'Sender email',
+          value: '',
+        },
       });
     });
   });

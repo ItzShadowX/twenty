@@ -392,13 +392,19 @@ export const convertWorkflowVersionToCampaignSequence = ({
       const connectedAccountId = isNonEmptyStr(input.connectedAccountId)
         ? input.connectedAccountId
         : null;
+      const rotationGroupId = isNonEmptyStr(input.rotationGroupId)
+        ? input.rotationGroupId
+        : null;
       const senderType =
+        input.senderType === 'ROTATION_GROUP' ||
         input.senderType === 'CONNECTED_ACCOUNT' ||
         input.senderType === 'EMAIL_GROUP'
           ? input.senderType
-          : isDefined(connectedAccountId)
-            ? 'CONNECTED_ACCOUNT'
-            : 'EMAIL_GROUP';
+          : isDefined(rotationGroupId)
+            ? 'ROTATION_GROUP'
+            : isDefined(connectedAccountId)
+              ? 'CONNECTED_ACCOUNT'
+              : 'EMAIL_GROUP';
 
       const emailStep: CampaignSendEmailStep = {
         id: step.id,
@@ -411,6 +417,7 @@ export const convertWorkflowVersionToCampaignSequence = ({
           senderType,
           fromAddress,
           connectedAccountId,
+          ...(isDefined(rotationGroupId) ? { rotationGroupId } : {}),
           unsubscribeTopicId: isNonEmptyStr(input.unsubscribeTopicId)
             ? input.unsubscribeTopicId
             : null,
@@ -442,6 +449,9 @@ export const convertWorkflowVersionToCampaignSequence = ({
           messageChannelId: isNonEmptyStr(input.messageChannelId)
             ? input.messageChannelId
             : null,
+          ...(isNonEmptyStr(input.rotationGroupId)
+            ? { rotationGroupId: input.rotationGroupId }
+            : {}),
           noteTemplate: typeof input.note === 'string' ? input.note : null,
           ifAlreadyConnected:
             input.ifAlreadyConnected === 'CONTINUE'
@@ -466,6 +476,9 @@ export const convertWorkflowVersionToCampaignSequence = ({
           messageChannelId: isNonEmptyStr(input.messageChannelId)
             ? input.messageChannelId
             : null,
+          ...(isNonEmptyStr(input.rotationGroupId)
+            ? { rotationGroupId: input.rotationGroupId }
+            : {}),
           bodyTemplate: typeof input.message === 'string' ? input.message : '',
           ifNotConnected:
             input.ifNotConnected === 'FAIL_STEP' ? 'FAIL_STEP' : 'SKIP_STEP',
@@ -693,6 +706,7 @@ export const convertCampaignSequenceToWorkflowVersionContent = ({
           delayBefore: step.delayBefore,
           input: {
             connectedAccountId: step.settings.connectedAccountId ?? '',
+            rotationGroupId: step.settings.rotationGroupId ?? null,
             fromHandle: step.settings.fromAddress ?? '',
             recipients: { to: '' },
             subject: step.settings.subject,
@@ -722,6 +736,7 @@ export const convertCampaignSequenceToWorkflowVersionContent = ({
           delayBefore: step.delayBefore,
           input: {
             messageChannelId: step.settings.messageChannelId ?? '',
+            rotationGroupId: step.settings.rotationGroupId ?? null,
             note: step.settings.noteTemplate ?? '',
             ifAlreadyConnected: step.settings.ifAlreadyConnected,
           },
@@ -743,6 +758,7 @@ export const convertCampaignSequenceToWorkflowVersionContent = ({
           delayBefore: step.delayBefore,
           input: {
             messageChannelId: step.settings.messageChannelId ?? '',
+            rotationGroupId: step.settings.rotationGroupId ?? null,
             message: step.settings.bodyTemplate,
             ifNotConnected: step.settings.ifNotConnected,
           },

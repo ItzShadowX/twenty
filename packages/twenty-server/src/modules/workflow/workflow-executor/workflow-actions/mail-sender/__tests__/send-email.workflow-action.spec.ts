@@ -6,6 +6,7 @@ import { EMPTY_EMAIL_DOCUMENT } from 'twenty-shared/utils';
 import { WorkflowActionType } from 'twenty-shared/workflow';
 import { SendEmailTool } from 'src/engine/core-modules/tool/tools/email-tool/send-email-tool';
 import { UserWorkspaceEntity } from 'src/engine/core-modules/user-workspace/user-workspace.entity';
+import { CommunicationRotationService } from 'src/engine/metadata-modules/communication-rotation-group/services/communication-rotation.service';
 import { ConnectedAccountEntity } from 'src/engine/metadata-modules/connected-account/entities/connected-account.entity';
 import { WorkspaceOrmManager } from 'src/engine/twenty-orm/workspace-orm.manager';
 import { WorkflowExecutionContextService } from 'src/modules/workflow/workflow-executor/services/workflow-execution-context.service';
@@ -41,6 +42,8 @@ const buildSendEmailStep = (input: Record<string, unknown>): WorkflowAction =>
 const WORKSPACE_MEMBER_ID = '20202020-2222-4222-8222-222222222222';
 const USER_WORKSPACE_ID = '20202020-3333-4333-8333-333333333333';
 const MEMBER_ACCOUNT_ID = '20202020-5555-4555-8555-555555555555';
+const ROTATION_GROUP_ID = '20202020-6666-4666-8666-666666666666';
+const ROTATION_CHANNEL_ID = '20202020-7777-4777-8777-777777777777';
 
 describe('SendEmailWorkflowAction', () => {
   let action: SendEmailWorkflowAction;
@@ -48,6 +51,10 @@ describe('SendEmailWorkflowAction', () => {
   let connectedAccountRepository: { find: jest.Mock };
   let userWorkspaceRepository: { findOne: jest.Mock };
   let workspaceMemberRepository: { findOne: jest.Mock };
+  let mockCommunicationRotationService: {
+    selectSender: jest.Mock;
+    recordSend: jest.Mock;
+  };
 
   beforeEach(async () => {
     jest.clearAllMocks();
@@ -61,6 +68,10 @@ describe('SendEmailWorkflowAction', () => {
     connectedAccountRepository = { find: jest.fn() };
     userWorkspaceRepository = { findOne: jest.fn() };
     workspaceMemberRepository = { findOne: jest.fn() };
+    mockCommunicationRotationService = {
+      selectSender: jest.fn(),
+      recordSend: jest.fn().mockResolvedValue(undefined),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -98,6 +109,10 @@ describe('SendEmailWorkflowAction', () => {
         {
           provide: getRepositoryToken(UserWorkspaceEntity),
           useValue: userWorkspaceRepository,
+        },
+        {
+          provide: CommunicationRotationService,
+          useValue: mockCommunicationRotationService,
         },
       ],
     }).compile();
@@ -492,6 +507,160 @@ describe('SendEmailWorkflowAction', () => {
       ).rejects.toThrow('Step is not a send-email action');
 
       expect(mockSendEmailTool.execute).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('rotation group sender resolution', () => {
+    it('resolves {{sender.*}} tokens cleanly across subject and TipTap body with special characters and records send on success', async () => {
+      mockCommunicationRotationService.selectSender.mockResolvedValue({
+        status: 'SELECTED',
+        sender: {
+          senderType: 'EMAIL_GROUP',
+          messageChannelId: ROTATION_CHANNEL_ID,
+          connectedAccountId: MEMBER_ACCOUNT_ID,
+          fromAddress: 'alice@acme.com',
+          displayName: 'Alice "Ace" <Smith>',
+          senderKey: 'email_group:alice@acme.com',
+        },
+      });
+      connectedAccountRepository.find.mockResolvedValue([]);
+      workspaceMemberRepository.findOne.mockResolvedValue(null);
+
+      const tipTapBody = JSON.stringify({
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [
+              {
+                type: 'text',
+                text: 'Best, {{sender.displayName}} ({{sender.firstName}} / {{sender.email}})',
+              },
+            ],
+          },
+          {
+            type: 'html',
+            attrs: { html: '<p>{{sender.displayName}}</p>' },
+          },
+        ],
+      });
+
+      await action.execute({
+        currentStepId: 'step-1',
+        steps: [
+          buildSendEmailStep({
+            connectedAccountId: '',
+            rotationGroupId: ROTATION_GROUP_ID,
+            recipients: { to: 'prospect@example.com' },
+            subject: 'Quick note from {{sender.firstName}}',
+            body: tipTapBody,
+          }),
+        ],
+        context: {},
+        runInfo: { workspaceId: 'workspace-1', workflowRunId: 'run-1' },
+      });
+
+      expect(mockSendEmailTool.execute).toHaveBeenCalledWith(
+        expect.objectContaining({
+          connectedAccountId: MEMBER_ACCOUNT_ID,
+          fromHandle: 'alice@acme.com',
+          subject: 'Quick note from Alice',
+          body: {
+            type: 'doc',
+            content: [
+              {
+                type: 'paragraph',
+                content: [
+                  {
+                    type: 'text',
+                    text: 'Best, Alice "Ace" <Smith> (Alice / alice@acme.com)',
+                  },
+                ],
+              },
+              {
+                type: 'html',
+                attrs: { html: '<p>Alice &quot;Ace&quot; &lt;Smith&gt;</p>' },
+              },
+            ],
+          },
+        }),
+        expect.any(Object),
+      );
+      expect(mockCommunicationRotationService.recordSend).toHaveBeenCalledWith({
+        workspaceId: 'workspace-1',
+        messageChannelId: ROTATION_CHANNEL_ID,
+      });
+    });
+
+    it('does not record send when SendEmailTool returns an error', async () => {
+      mockCommunicationRotationService.selectSender.mockResolvedValue({
+        status: 'SELECTED',
+        sender: {
+          senderType: 'CONNECTED_ACCOUNT',
+          messageChannelId: ROTATION_CHANNEL_ID,
+          connectedAccountId: MEMBER_ACCOUNT_ID,
+          fromAddress: 'alice@acme.com',
+          displayName: 'Alice Smith',
+          senderKey: `connected_account:${MEMBER_ACCOUNT_ID}`,
+        },
+      });
+      workspaceMemberRepository.findOne.mockResolvedValue(null);
+      mockSendEmailTool.execute.mockResolvedValue({
+        success: false,
+        message: 'SMTP rejected',
+        error: 'SMTP rejected',
+      });
+
+      const output = await action.execute({
+        currentStepId: 'step-1',
+        steps: [
+          buildSendEmailStep({
+            connectedAccountId: '',
+            rotationGroupId: ROTATION_GROUP_ID,
+            recipients: { to: 'prospect@example.com' },
+            subject: 'Hello',
+          }),
+        ],
+        context: {},
+        runInfo: { workspaceId: 'workspace-1', workflowRunId: 'run-1' },
+      });
+
+      expect(output.error).toBe('SMTP rejected');
+      expect(
+        mockCommunicationRotationService.recordSend,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('throws a clear error including retryAt when rotation group is deferred', async () => {
+      const retryAt = new Date('2026-12-10T00:00:00.000Z');
+
+      mockCommunicationRotationService.selectSender.mockResolvedValue({
+        status: 'DEFER',
+        reason: 'ALL_ACCOUNTS_TEMPORARILY_UNAVAILABLE',
+        retryAt,
+      });
+
+      await expect(
+        action.execute({
+          currentStepId: 'step-1',
+          steps: [
+            buildSendEmailStep({
+              connectedAccountId: '',
+              rotationGroupId: ROTATION_GROUP_ID,
+              recipients: { to: 'prospect@example.com' },
+              subject: 'Hello',
+            }),
+          ],
+          context: {},
+          runInfo: { workspaceId: 'workspace-1', workflowRunId: 'run-1' },
+        }),
+      ).rejects.toThrow(
+        'No accounts in this rotation group are currently available (ALL_ACCOUNTS_TEMPORARILY_UNAVAILABLE); next retry at 2026-12-10T00:00:00.000Z',
+      );
+      expect(mockSendEmailTool.execute).not.toHaveBeenCalled();
+      expect(
+        mockCommunicationRotationService.recordSend,
+      ).not.toHaveBeenCalled();
     });
   });
 });

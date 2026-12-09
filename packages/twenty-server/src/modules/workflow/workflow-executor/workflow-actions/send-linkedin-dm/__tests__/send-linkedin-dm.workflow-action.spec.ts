@@ -86,6 +86,7 @@ describe('SendLinkedInDmWorkflowAction', () => {
     expect(output).toEqual({
       result: {
         success: true,
+        messageChannelId: '11111111-1111-4111-8111-111111111111',
         messageId: 'msg-1',
         messageThreadId: 'thread-1',
       },
@@ -129,6 +130,7 @@ describe('SendLinkedInDmWorkflowAction', () => {
     expect(output).toEqual({
       result: {
         success: true,
+        messageChannelId: '11111111-1111-4111-8111-111111111111',
         messageId: 'msg-2',
         messageThreadId: 'thread-2',
       },

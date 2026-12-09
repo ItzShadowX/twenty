@@ -17,7 +17,12 @@ export const SETTINGS_COMMUNICATION_PAGE = {
       sections: {
         [SETTINGS_COMMUNICATION_SECTION_IDS.CHANNELS]: {
           label: msg`Channels`,
-          keywords: [msg`Shared inbox`],
+          keywords: [
+            msg`Shared inbox`,
+            msg`Rotation`,
+            msg`Round robin`,
+            msg`Inbox pool`,
+          ],
         },
         [SETTINGS_COMMUNICATION_SECTION_IDS.SYNC]: {
           label: msg`Sync`,
@@ -42,7 +47,14 @@ export const SETTINGS_COMMUNICATION_PAGE = {
       sections: {
         [SETTINGS_COMMUNICATION_SECTION_IDS.LINKEDIN_ACCOUNTS]: {
           label: msg`LinkedIn Accounts`,
-          keywords: [msg`LinkedIn`, msg`DM`, msg`Session`],
+          keywords: [
+            msg`LinkedIn`,
+            msg`DM`,
+            msg`Session`,
+            msg`Rotation`,
+            msg`Round robin`,
+            msg`LinkedIn pool`,
+          ],
         },
       },
     },

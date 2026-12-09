@@ -6,8 +6,9 @@ import {
   type MessageFolderImportPolicy,
 } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
+import { useToast } from 'twenty-ui/components/feedback';
 import { Section } from 'twenty-ui/components/layout';
-import { IconBriefcase, IconUsers } from 'twenty-ui/icon';
+import { IconBriefcase, IconRefresh, IconUsers } from 'twenty-ui/icon';
 import { Card } from 'twenty-ui/primitives/surfaces';
 import { themeCssVariables } from 'twenty-ui/theme';
 
@@ -18,6 +19,7 @@ import { SettingsAccountsMessageVisibilityCard } from '@/settings/accounts/compo
 import { UPDATE_MESSAGE_CHANNEL } from '@/settings/accounts/graphql/mutations/updateMessageChannel';
 import { useChannelVisibilityDescription } from '@/settings/accounts/hooks/useChannelVisibilityDescription';
 import { SettingsOptionCardContentSwitch } from '@/settings/components/SettingsOptions/SettingsOptionCardContentSwitch';
+import { useCommunicationRotationGroupMutations } from '@/settings/workspace/rotation-groups/hooks/useCommunicationRotationGroupMutations';
 import { type MessageChannelVisibility } from '~/generated-metadata/graphql';
 import { useLingui } from '@lingui/react/macro';
 
@@ -55,12 +57,15 @@ export const SettingsAccountsMessageChannelDetails = ({
   messageChannel,
 }: SettingsAccountsMessageChannelDetailsProps) => {
   const { t } = useLingui();
+  const { enqueueToast } = useToast();
   const isGroupMailbox = messageChannel.type === MessageChannelType.EMAIL_GROUP;
   const visibilityDescription = useChannelVisibilityDescription({
     channelKind: 'message',
     shouldSkipQuery: isGroupMailbox,
   });
   const [updateMessageChannel] = useMutation(UPDATE_MESSAGE_CHANNEL);
+  const { updateConnectedAccountRotationOptIn, updatingOptIn } =
+    useCommunicationRotationGroupMutations();
 
   const updateChannel = (update: MessageChannelUpdateInput) => {
     updateMessageChannel({
@@ -90,6 +95,32 @@ export const SettingsAccountsMessageChannelDetails = ({
     value: MessageFolderImportPolicy,
   ) => {
     updateChannel({ messageFolderImportPolicy: value });
+  };
+
+  const allowWorkspaceRotation =
+    messageChannel.connectedAccount?.allowWorkspaceRotation ?? true;
+
+  const handleAllowWorkspaceRotationToggle = async () => {
+    const connectedAccountId = messageChannel.connectedAccount?.id;
+
+    if (!isDefined(connectedAccountId)) {
+      return;
+    }
+
+    try {
+      await updateConnectedAccountRotationOptIn(
+        connectedAccountId,
+        !allowWorkspaceRotation,
+      );
+    } catch (error) {
+      enqueueToast({
+        status: 'error',
+        children:
+          error instanceof Error
+            ? error.message
+            : t`Failed to update workspace rotation setting`,
+      });
+    }
   };
 
   const supportsFolderImportPolicy =
@@ -155,6 +186,9 @@ export const SettingsAccountsMessageChannelDetails = ({
             Icon={IconBriefcase}
             title={t`Exclude non-professional emails`}
             description={t`Don't create contacts from/to Gmail, Outlook emails`}
+            divider={
+              !isGroupMailbox && isDefined(messageChannel.connectedAccount)
+            }
             checked={messageChannel.excludeNonProfessionalEmails}
             onChange={() => {
               handleIsNonProfessionalEmailExcludedToggle(
@@ -162,6 +196,18 @@ export const SettingsAccountsMessageChannelDetails = ({
               );
             }}
           />
+          {!isGroupMailbox && isDefined(messageChannel.connectedAccount) && (
+            <SettingsOptionCardContentSwitch
+              Icon={IconRefresh}
+              title={t`Allow workspace rotation`}
+              description={t`Allow admins to include this personal inbox in workspace rotation groups for outbound campaigns and workflows`}
+              checked={allowWorkspaceRotation}
+              disabled={updatingOptIn}
+              onChange={() => {
+                void handleAllowWorkspaceRotationToggle();
+              }}
+            />
+          )}
         </Card.Root>
       </Section.Root>
     </StyledDetailsContainer>

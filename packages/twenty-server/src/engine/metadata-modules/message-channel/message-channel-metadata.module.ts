@@ -10,6 +10,7 @@ import { FileUrlModule } from 'src/engine/core-modules/file/file-url/file-url.mo
 import { FilesFieldModule } from 'src/engine/core-modules/file/files-field/files-field.module';
 import { CalendarChannelEntity } from 'src/engine/metadata-modules/calendar-channel/entities/calendar-channel.entity';
 import { ConnectedAccountMetadataModule } from 'src/engine/metadata-modules/connected-account/connected-account-metadata.module';
+import { CommunicationRotationGroupMetadataModule } from 'src/engine/metadata-modules/communication-rotation-group/communication-rotation-group-metadata.module';
 import { ConnectedAccountTokenEncryptionModule } from 'src/engine/metadata-modules/connected-account/services/connected-account-token-encryption.module';
 import { ConnectedAccountEntity } from 'src/engine/metadata-modules/connected-account/entities/connected-account.entity';
 import { MessageChannelEntity } from 'src/engine/metadata-modules/message-channel/entities/message-channel.entity';
@@ -58,6 +59,7 @@ import { ChannelVisibilityModule } from 'src/engine/permissions/channel-visibili
     MessagingImportManagerModule,
     MessagingCommonModule,
     forwardRef(() => LinkedInChannelModule),
+    forwardRef(() => CommunicationRotationGroupMetadataModule),
     MatchParticipantModule,
     EmailingDomainModule,
     WorkspaceCacheModule,
