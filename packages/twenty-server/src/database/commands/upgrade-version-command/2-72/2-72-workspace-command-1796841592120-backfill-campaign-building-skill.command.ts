@@ -1,12 +1,14 @@
 import { Command } from 'nest-commander';
 import { TWENTY_STANDARD_APPLICATION_UNIVERSAL_IDENTIFIER } from 'twenty-shared/application';
 import { isDefined } from 'twenty-shared/utils';
+import { v4 as uuidv4 } from 'uuid';
 
 import { ProvisionedWorkspaceCommandRunner } from 'src/database/commands/command-runners/provisioned-workspace.command-runner';
 import { WorkspaceIteratorService } from 'src/database/commands/command-runners/workspace-iterator.service';
 import { type RunOnWorkspaceArgs } from 'src/database/commands/command-runners/workspace.command-runner';
 import { ApplicationService } from 'src/engine/core-modules/application/application.service';
 import { RegisteredWorkspaceCommand } from 'src/engine/core-modules/upgrade/decorators/registered-workspace-command.decorator';
+import { type FlatSkill } from 'src/engine/metadata-modules/flat-skill/types/flat-skill.type';
 import { WorkspaceCacheService } from 'src/engine/workspace-cache/services/workspace-cache.service';
 import { STANDARD_SKILL } from 'src/engine/workspace-manager/twenty-standard-application/constants/standard-skill.constant';
 import { computeTwentyStandardApplicationAllFlatEntityMaps } from 'src/engine/workspace-manager/twenty-standard-application/utils/twenty-standard-application-all-flat-entity-maps.constant';
@@ -23,6 +25,8 @@ const CAMPAIGN_BUILDING_SKILL_UNIVERSAL_IDENTIFIER =
     'Backfill or refresh the standard campaign-building skill in existing workspaces',
 })
 export class BackfillCampaignBuildingSkillCommand extends ProvisionedWorkspaceCommandRunner {
+  private cachedSkillTemplate: FlatSkill | undefined;
+
   constructor(
     protected readonly workspaceIteratorService: WorkspaceIteratorService,
     private readonly applicationService: ApplicationService,
@@ -30,6 +34,40 @@ export class BackfillCampaignBuildingSkillCommand extends ProvisionedWorkspaceCo
     private readonly workspaceMigrationValidateBuildAndRunService: WorkspaceMigrationValidateBuildAndRunService,
   ) {
     super(workspaceIteratorService);
+  }
+
+  private resolveStandardSkill({
+    workspaceId,
+    twentyStandardApplicationId,
+  }: {
+    workspaceId: string;
+    twentyStandardApplicationId: string;
+  }): FlatSkill | undefined {
+    const now = new Date().toISOString();
+
+    if (!isDefined(this.cachedSkillTemplate)) {
+      this.cachedSkillTemplate =
+        computeTwentyStandardApplicationAllFlatEntityMaps({
+          now,
+          workspaceId,
+          twentyStandardApplicationId,
+        }).allFlatEntityMaps.flatSkillMaps.byUniversalIdentifier[
+          CAMPAIGN_BUILDING_SKILL_UNIVERSAL_IDENTIFIER
+        ];
+    }
+
+    if (!isDefined(this.cachedSkillTemplate)) {
+      return undefined;
+    }
+
+    return {
+      ...this.cachedSkillTemplate,
+      id: uuidv4(),
+      workspaceId,
+      applicationId: twentyStandardApplicationId,
+      createdAt: now,
+      updatedAt: now,
+    };
   }
 
   override async runOnWorkspace({
@@ -48,13 +86,10 @@ export class BackfillCampaignBuildingSkillCommand extends ProvisionedWorkspaceCo
       ['flatSkillMaps'],
     );
 
-    const standardSkill = computeTwentyStandardApplicationAllFlatEntityMaps({
-      now: new Date().toISOString(),
+    const standardSkill = this.resolveStandardSkill({
       workspaceId,
       twentyStandardApplicationId: twentyStandardFlatApplication.id,
-    }).allFlatEntityMaps.flatSkillMaps.byUniversalIdentifier[
-      CAMPAIGN_BUILDING_SKILL_UNIVERSAL_IDENTIFIER
-    ];
+    });
 
     if (!isDefined(standardSkill)) {
       return;

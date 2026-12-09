@@ -7,6 +7,7 @@ import { type ToolExecuteArgs } from 'src/engine/core-modules/tool-provider/type
 import { type ToolOutput } from 'src/engine/core-modules/tool/types/tool-output.type';
 import { MESSAGE_CAMPAIGN_READ_ACCESS_POLICY } from 'src/modules/emailing/constants/message-campaign-read-access-policy.constant';
 import { CampaignSequenceReportService } from 'src/modules/emailing/sequence/services/campaign-sequence-report.service';
+import { CustomException } from 'src/utils/custom-exception';
 
 const getCampaignOverviewInputSchema = z.object({
   campaignId: z
@@ -45,32 +46,44 @@ export class GetCampaignOverviewTool extends BaseTool<
   }: ToolExecuteArgs<
     typeof getCampaignOverviewInputSchema
   >): Promise<ToolOutput> {
-    const overview = await this.reportService.getOverview({
-      workspaceId,
-      campaignId,
-    });
-
-    const recentActivity = includeRecentActivity
-      ? (
-          await this.reportService.getActivity({
-            workspaceId,
-            campaignId,
-          })
-        ).slice(0, 25)
-      : undefined;
-
-    return {
-      success: true,
-      message:
-        `Campaign overview: ${overview.enrolledCount} enrolled, ` +
-        `${overview.inProgressCount} in progress, ` +
-        `${overview.completedCount} completed, ` +
-        `${overview.repliedCount} replied`,
-      result: {
+    try {
+      const overview = await this.reportService.getOverview({
+        workspaceId,
         campaignId,
-        overview,
-        ...(recentActivity ? { recentActivity } : {}),
-      },
-    };
+      });
+
+      const recentActivity = includeRecentActivity
+        ? (
+            await this.reportService.getActivity({
+              workspaceId,
+              campaignId,
+            })
+          ).slice(0, 25)
+        : undefined;
+
+      return {
+        success: true,
+        message:
+          `Campaign overview: ${overview.enrolledCount} enrolled, ` +
+          `${overview.inProgressCount} in progress, ` +
+          `${overview.completedCount} completed, ` +
+          `${overview.repliedCount} replied`,
+        result: {
+          campaignId,
+          overview,
+          ...(recentActivity ? { recentActivity } : {}),
+        },
+      };
+    } catch (error) {
+      if (error instanceof CustomException) {
+        return {
+          success: false,
+          message: 'Failed to get campaign overview',
+          error: error.message,
+        };
+      }
+
+      throw error;
+    }
   }
 }

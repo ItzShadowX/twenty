@@ -101,8 +101,9 @@ const sendEmailStepInputSchema = stepBaseInputSchema.extend({
     subject: z
       .string()
       .max(998)
+      .optional()
       .describe(
-        'Email subject line. Supports {{variables}} and fallback syntax {{name.firstName | default: "there"}}.',
+        'Email subject line. Optional when replyToPreviousStepId is set (inherits "Re: <parent subject>"). Supports {{variables}} and fallback syntax {{name.firstName | default: "there"}}.',
       ),
     body: z
       .union([emailDocumentSchema, z.string()])
@@ -212,11 +213,32 @@ const conditionStepInputSchema = stepBaseInputSchema.extend({
   }),
 });
 
+const workflowActionStepInputSchema = stepBaseInputSchema.extend({
+  type: z.literal('WORKFLOW_ACTION'),
+  settings: z
+    .object({
+      actionSteps: z
+        .array(
+          z.looseObject({
+            id: z.string().min(1),
+            name: z.string(),
+            type: z.string().min(1),
+            nextStepIds: z.array(z.string()).nullable().optional(),
+          }),
+        )
+        .min(1),
+    })
+    .describe(
+      'Pass through existing WORKFLOW_ACTION steps returned by get_campaign_sequence unchanged unless explicitly removing them.',
+    ),
+});
+
 const sequenceStepInputSchema = z.discriminatedUnion('type', [
   sendEmailStepInputSchema,
   sendLinkedInConnectionStepInputSchema,
   sendLinkedInDmStepInputSchema,
   conditionStepInputSchema,
+  workflowActionStepInputSchema,
 ]);
 
 const sendingWindowInputSchema = z.object({
@@ -280,6 +302,7 @@ export const saveCampaignSequenceInputSchema = z.object({
     ),
   name: z
     .string()
+    .trim()
     .min(1)
     .max(255)
     .optional()

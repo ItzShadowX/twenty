@@ -1,8 +1,14 @@
 import { type CampaignSequenceDefinition } from 'twenty-shared/types';
 import {
+  convertCampaignSequenceToWorkflowVersionContent,
   EMAIL_DOCUMENT_SCHEMA_VERSION,
+  isValidUuid,
   parseEmailDocument,
 } from 'twenty-shared/utils';
+import {
+  MALFORMED_WORKFLOW_VALIDATION_ISSUE_CODES,
+  validateWorkflowStructure,
+} from 'twenty-shared/workflow';
 
 import {
   normalizeCampaignEmailBodyTemplate,
@@ -42,7 +48,7 @@ describe('normalizeCampaignSequenceForSave', () => {
     expect(document?.content).toHaveLength(1);
   });
 
-  it('collects variables across email, LinkedIn connection, and LinkedIn DM steps and auto-positions steps', () => {
+  it('remaps short step IDs to UUIDs, collects variables, auto-positions steps, and passes workflow validation', () => {
     const sequence: CampaignSequenceDefinition = {
       schemaVersion: 1,
       entryStepId: 'step-email',
@@ -67,7 +73,7 @@ describe('normalizeCampaignSequenceForSave', () => {
         {
           id: 'step-cond',
           type: 'CONDITION',
-          name: 'Has LinkedIn?',
+          name: 'Email Opened?',
           position: null,
           delayBefore: {
             mode: 'DURATION',
@@ -81,8 +87,11 @@ describe('normalizeCampaignSequenceForSave', () => {
             branches: [
               {
                 id: 'branch-yes',
-                label: 'Has profile',
-                predicate: { kind: 'HAS_LINKEDIN_PROFILE' },
+                label: 'Opened',
+                predicate: {
+                  kind: 'EMAIL_OPENED',
+                  targetStepId: 'step-email',
+                },
                 nextStepIds: ['step-li-conn'],
               },
               {
@@ -132,16 +141,79 @@ describe('normalizeCampaignSequenceForSave', () => {
       'sender.firstName',
     ]);
 
-    const positions = new Map(
-      result.sequence.steps.map((step) => [step.id, step.position]),
+    expect(isValidUuid(result.sequence.entryStepId ?? '')).toBe(true);
+    for (const step of result.sequence.steps) {
+      expect(isValidUuid(step.id)).toBe(true);
+    }
+
+    const emailStep = result.sequence.steps.find(
+      (step) => step.name === 'Initial Email',
+    )!;
+    const condStep = result.sequence.steps.find(
+      (step) => step.name === 'Email Opened?',
+    )!;
+    const connStep = result.sequence.steps.find(
+      (step) => step.name === 'Connect',
+    )!;
+    const dmStep = result.sequence.steps.find(
+      (step) => step.name === 'Follow up DM',
+    )!;
+
+    expect(result.sequence.entryStepId).toBe(emailStep.id);
+    expect(emailStep.nextStepIds).toEqual([condStep.id]);
+    expect(emailStep.position).toEqual({ x: 0, y: 160 });
+    expect(condStep.position).toEqual({ x: 0, y: 320 });
+    expect(connStep.position?.x).not.toBe(dmStep.position?.x);
+    expect(connStep.position?.y).toBe(480);
+    expect(dmStep.position?.y).toBe(480);
+
+    if (condStep.type === 'CONDITION') {
+      expect(condStep.settings.branches[0]?.predicate).toEqual({
+        kind: 'EMAIL_OPENED',
+        targetStepId: emailStep.id,
+      });
+    }
+
+    const workflowContent = convertCampaignSequenceToWorkflowVersionContent({
+      sequence: result.sequence,
+      triggerName: 'Campaign Audience',
+    });
+    const validation = validateWorkflowStructure(workflowContent);
+    const malformedErrors = validation.errors.filter((issue) =>
+      MALFORMED_WORKFLOW_VALIDATION_ISSUE_CODES.has(issue.code),
     );
 
-    expect(positions.get('step-email')).toEqual({ x: 0, y: 160 });
-    expect(positions.get('step-cond')).toEqual({ x: 0, y: 320 });
-    expect(positions.get('step-li-conn')?.x).not.toBe(
-      positions.get('step-li-dm')?.x,
-    );
-    expect(positions.get('step-li-conn')?.y).toBe(480);
-    expect(positions.get('step-li-dm')?.y).toBe(480);
+    expect(malformedErrors).toEqual([]);
+  });
+
+  it('preserves existing valid UUID step IDs unchanged', () => {
+    const existingStepId = '33333333-3333-4333-8333-333333333333';
+    const sequence: CampaignSequenceDefinition = {
+      schemaVersion: 1,
+      entryStepId: existingStepId,
+      steps: [
+        {
+          id: existingStepId,
+          type: 'SEND_EMAIL',
+          name: 'Keep UUID',
+          position: { x: 0, y: 160 },
+          delayBefore: { mode: 'IMMEDIATE' },
+          nextStepIds: [],
+          settings: {
+            senderType: 'EMAIL_GROUP',
+            fromAddress: 'hi@example.com',
+            subject: 'Hello',
+            bodyTemplate: 'Body text',
+            trackOpens: true,
+            trackClicks: true,
+          },
+        },
+      ],
+    };
+
+    const result = normalizeCampaignSequenceForSave(sequence);
+
+    expect(result.sequence.entryStepId).toBe(existingStepId);
+    expect(result.sequence.steps[0]?.id).toBe(existingStepId);
   });
 });

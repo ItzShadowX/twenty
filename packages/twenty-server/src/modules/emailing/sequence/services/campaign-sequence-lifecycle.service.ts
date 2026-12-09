@@ -7,11 +7,16 @@ import {
 } from '@nestjs/common';
 
 import { msg } from '@lingui/core/macro';
+import { isNonEmptyString } from '@sniptt/guards';
 import {
   type CampaignEnrollmentStarter,
   type CampaignEnrollmentStatus,
+  type CampaignExitConditions,
   type CampaignLaunchCheck,
+  type CampaignOpenTrackingPolicy,
+  type CampaignPacingConfig,
   type CampaignSendingSchedule,
+  type CampaignSendingWindow,
   type CampaignSequenceDefinition,
   type CampaignStepMetrics,
   CommunicationChannelKind,
@@ -82,6 +87,34 @@ import { WorkflowVersionValidationWorkspaceService } from 'src/modules/workflow/
 import { assertFormStepIsValid } from 'src/modules/workflow/workflow-trigger/utils/assert-form-step-is-valid.util';
 import { assertWaitForEventStepIsValid } from 'src/modules/workflow/workflow-trigger/utils/assert-wait-for-event-step-is-valid.util';
 import { WorkspaceMemberWorkspaceEntity } from 'src/modules/workspace-member/standard-objects/workspace-member.workspace-entity';
+
+export type CampaignSendingSchedulePatch = {
+  timezone?: string;
+  windows?: CampaignSendingWindow[];
+  pacing?: Partial<CampaignPacingConfig>;
+  exitConditions?: Partial<CampaignExitConditions>;
+  openTrackingPolicy?: Partial<CampaignOpenTrackingPolicy>;
+};
+
+const mergeCampaignSendingSchedule = (
+  base: CampaignSendingSchedule,
+  patch: CampaignSendingSchedulePatch,
+): CampaignSendingSchedule => ({
+  timezone: patch.timezone ?? base.timezone,
+  windows: patch.windows ?? base.windows,
+  pacing: {
+    ...base.pacing,
+    ...(isDefined(patch.pacing) ? patch.pacing : {}),
+  },
+  exitConditions: {
+    ...base.exitConditions,
+    ...(isDefined(patch.exitConditions) ? patch.exitConditions : {}),
+  },
+  openTrackingPolicy: {
+    ...base.openTrackingPolicy,
+    ...(isDefined(patch.openTrackingPolicy) ? patch.openTrackingPolicy : {}),
+  },
+});
 
 const buildCampaignNotReadyException = (reason: string) =>
   new EmailingDomainException(
@@ -314,10 +347,15 @@ export class CampaignSequenceLifecycleService {
           callerApplication: undefined,
         });
 
-      if (
-        isDefined(existing?.currentVersion?.id) &&
-        existing.currentVersion.status === CoreWorkflowVersionStatus.DRAFT
-      ) {
+      if (isDefined(existing?.currentVersion?.id)) {
+        if (
+          existing.currentVersion.status !== CoreWorkflowVersionStatus.DRAFT
+        ) {
+          throw buildCampaignNotReadyException(
+            `Campaign workflow version ${existing.currentVersion.id} is ${existing.currentVersion.status} and cannot be edited`,
+          );
+        }
+
         const { coreWorkflowVersion } =
           await this.coreWorkflowVersionWriteService.getValidatedDraftCoreWorkflowVersion(
             {
@@ -464,59 +502,66 @@ export class CampaignSequenceLifecycleService {
 
     const systemAuthContext = buildSystemAuthContext(workspaceId);
 
-    return this.workspaceOrmManager.executeInWorkspaceContext(async () => {
-      const campaignRepo =
-        this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(
-          MessageCampaignWorkspaceEntity,
-        );
+    return this.cacheLockService.withLock(
+      () =>
+        this.workspaceOrmManager.executeInWorkspaceContext(async () => {
+          const campaignRepo =
+            this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(
+              MessageCampaignWorkspaceEntity,
+            );
 
-      const campaign = await campaignRepo.findOneBy({ id: campaignId });
+          const campaign = await campaignRepo.findOneBy({ id: campaignId });
 
-      if (!isDefined(campaign)) {
-        throw new EmailingDomainException(
-          `Campaign ${campaignId} not found`,
-          EmailingDomainExceptionCode.MESSAGE_CAMPAIGN_NOT_FOUND,
-        );
-      }
+          if (!isDefined(campaign)) {
+            throw new EmailingDomainException(
+              `Campaign ${campaignId} not found`,
+              EmailingDomainExceptionCode.MESSAGE_CAMPAIGN_NOT_FOUND,
+            );
+          }
 
-      const isActiveOrPaused =
-        campaign.status === MessageCampaignStatus.ACTIVE ||
-        campaign.status === MessageCampaignStatus.PAUSED;
+          const isActiveOrPaused =
+            campaign.status === MessageCampaignStatus.ACTIVE ||
+            campaign.status === MessageCampaignStatus.PAUSED;
 
-      const nextVersion = isActiveOrPaused
-        ? (campaign.sequenceVersionNumber ?? 1) + 1
-        : (campaign.sequenceVersionNumber ?? 1);
+          const nextVersion = isActiveOrPaused
+            ? (campaign.sequenceVersionNumber ?? 1) + 1
+            : (campaign.sequenceVersionNumber ?? 1);
 
-      const workflowRef = isDefined(normalizedSequence)
-        ? await this.syncCoreWorkflowFromSequence({
-            workspaceId,
-            authContext,
-            campaign,
-            sequence: normalizedSequence,
-          })
-        : null;
+          const workflowRef = isDefined(normalizedSequence)
+            ? await this.syncCoreWorkflowFromSequence({
+                workspaceId,
+                authContext,
+                campaign,
+                sequence: normalizedSequence,
+              })
+            : null;
 
-      await campaignRepo.update(campaign.id, {
-        mode: 'SEQUENCE',
-        ...(isDefined(workflowRef)
-          ? { coreWorkflowId: workflowRef.coreWorkflowId }
-          : {}),
-        ...(isDefined(normalizedSequence)
-          ? { sequenceDefinition: normalizedSequence }
-          : {}),
-        ...(isActiveOrPaused && isDefined(normalizedSequence)
-          ? {
-              publishedSequenceDefinition: normalizedSequence,
-              sequenceVersionNumber: nextVersion,
-            }
-          : {}),
-        ...(isDefined(sendingSchedule) ? { sendingSchedule } : {}),
-      });
+          await campaignRepo.update(campaign.id, {
+            mode: 'SEQUENCE',
+            ...(isDefined(workflowRef)
+              ? { coreWorkflowId: workflowRef.coreWorkflowId }
+              : {}),
+            ...(isDefined(normalizedSequence)
+              ? { sequenceDefinition: normalizedSequence }
+              : {}),
+            ...(isActiveOrPaused && isDefined(normalizedSequence)
+              ? {
+                  publishedSequenceDefinition: normalizedSequence,
+                  sequenceVersionNumber: nextVersion,
+                }
+              : {}),
+            ...(isDefined(sendingSchedule) ? { sendingSchedule } : {}),
+          });
 
-      const updated = await campaignRepo.findOneByOrFail({ id: campaign.id });
+          const updated = await campaignRepo.findOneByOrFail({
+            id: campaign.id,
+          });
 
-      return updated;
-    }, systemAuthContext);
+          return updated;
+        }, systemAuthContext),
+      `campaign-workflow:${workspaceId}:${campaignId}`,
+      { ms: 200, maxRetries: 50 },
+    );
   }
 
   async createOrUpdateSequenceCampaign({
@@ -533,7 +578,7 @@ export class CampaignSequenceLifecycleService {
     campaignId?: string;
     name?: string;
     listId?: string | null;
-    sendingSchedule?: CampaignSendingSchedule;
+    sendingSchedule?: CampaignSendingSchedulePatch;
     sequenceDefinition?: CampaignSequenceDefinition;
   }): Promise<{
     campaignId: string;
@@ -583,24 +628,13 @@ export class CampaignSequenceLifecycleService {
       });
     }
 
-    if (isDefined(sendingSchedule)) {
-      const scheduleIssues = validateCampaignSendingSchedule(sendingSchedule);
-
-      if (scheduleIssues.length > 0) {
-        throw buildCampaignNotReadyException(
-          scheduleIssues.map((issue) => issue.message).join('; '),
-        );
-      }
-    }
-
-    const systemAuthContext = buildSystemAuthContext(workspaceId);
-
-    const saved = await this.workspaceOrmManager.executeInWorkspaceContext(
-      async () => {
+    const persistCampaign = () =>
+      this.workspaceOrmManager.executeInWorkspaceContext(async () => {
         if (isDefined(listId)) {
-          const list = await this.workspaceOrmManager
-            .getRepositoryWithoutPermissionChecks(MessageListWorkspaceEntity)
-            .findOneBy({ id: listId });
+          const listRepo = await this.workspaceOrmManager.getRepository(
+            MessageListWorkspaceEntity,
+          );
+          const list = await listRepo.findOneBy({ id: listId });
 
           if (!isDefined(list)) {
             throw buildCampaignNotReadyException(
@@ -609,18 +643,33 @@ export class CampaignSequenceLifecycleService {
           }
         }
 
-        const campaignRepo =
-          this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(
-            MessageCampaignWorkspaceEntity,
-          );
+        const campaignRepo = await this.workspaceOrmManager.getRepository(
+          MessageCampaignWorkspaceEntity,
+        );
 
         if (!isDefined(campaignId)) {
           const createdCampaignId = uuidv4();
-          const campaignName = name?.trim() || 'Untitled campaign';
+          const trimmedName = name?.trim();
+          const campaignName = isNonEmptyString(trimmedName)
+            ? trimmedName
+            : 'Untitled campaign';
           const initialSequence =
             normalizedSequence ?? buildDefaultOneStepEmailSequence();
-          const initialSchedule =
-            sendingSchedule ?? buildDefaultCampaignSendingSchedule('UTC');
+          const initialSchedule = isDefined(sendingSchedule)
+            ? mergeCampaignSendingSchedule(
+                buildDefaultCampaignSendingSchedule('UTC'),
+                sendingSchedule,
+              )
+            : buildDefaultCampaignSendingSchedule('UTC');
+
+          const scheduleIssues =
+            validateCampaignSendingSchedule(initialSchedule);
+
+          if (scheduleIssues.length > 0) {
+            throw buildCampaignNotReadyException(
+              scheduleIssues.map((issue) => issue.message).join('; '),
+            );
+          }
 
           const workflowRef = await this.syncCoreWorkflowFromSequence({
             workspaceId,
@@ -675,12 +724,27 @@ export class CampaignSequenceLifecycleService {
           );
         }
 
-        const nextName = isDefined(name) ? name.trim() : existing.name;
+        const trimmedName = name?.trim();
+        const nextName = isNonEmptyString(trimmedName)
+          ? trimmedName
+          : existing.name;
         const nextListId = listId !== undefined ? listId : existing.listId;
-        const nextSchedule =
-          sendingSchedule ??
+        const baseSchedule =
           existing.sendingSchedule ??
           buildDefaultCampaignSendingSchedule('UTC');
+        const nextSchedule = isDefined(sendingSchedule)
+          ? mergeCampaignSendingSchedule(baseSchedule, sendingSchedule)
+          : baseSchedule;
+
+        if (isDefined(sendingSchedule)) {
+          const scheduleIssues = validateCampaignSendingSchedule(nextSchedule);
+
+          if (scheduleIssues.length > 0) {
+            throw buildCampaignNotReadyException(
+              scheduleIssues.map((issue) => issue.message).join('; '),
+            );
+          }
+        }
 
         let workflowRef: {
           coreWorkflowId: string;
@@ -739,7 +803,7 @@ export class CampaignSequenceLifecycleService {
         return {
           campaignId: existing.id,
           name: nextName,
-          status: existing.status,
+          status: existing.status as MessageCampaignStatus,
           mode: 'SEQUENCE' as const,
           listId: nextListId ?? null,
           coreWorkflowId: workflowRef.coreWorkflowId,
@@ -748,9 +812,15 @@ export class CampaignSequenceLifecycleService {
           sendingSchedule: nextSchedule,
           sequenceDefinition: finalSequence,
         };
-      },
-      systemAuthContext,
-    );
+      }, authContext);
+
+    const saved = isDefined(campaignId)
+      ? await this.cacheLockService.withLock(
+          persistCampaign,
+          `campaign-workflow:${workspaceId}:${campaignId}`,
+          { ms: 200, maxRetries: 50 },
+        )
+      : await persistCampaign();
 
     const launchCheck = await this.getLaunchCheck({
       workspaceId,
@@ -767,9 +837,11 @@ export class CampaignSequenceLifecycleService {
 
   async getSequenceCampaignDetails({
     workspaceId,
+    authContext,
     campaignId,
   }: {
     workspaceId: string;
+    authContext?: WorkspaceAuthContext;
     campaignId: string;
   }): Promise<{
     id: string;
@@ -783,16 +855,22 @@ export class CampaignSequenceLifecycleService {
     sequenceDefinition: CampaignSequenceDefinition | null;
     launchCheck: CampaignLaunchCheck;
   }> {
-    const systemAuthContext = buildSystemAuthContext(workspaceId);
+    const effectiveAuthContext =
+      authContext ?? buildSystemAuthContext(workspaceId);
 
     const details = await this.workspaceOrmManager.executeInWorkspaceContext(
       async () => {
-        const campaign = await this.workspaceOrmManager
-          .getRepositoryWithoutPermissionChecks(MessageCampaignWorkspaceEntity)
-          .findOne({
-            where: { id: campaignId },
-            relations: { list: true },
-          });
+        const campaignRepo = isDefined(authContext)
+          ? await this.workspaceOrmManager.getRepository(
+              MessageCampaignWorkspaceEntity,
+            )
+          : this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(
+              MessageCampaignWorkspaceEntity,
+            );
+        const campaign = await campaignRepo.findOne({
+          where: { id: campaignId },
+          relations: { list: true },
+        });
 
         if (!isDefined(campaign)) {
           throw new EmailingDomainException(
@@ -818,7 +896,7 @@ export class CampaignSequenceLifecycleService {
           sequenceDefinition,
         };
       },
-      systemAuthContext,
+      effectiveAuthContext,
     );
 
     const launchCheck = await this.getLaunchCheck({

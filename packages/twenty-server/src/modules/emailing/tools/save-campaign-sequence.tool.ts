@@ -5,30 +5,31 @@ import {
   type CampaignConditionPredicate,
   type CampaignDayOfWeek,
   type CampaignEmailSenderType,
-  type CampaignSendingSchedule,
   type CampaignSequenceDefinition,
   type CampaignStep,
   type CampaignStepDelay,
+  type CampaignWorkflowActionDefinition,
 } from 'twenty-shared/types';
 import {
-  buildDefaultCampaignSendingSchedule,
   CAMPAIGN_SEQUENCE_SCHEMA_VERSION,
   isDefined,
 } from 'twenty-shared/utils';
 
-import { EmailingDomainException } from 'src/engine/core-modules/emailing-domain/exceptions/emailing-domain.exception';
 import { DefineTool } from 'src/engine/core-modules/tool-provider/decorators/define-tool.decorator';
 import { BaseTool } from 'src/engine/core-modules/tool-provider/interfaces/base-tool.interface';
 import { type ToolExecuteArgs } from 'src/engine/core-modules/tool-provider/types/tool-execute-args.type';
 import { type ToolOutput } from 'src/engine/core-modules/tool/types/tool-output.type';
-import { CommunicationRotationGroupException } from 'src/engine/metadata-modules/communication-rotation-group/communication-rotation-group.exception';
 import { MESSAGE_CAMPAIGN_WRITE_ACCESS_POLICY } from 'src/modules/emailing/constants/message-campaign-write-access-policy.constant';
-import { CampaignSequenceLifecycleService } from 'src/modules/emailing/sequence/services/campaign-sequence-lifecycle.service';
+import {
+  CampaignSequenceLifecycleService,
+  type CampaignSendingSchedulePatch,
+} from 'src/modules/emailing/sequence/services/campaign-sequence-lifecycle.service';
 import { normalizeCampaignEmailBodyTemplate } from 'src/modules/emailing/sequence/utils/normalize-campaign-sequence-for-save.util';
 import {
   type SaveCampaignSequenceToolInput,
   saveCampaignSequenceInputSchema,
 } from 'src/modules/emailing/tools/save-campaign-sequence-tool.schema';
+import { CustomException } from 'src/utils/custom-exception';
 
 const resolveDelay = (
   delayBefore:
@@ -90,7 +91,7 @@ const toCampaignSequenceDefinition = (
           ...(isDefined(rotationGroupId) ? { rotationGroupId } : {}),
           unsubscribeTopicId: step.settings.unsubscribeTopicId ?? null,
           replyToPreviousStepId: step.settings.replyToPreviousStepId ?? null,
-          subject: step.settings.subject,
+          subject: step.settings.subject ?? '',
           bodyTemplate: serialized,
           trackOpens: step.settings.trackOpens ?? true,
           trackClicks: step.settings.trackClicks ?? true,
@@ -139,6 +140,21 @@ const toCampaignSequenceDefinition = (
       };
     }
 
+    if (step.type === 'WORKFLOW_ACTION') {
+      return {
+        id: step.id,
+        type: 'WORKFLOW_ACTION',
+        name: step.name,
+        position,
+        delayBefore,
+        nextStepIds,
+        settings: {
+          actionSteps: step.settings
+            .actionSteps as CampaignWorkflowActionDefinition[],
+        },
+      };
+    }
+
     return {
       id: step.id,
       type: 'CONDITION',
@@ -164,30 +180,26 @@ const toCampaignSequenceDefinition = (
   };
 };
 
-const mergeSendingSchedule = (
-  base: CampaignSendingSchedule,
-  patch: NonNullable<SaveCampaignSequenceToolInput['sendingSchedule']>,
-): CampaignSendingSchedule => ({
-  timezone: patch.timezone ?? base.timezone,
-  windows: isDefined(patch.windows)
-    ? patch.windows.map((window) => ({
-        daysOfWeek: window.daysOfWeek as CampaignDayOfWeek[],
-        startTime: window.startTime,
-        endTime: window.endTime,
-      }))
-    : base.windows,
-  pacing: {
-    ...base.pacing,
-    ...(isDefined(patch.pacing) ? patch.pacing : {}),
-  },
-  exitConditions: {
-    ...base.exitConditions,
-    ...(isDefined(patch.exitConditions) ? patch.exitConditions : {}),
-  },
-  openTrackingPolicy: {
-    ...base.openTrackingPolicy,
-    ...(isDefined(patch.openTrackingPolicy) ? patch.openTrackingPolicy : {}),
-  },
+const toSendingSchedulePatch = (
+  input: NonNullable<SaveCampaignSequenceToolInput['sendingSchedule']>,
+): CampaignSendingSchedulePatch => ({
+  ...(isDefined(input.timezone) ? { timezone: input.timezone } : {}),
+  ...(isDefined(input.windows)
+    ? {
+        windows: input.windows.map((window) => ({
+          daysOfWeek: window.daysOfWeek as CampaignDayOfWeek[],
+          startTime: window.startTime,
+          endTime: window.endTime,
+        })),
+      }
+    : {}),
+  ...(isDefined(input.pacing) ? { pacing: input.pacing } : {}),
+  ...(isDefined(input.exitConditions)
+    ? { exitConditions: input.exitConditions }
+    : {}),
+  ...(isDefined(input.openTrackingPolicy)
+    ? { openTrackingPolicy: input.openTrackingPolicy }
+    : {}),
 });
 
 @DefineTool({
@@ -227,23 +239,9 @@ export class SaveCampaignSequenceTool extends BaseTool<
     }
 
     try {
-      let mergedSchedule: CampaignSendingSchedule | undefined;
-
-      if (isDefined(input.sendingSchedule)) {
-        const baseSchedule = isDefined(input.campaignId)
-          ? ((
-              await this.lifecycleService.getSequenceCampaignDetails({
-                workspaceId,
-                campaignId: input.campaignId,
-              })
-            ).sendingSchedule ?? buildDefaultCampaignSendingSchedule('UTC'))
-          : buildDefaultCampaignSendingSchedule('UTC');
-
-        mergedSchedule = mergeSendingSchedule(
-          baseSchedule,
-          input.sendingSchedule,
-        );
-      }
+      const sendingSchedulePatch = isDefined(input.sendingSchedule)
+        ? toSendingSchedulePatch(input.sendingSchedule)
+        : undefined;
 
       const sequenceDefinition = isDefined(input.sequenceDefinition)
         ? toCampaignSequenceDefinition(input.sequenceDefinition)
@@ -256,7 +254,7 @@ export class SaveCampaignSequenceTool extends BaseTool<
           campaignId: input.campaignId,
           name: input.name,
           listId: input.listId,
-          sendingSchedule: mergedSchedule,
+          sendingSchedule: sendingSchedulePatch,
           sequenceDefinition,
         },
       );
@@ -276,10 +274,7 @@ export class SaveCampaignSequenceTool extends BaseTool<
         result,
       };
     } catch (error) {
-      if (
-        error instanceof EmailingDomainException ||
-        error instanceof CommunicationRotationGroupException
-      ) {
+      if (error instanceof CustomException) {
         return {
           success: false,
           message: 'Failed to save campaign sequence',

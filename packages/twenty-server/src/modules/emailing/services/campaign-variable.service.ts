@@ -34,15 +34,22 @@ type PersonVariableSchema = PersonCampaignVariables & {
   fieldsByName: Map<string, FlatFieldMetadata>;
 };
 
-const COMPUTED_VARIABLE_NAMES = [
-  'fullName',
-  'personId',
-  'sender.displayName',
-  'sender.firstName',
-  'sender.lastName',
-  'sender.email',
-  'sender.handle',
+export const CAMPAIGN_COMPUTED_VARIABLE_DEFINITIONS: ReadonlyArray<{
+  name: string;
+  label: string;
+}> = [
+  { name: 'fullName', label: 'Full Name (computed)' },
+  { name: 'personId', label: 'Person ID (computed)' },
+  { name: 'sender.displayName', label: 'Sender Display Name' },
+  { name: 'sender.firstName', label: 'Sender First Name' },
+  { name: 'sender.lastName', label: 'Sender Last Name' },
+  { name: 'sender.email', label: 'Sender Email' },
+  { name: 'sender.handle', label: 'Sender Handle' },
 ];
+
+const COMPUTED_VARIABLE_NAMES = CAMPAIGN_COMPUTED_VARIABLE_DEFINITIONS.map(
+  (definition) => definition.name,
+);
 
 const MAX_VARIABLES_IN_ERROR_MESSAGE = 40;
 

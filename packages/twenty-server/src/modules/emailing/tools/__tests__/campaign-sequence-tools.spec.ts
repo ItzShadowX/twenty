@@ -207,9 +207,20 @@ describe('Campaign sequence AI tools', () => {
           provide: WorkspaceOrmManager,
           useValue: {
             executeInWorkspaceContext: jest.fn((callback) => callback()),
+            getRepository: jest.fn().mockResolvedValue({
+              find: jest.fn().mockResolvedValue([{ id: listId, name: 'Test' }]),
+            }),
             getRepositoryWithoutPermissionChecks: jest.fn().mockReturnValue({
               find: jest.fn().mockResolvedValue([{ id: listId, name: 'Test' }]),
-              countBy: jest.fn().mockResolvedValue(42),
+              createQueryBuilder: jest.fn().mockReturnValue({
+                select: jest.fn().mockReturnThis(),
+                addSelect: jest.fn().mockReturnThis(),
+                where: jest.fn().mockReturnThis(),
+                groupBy: jest.fn().mockReturnThis(),
+                getRawMany: jest
+                  .fn()
+                  .mockResolvedValue([{ listId, count: '42' }]),
+              }),
             }),
           },
         },
@@ -405,6 +416,133 @@ describe('Campaign sequence AI tools', () => {
     expect(lifecycleService.pauseSequence).toHaveBeenCalledWith({
       workspaceId,
       campaignId,
+    });
+  });
+
+  it('passes partial sendingSchedule directly without redundant getSequenceCampaignDetails and supports reply-thread omitted subject and WORKFLOW_ACTION steps', async () => {
+    lifecycleService.createOrUpdateSequenceCampaign.mockResolvedValue({
+      campaignId,
+      name: 'Edited Campaign',
+      status: MessageCampaignStatus.DRAFT,
+      mode: 'SEQUENCE',
+      listId,
+      coreWorkflowId: 'wf-1',
+      coreWorkflowVersionId: 'wfv-1',
+      created: false,
+      stepCount: 2,
+      variablesUsed: [],
+      sendingSchedule: {},
+      sequenceDefinition: {
+        schemaVersion: 1,
+        entryStepId: 'step-1',
+        steps: [],
+      },
+      launchCheck: { recipientCount: 42, stepCount: 2, issues: [] },
+    });
+
+    const parsed = saveTool.inputSchema.safeParse({
+      campaignId,
+      sendingSchedule: { timezone: 'America/New_York' },
+      sequenceDefinition: {
+        entryStepId: 'step-1',
+        steps: [
+          {
+            id: 'step-1',
+            type: 'SEND_EMAIL',
+            name: 'Follow-up Reply',
+            nextStepIds: ['step-2'],
+            settings: {
+              rotationGroupId: emailRotationGroupId,
+              replyToPreviousStepId: 'step-0',
+              body: 'Just bumping this up.',
+            },
+          },
+          {
+            id: 'step-2',
+            type: 'WORKFLOW_ACTION',
+            name: 'Update Person',
+            nextStepIds: [],
+            settings: {
+              actionSteps: [
+                {
+                  id: '44444444-4444-4444-8444-444444444444',
+                  name: 'Update Person',
+                  type: 'UPDATE_RECORD',
+                },
+              ],
+            },
+          },
+        ],
+      },
+    });
+
+    expect(parsed.success).toBe(true);
+
+    if (!parsed.success) {
+      return;
+    }
+
+    const output = await saveTool.execute({
+      input: parsed.data,
+      context: toolContext,
+    });
+
+    expect(output.success).toBe(true);
+    expect(lifecycleService.getSequenceCampaignDetails).not.toHaveBeenCalled();
+
+    const callArg =
+      lifecycleService.createOrUpdateSequenceCampaign.mock.calls[0][0];
+
+    expect(callArg.sendingSchedule).toEqual({ timezone: 'America/New_York' });
+    expect(callArg.sequenceDefinition.steps[0].settings.subject).toBe('');
+    expect(callArg.sequenceDefinition.steps[1].type).toBe('WORKFLOW_ACTION');
+  });
+
+  it('rejects whitespace-only campaign names in save_campaign_sequence schema', () => {
+    const parsed = saveTool.inputSchema.safeParse({ name: '   ' });
+
+    expect(parsed.success).toBe(false);
+  });
+
+  it('returns structured failure output when read tools hit EmailingDomainException', async () => {
+    const notFoundError = new EmailingDomainException(
+      `Campaign ${campaignId} not found`,
+      EmailingDomainExceptionCode.MESSAGE_CAMPAIGN_NOT_FOUND,
+    );
+
+    lifecycleService.getSequenceCampaignDetails.mockRejectedValue(
+      notFoundError,
+    );
+    lifecycleService.getLaunchCheck.mockRejectedValue(notFoundError);
+    reportService.getOverview.mockRejectedValue(notFoundError);
+
+    const getResult = await getTool.execute({
+      input: { campaignId },
+      context: toolContext,
+    });
+    const checkResult = await checkLaunchTool.execute({
+      input: { campaignId },
+      context: toolContext,
+    });
+    const overviewResult = await overviewTool.execute({
+      input: { campaignId, includeRecentActivity: false },
+      context: toolContext,
+    });
+
+    expect(getResult).toEqual({
+      success: false,
+      message: 'Failed to get campaign sequence',
+      error: `Campaign ${campaignId} not found`,
+    });
+    expect(checkResult).toEqual({
+      success: false,
+      message: 'Failed to check campaign launch readiness',
+      error: `Campaign ${campaignId} not found`,
+    });
+    expect(overviewResult).toEqual({
+      success: false,
+      message: 'Failed to get campaign overview',
+      error: `Campaign ${campaignId} not found`,
     });
   });
 });

@@ -1,5 +1,6 @@
 import { isNonEmptyString } from '@sniptt/guards';
 import {
+  type CampaignConditionPredicate,
   type CampaignSequenceDefinition,
   type CampaignStep,
 } from 'twenty-shared/types';
@@ -11,10 +12,12 @@ import {
   getCampaignStepOutgoingStepIds,
   isDefined,
   isPlainObject,
+  isValidUuid,
   parseEmailDocument,
   parseJson,
   TIPTAP_NODE_TYPES,
 } from 'twenty-shared/utils';
+import { v4 as uuidv4 } from 'uuid';
 
 import {
   EmailingDomainException,
@@ -163,15 +166,133 @@ const assignDefaultStepPositions = (
   });
 };
 
+const remapPredicateStepIds = (
+  predicate: CampaignConditionPredicate,
+  stepIdMap: Map<string, string>,
+): CampaignConditionPredicate => {
+  switch (predicate.kind) {
+    case 'EMAIL_OPENED':
+    case 'LINK_CLICKED':
+    case 'LINKEDIN_CONNECTION_ACCEPTED':
+      return {
+        ...predicate,
+        targetStepId:
+          stepIdMap.get(predicate.targetStepId) ?? predicate.targetStepId,
+      };
+    case 'REPLIED':
+      return isDefined(predicate.targetStepId)
+        ? {
+            ...predicate,
+            targetStepId:
+              stepIdMap.get(predicate.targetStepId) ?? predicate.targetStepId,
+          }
+        : predicate;
+    default:
+      return predicate;
+  }
+};
+
+// Workflow version validation requires UUID step IDs; preserve valid UUIDs and remap short IDs consistently.
+const ensureUuidStepIds = (
+  sequence: CampaignSequenceDefinition,
+): CampaignSequenceDefinition => {
+  const stepIdMap = new Map<string, string>();
+  let needsRemap = false;
+
+  for (const step of sequence.steps) {
+    if (stepIdMap.has(step.id)) {
+      continue;
+    }
+
+    if (isValidUuid(step.id)) {
+      stepIdMap.set(step.id, step.id);
+    } else {
+      stepIdMap.set(step.id, uuidv4());
+      needsRemap = true;
+    }
+  }
+
+  if (!needsRemap) {
+    return sequence;
+  }
+
+  const mapStepId = (id: string) => stepIdMap.get(id) ?? id;
+
+  return {
+    ...sequence,
+    entryStepId: isDefined(sequence.entryStepId)
+      ? mapStepId(sequence.entryStepId)
+      : null,
+    steps: sequence.steps.map((step): CampaignStep => {
+      const id = mapStepId(step.id);
+      const nextStepIds = step.nextStepIds.map(mapStepId);
+
+      if (step.type === 'SEND_EMAIL') {
+        return {
+          ...step,
+          id,
+          nextStepIds,
+          settings: {
+            ...step.settings,
+            replyToPreviousStepId: isDefined(
+              step.settings.replyToPreviousStepId,
+            )
+              ? mapStepId(step.settings.replyToPreviousStepId)
+              : step.settings.replyToPreviousStepId,
+          },
+        };
+      }
+
+      if (step.type === 'CONDITION') {
+        return {
+          ...step,
+          id,
+          nextStepIds,
+          settings: {
+            ...step.settings,
+            branches: step.settings.branches.map((branch) => ({
+              ...branch,
+              predicate: remapPredicateStepIds(branch.predicate, stepIdMap),
+              nextStepIds: branch.nextStepIds.map(mapStepId),
+            })),
+          },
+        };
+      }
+
+      if (step.type === 'WORKFLOW_ACTION') {
+        const [primaryAction, ...loopBody] = step.settings.actionSteps;
+
+        return {
+          ...step,
+          id,
+          nextStepIds,
+          settings: {
+            actionSteps: isDefined(primaryAction)
+              ? [{ ...primaryAction, id }, ...loopBody]
+              : step.settings.actionSteps,
+          },
+        };
+      }
+
+      return {
+        ...step,
+        id,
+        nextStepIds,
+      };
+    }),
+  };
+};
+
 export const normalizeCampaignSequenceForSave = (
   sequence: CampaignSequenceDefinition,
 ): {
   sequence: CampaignSequenceDefinition;
   variablesUsed: string[];
 } => {
+  const uuidSequence = ensureUuidStepIds(sequence);
   const variableNames = new Set<string>();
 
-  const normalizedSteps = sequence.steps.map((step): CampaignStep => {
+  const normalizedSteps = uuidSequence.steps.map((step): CampaignStep => {
     if (step.type === 'SEND_EMAIL') {
       const { serialized, document } = normalizeCampaignEmailBodyTemplate(
         step.settings.bodyTemplate,
@@ -228,13 +349,13 @@ export const normalizeCampaignSequenceForSave = (
   });
 
   const positionedSteps = assignDefaultStepPositions({
-    ...sequence,
+    ...uuidSequence,
     steps: normalizedSteps,
   });
 
   return {
     sequence: {
-      ...sequence,
+      ...uuidSequence,
       steps: positionedSteps,
     },
     variablesUsed: [...variableNames].sort(),

@@ -7,6 +7,7 @@ import { type ToolExecuteArgs } from 'src/engine/core-modules/tool-provider/type
 import { type ToolOutput } from 'src/engine/core-modules/tool/types/tool-output.type';
 import { MESSAGE_CAMPAIGN_READ_ACCESS_POLICY } from 'src/modules/emailing/constants/message-campaign-read-access-policy.constant';
 import { CampaignSequenceLifecycleService } from 'src/modules/emailing/sequence/services/campaign-sequence-lifecycle.service';
+import { CustomException } from 'src/utils/custom-exception';
 
 const checkCampaignLaunchInputSchema = z.object({
   campaignId: z
@@ -42,22 +43,34 @@ export class CheckCampaignLaunchTool extends BaseTool<
   }: ToolExecuteArgs<
     typeof checkCampaignLaunchInputSchema
   >): Promise<ToolOutput> {
-    const check = await this.lifecycleService.getLaunchCheck({
-      workspaceId,
-      campaignId,
-    });
-    const readyToLaunch = check.issues.length === 0;
-
-    return {
-      success: true,
-      message: readyToLaunch
-        ? `Campaign is ready to launch to ${check.recipientCount} recipient(s) across ${check.stepCount} step(s)`
-        : `Campaign is not ready to launch: ${check.issues.join('; ')}`,
-      result: {
+    try {
+      const check = await this.lifecycleService.getLaunchCheck({
+        workspaceId,
         campaignId,
-        readyToLaunch,
-        ...check,
-      },
-    };
+      });
+      const readyToLaunch = check.issues.length === 0;
+
+      return {
+        success: true,
+        message: readyToLaunch
+          ? `Campaign is ready to launch to ${check.recipientCount} recipient(s) across ${check.stepCount} step(s)`
+          : `Campaign is not ready to launch: ${check.issues.join('; ')}`,
+        result: {
+          campaignId,
+          readyToLaunch,
+          ...check,
+        },
+      };
+    } catch (error) {
+      if (error instanceof CustomException) {
+        return {
+          success: false,
+          message: 'Failed to check campaign launch readiness',
+          error: error.message,
+        };
+      }
+
+      throw error;
+    }
   }
 }

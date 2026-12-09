@@ -7,6 +7,7 @@ import { type ToolExecuteArgs } from 'src/engine/core-modules/tool-provider/type
 import { type ToolOutput } from 'src/engine/core-modules/tool/types/tool-output.type';
 import { MESSAGE_CAMPAIGN_READ_ACCESS_POLICY } from 'src/modules/emailing/constants/message-campaign-read-access-policy.constant';
 import { CampaignSequenceLifecycleService } from 'src/modules/emailing/sequence/services/campaign-sequence-lifecycle.service';
+import { CustomException } from 'src/utils/custom-exception';
 
 const getCampaignSequenceInputSchema = z.object({
   campaignId: z
@@ -37,21 +38,34 @@ export class GetCampaignSequenceTool extends BaseTool<
 
   async execute({
     input: { campaignId },
-    context: { workspaceId },
+    context: { workspaceId, authContext },
   }: ToolExecuteArgs<
     typeof getCampaignSequenceInputSchema
   >): Promise<ToolOutput> {
-    const details = await this.lifecycleService.getSequenceCampaignDetails({
-      workspaceId,
-      campaignId,
-    });
+    try {
+      const details = await this.lifecycleService.getSequenceCampaignDetails({
+        workspaceId,
+        authContext,
+        campaignId,
+      });
 
-    const stepCount = details.sequenceDefinition?.steps.length ?? 0;
+      const stepCount = details.sequenceDefinition?.steps.length ?? 0;
 
-    return {
-      success: true,
-      message: `Loaded campaign "${details.name || 'Untitled campaign'}" (${details.status}) with ${stepCount} step(s)`,
-      result: details,
-    };
+      return {
+        success: true,
+        message: `Loaded campaign "${details.name || 'Untitled campaign'}" (${details.status}) with ${stepCount} step(s)`,
+        result: details,
+      };
+    } catch (error) {
+      if (error instanceof CustomException) {
+        return {
+          success: false,
+          message: 'Failed to get campaign sequence',
+          error: error.message,
+        };
+      }
+
+      throw error;
+    }
   }
 }

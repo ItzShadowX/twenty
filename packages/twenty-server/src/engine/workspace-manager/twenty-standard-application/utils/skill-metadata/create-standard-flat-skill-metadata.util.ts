@@ -2009,7 +2009,7 @@ You help users design, configure, validate, launch, and monitor multi-step outre
    - Campaigns target a \`messageList\` record via \`listId\`.
    - Use an existing list from \`list_campaign_sending_options.audienceLists\` (or \`find_records\` on \`messageList\`), OR create a new list with \`create_records\` on \`messageList\` and add recipients via \`create_records\` on \`messageListMember\` (\`{ listId, personId }\`).
 4. **Build and save the sequence** with \`save_campaign_sequence\`:
-   - Pass the complete \`sequenceDefinition\` (\`{ entryStepId, steps }\`). Omitted \`position\` is auto-laid out cleanly on the canvas.
+   - Pass the complete \`sequenceDefinition\` (\`{ entryStepId, steps }\`). Omitted \`position\` is auto-laid out cleanly on the canvas. If \`get_campaign_sequence\` returns any \`WORKFLOW_ACTION\` steps, preserve them unchanged in \`steps\` unless the user explicitly asks to remove them.
    - Link steps linearly via \`nextStepIds: ["<next-step-id>"]\` (at most one outgoing edge per non-condition step; use \`CONDITION\` for branching). Terminal steps have \`nextStepIds: []\`.
    - Set \`delayBefore\` on each step:
      - First step: \`{ "mode": "IMMEDIATE" }\`
