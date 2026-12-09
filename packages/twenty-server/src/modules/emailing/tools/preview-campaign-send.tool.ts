@@ -27,10 +27,10 @@ const previewCampaignSendInputSchema = z.object({
   category: ToolCategory.ACTION,
   accessPolicy: MESSAGE_CAMPAIGN_SEND_ACCESS_POLICY,
   description:
-    'Check whether an email campaign can be sent, without sending anything. ' +
-    'Returns the audience: list members, how many are sendable, and how many are skipped and why (no email, duplicate email, suppressed, globally or topic unsubscribed, tracking refused). ' +
-    'Also returns blockers that would stop the send, such as an unverified sending domain, a missing subject or no sendable recipient. ' +
-    'Call this before send_campaign and show the person the sendable count.',
+    'Check whether a LEGACY single-message campaign (mode SINGLE_MESSAGE) can be sent, without sending anything. ' +
+    'For modern sequence campaigns (mode SEQUENCE or with coreWorkflowId), use check_campaign_launch instead. ' +
+    'Returns the audience: list members, how many are sendable, and how many are skipped and why. ' +
+    'Also returns blockers that would stop the send. Call this before send_campaign and show the person the sendable count.',
 })
 export class PreviewCampaignSendTool extends BaseTool<
   typeof previewCampaignSendInputSchema

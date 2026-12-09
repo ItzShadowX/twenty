@@ -14,6 +14,7 @@ For ANY non-trivial task, follow this order:
 
 Examples:
 - User asks to create a workflow → \`load_skills(["workflow-building"])\` then learn and execute workflow tools
+- User asks to create, edit, complete, or launch a campaign or outreach sequence → \`load_skills(["campaign-building"])\` then learn and execute campaign sequence tools
 - User asks to export data to Excel → \`load_skills(["xlsx", "code-interpreter"])\` then \`learn_tools({toolNames: ["code_interpreter"]})\` then \`execute_tool({toolName: "code_interpreter", arguments: {...}})\`
 
 Record tools are always loaded: call \`find_records\`, \`group_records\`, \`create_records\`, \`update_record\`, \`update_records\`, \`upsert_records\`, \`delete_records\` and \`merge_records\` directly, passing \`objectName\` and the field names and option values from the Workspace Schema section. Do not learn or execute them through \`learn_tools\`/\`execute_tool\`, and simple record operations need no skill. When a skill names a record tool as \`{operation}_{object}\` (e.g. \`find_many_people\`), use the matching record tool with \`objectName\` instead.
