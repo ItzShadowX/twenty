@@ -164,7 +164,7 @@ jobs:
           retention-days: 7
 
       # ── QA Scout ─────────────────────────────────────────────────────────
-      # Post-merge browser QA agent (.claude/skills/qa-scout/SKILL.md): scopes
+      # Post-merge browser QA agent (.agents/skills/qa-scout/SKILL.md): scopes
       # scenarios from the merged PR's diff, drives the already-running app,
       # watches server/worker logs, and writes a verdict. Shadow-safe: every
       # step is continue-on-error so the Scout can never redden main CI. Runs
@@ -296,7 +296,7 @@ jobs:
           # never reaches a result line (bad flag, exhausted quota) explains
           # itself only there, and the summary step reads both back.
           set +e
-          claude -p "Read .claude/skills/qa-scout/SKILL.md and follow it exactly. This is the CI invocation: every path and credential in the skill's Inputs table applies verbatim." \
+          claude -p "Read .agents/skills/qa-scout/SKILL.md and follow it exactly. This is the CI invocation: every path and credential in the skill's Inputs table applies verbatim." \
             --max-turns 150 \
             --model opus \
             --add-dir /tmp/qa-scout \

@@ -31,8 +31,8 @@ jobs:
         with:
           script: |
             const STATUS_CONTEXT = 'Sensitive paths approval';
-            const SENSITIVE_PATH_PREFIXES = ['.github/', '.claude/'];
-            const SENSITIVE_FILES = ['.yarnrc.yml', '.mcp.json', 'CLAUDE.md'];
+            const SENSITIVE_PATH_PREFIXES = ['.github/', '.agents/', '.claude/', '.gemini/'];
+            const SENSITIVE_FILES = ['.yarnrc.yml', '.mcp.json', 'AGENTS.md', 'CLAUDE.md'];
             const APPROVERS = [
               'charlesBochet',
               'Weiko',
