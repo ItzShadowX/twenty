@@ -23,7 +23,7 @@ import { HUMAN_INPUT_ACTIONS } from '@/workflow/workflow-steps/workflow-actions/
 import { RECORD_ACTIONS } from '@/workflow/workflow-steps/workflow-actions/constants/RecordActions';
 import { useQuery } from '@apollo/client/react';
 import { useLingui } from '@lingui/react/macro';
-import { Fragment } from 'react';
+import { Fragment, useState } from 'react';
 import { isDefined, isNonEmptyArray } from 'twenty-shared/utils';
 import {
   isAgentRunnableAsWorkflowStep,
@@ -33,6 +33,7 @@ import {
   FeatureFlagKey,
   FindManyAgentsDocument,
 } from '~/generated-metadata/graphql';
+import { SidePanelSkeletonLoader } from '~/loading/components/SidePanelSkeletonLoader';
 
 export type WorkflowActionSelection = {
   type: WorkflowActionType;
@@ -42,10 +43,13 @@ export type WorkflowActionSelection = {
 export const SidePanelWorkflowSelectAction = ({
   onActionSelected,
 }: {
-  onActionSelected: (selection: WorkflowActionSelection) => void;
+  onActionSelected: (
+    selection: WorkflowActionSelection,
+  ) => Promise<void> | void;
 }) => {
   const { t } = useLingui();
   const { isCampaignWorkflow } = useCampaignIdForCurrentWorkflow();
+  const [isOpeningStep, setIsOpeningStep] = useState(false);
 
   const aiEvaluationModels = useAtomStateValue(aiEvaluationModelsState);
   const isJevAvailable = aiEvaluationModels.some(
@@ -99,12 +103,24 @@ export const SidePanelWorkflowSelectAction = ({
     isAgentRunnableAsWorkflowStep,
   );
 
+  const selectAction = (selection: WorkflowActionSelection) => {
+    const pendingSelection = onActionSelected(selection);
+
+    if (pendingSelection === undefined) {
+      return;
+    }
+
+    setIsOpeningStep(true);
+
+    return pendingSelection.finally(() => setIsOpeningStep(false));
+  };
+
   const handleActionClick = (actionType: WorkflowActionType) => {
-    onActionSelected({ type: actionType });
+    return selectAction({ type: actionType });
   };
 
   const handleAgentClick = (agentId: string) => {
-    onActionSelected({
+    return selectAction({
       type: 'AI_AGENT',
       defaultSettings: { input: { agentId } },
     });
@@ -122,14 +138,14 @@ export const SidePanelWorkflowSelectAction = ({
     mcpServerId: string;
     toolName: string;
   }) => {
-    onActionSelected({
+    return selectAction({
       type: 'MCP_TOOL',
       defaultSettings: { input: { mcpServerId, toolName } },
     });
   };
 
   const handleFunctionClick = (logicFunctionId: string) => {
-    onActionSelected({
+    return selectAction({
       type: 'LOGIC_FUNCTION',
       defaultSettings: {
         input: { logicFunctionId, logicFunctionInput: {} },
@@ -153,6 +169,10 @@ export const SidePanelWorkflowSelectAction = ({
     ? CORE_ACTIONS.filter((action) => !isOutreachAction(action))
     : CORE_ACTIONS;
 
+  if (isOpeningStep) {
+    return <SidePanelSkeletonLoader />;
+  }
+
   return (
     <SidePanelStepListContainer>
       {isCampaignWorkflow && (
@@ -172,7 +192,7 @@ export const SidePanelWorkflowSelectAction = ({
           </SidePanelWorkflowSelectStepTitle>
           <CampaignConditionMenuItems
             onSelect={(campaignPredicate) =>
-              onActionSelected({
+              selectAction({
                 type: 'IF_ELSE',
                 defaultSettings: { input: { campaignPredicate } },
               })
