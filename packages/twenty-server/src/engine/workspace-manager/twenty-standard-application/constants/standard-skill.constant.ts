@@ -47,6 +47,9 @@ export const STANDARD_SKILL = {
   enrich: {
     universalIdentifier: '20202020-2f85-4a6c-91b3-8e7d0c2b5f49',
   },
+  'campaign-building': {
+    universalIdentifier: '20202020-6c4a-4b92-8e15-9a3f7d2c4b68',
+  },
 } as const satisfies Record<
   string,
   {

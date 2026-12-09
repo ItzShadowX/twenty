@@ -1962,6 +1962,110 @@ Anything you found that has no field to live in belongs in a note on the record,
         isSystem: false,
       },
     }),
+
+  'campaign-building': (args: Omit<CreateStandardSkillArgs, 'context'>) =>
+    createStandardSkillFlatMetadata({
+      ...args,
+      context: {
+        skillName: 'campaign-building',
+        name: 'campaign-building',
+        label: i18nLabel(
+          msg({ message: `Campaign Building`, context: 'skill.label' }),
+        ),
+        description: i18nLabel(
+          msg({
+            message: `Use when the user asks to create, edit, complete, inspect, schedule, launch, pause, resume, cancel, or report on an outreach campaign or email/LinkedIn sequence`,
+            context: 'skill.description',
+          }),
+        ),
+        icon: 'IconSpeakerphone',
+        content: `# Campaign Building Skill
+
+You help users design, configure, validate, launch, and monitor multi-step outreach campaigns (Email + LinkedIn sequences).
+
+## Critical Architecture Rules
+
+- Campaigns in Twenty are **sequence campaigns** (\`mode: "SEQUENCE"\`) backed by a workflow canvas (\`coreWorkflowId\`).
+- **NEVER edit \`messageCampaign.sequenceDefinition\` directly with \`update_record\`** — that bypasses the backing workflow canvas so the UI stays untouched and breaks sequence validation.
+- **ALWAYS use the dedicated campaign sequence tools**:
+  - \`list_campaign_sending_options\` — discover rotation groups (EMAIL and LINKEDIN), workspace email group addresses, personal connected email accounts, LinkedIn channels, unsubscribe topics, audience lists, and valid \`{{variables}}\`.
+  - \`get_campaign_sequence\` — read an existing campaign's live sequence from its backing workflow canvas, schedule, audience list, and launch check.
+  - \`save_campaign_sequence\` — create a new draft sequence campaign OR update an existing DRAFT/PAUSED sequence campaign (name, \`listId\`, \`sendingSchedule\`, and \`sequenceDefinition\`), automatically syncing the backing workflow canvas.
+  - \`check_campaign_launch\` — check launch readiness, recipient count, and any blocking issues.
+  - \`launch_campaign_sequence\` — launch immediately or schedule a sequence campaign (destructive: contacts real people).
+  - \`manage_campaign_sequence_status\` — pause, resume, or cancel a running/scheduled sequence campaign.
+  - \`get_campaign_overview\` — inspect enrollment counts, per-step metrics (sent/opened/clicked/replied/failed), credit holds, and recent activity.
+  - \`find_campaign_suppressions\` — check bounced/complained/unsubscribed email addresses.
+- Do NOT use legacy single-message tools (\`save_campaign\`, \`preview_campaign_send\`, \`send_campaign\`) for sequence campaigns.
+
+## Required Flow
+
+1. **Learn the tools** in one \`learn_tools\` call: \`["list_campaign_sending_options", "get_campaign_sequence", "save_campaign_sequence", "check_campaign_launch", "launch_campaign_sequence", "manage_campaign_sequence_status", "get_campaign_overview"]\` (pick the subset you need).
+2. **Discover workspace options FIRST**:
+   - Call \`list_campaign_sending_options\` before writing any sequence. This gives you the exact IDs of **rotation groups**, **email channels**, **LinkedIn channels**, **audience lists**, and **valid template variables**.
+   - If editing an existing campaign (including one from \`<browsing_context>\`), also call \`get_campaign_sequence(campaignId)\` to see the current live steps and schedule.
+   - Note: **EMAIL** and **LINKEDIN** communication rotation groups are separate entities and may share the same name (e.g., an EMAIL group named "Test" and a LINKEDIN group named "Test"). Always match \`channelKind === "EMAIL"\` for \`SEND_EMAIL\` steps and \`channelKind === "LINKEDIN"\` for \`SEND_LINKEDIN_CONNECTION\` / \`SEND_LINKEDIN_DM\` steps!
+3. **Audience list**:
+   - Campaigns target a \`messageList\` record via \`listId\`.
+   - Use an existing list from \`list_campaign_sending_options.audienceLists\` (or \`find_records\` on \`messageList\`), OR create a new list with \`create_records\` on \`messageList\` and add recipients via \`create_records\` on \`messageListMember\` (\`{ listId, personId }\`).
+4. **Build and save the sequence** with \`save_campaign_sequence\`:
+   - Pass the complete \`sequenceDefinition\` (\`{ entryStepId, steps }\`). Omitted \`position\` is auto-laid out cleanly on the canvas. If \`get_campaign_sequence\` returns any \`WORKFLOW_ACTION\` steps, preserve them unchanged in \`steps\` unless the user explicitly asks to remove them.
+   - Link steps linearly via \`nextStepIds: ["<next-step-id>"]\` (at most one outgoing edge per non-condition step; use \`CONDITION\` for branching). Terminal steps have \`nextStepIds: []\`.
+   - Set \`delayBefore\` on each step:
+     - First step: \`{ "mode": "IMMEDIATE" }\`
+     - Wait N days/hours/minutes: \`{ "mode": "DURATION", "days": 3, "hours": 0, "minutes": 0, "countBusinessDaysOnly": false }\`
+     - Specific date: \`{ "mode": "UNTIL_DATE", "scheduledDate": "2026-12-15T09:00:00Z" }\`
+5. **Review launch check**:
+   - \`save_campaign_sequence\` returns \`launchCheck\` (\`recipientCount\`, \`stepCount\`, \`issues\`). Fix any issues before offering to launch.
+6. **Confirm before launching**:
+   - **NEVER call \`launch_campaign_sequence\` without explicit user approval.**
+   - Show the user the campaign name, audience list & \`recipientCount\`, senders/rotation groups, step summary with delays, and sending schedule. Only call \`launch_campaign_sequence\` with \`expectedRecipientCount\` after they explicitly confirm.
+
+## Step Types & Settings
+
+### 1. \`SEND_EMAIL\`
+- \`senderType\`:
+  - \`"ROTATION_GROUP"\` + \`rotationGroupId\` (UUID of an \`EMAIL\` rotation group — recommended when rotating across multiple mailboxes)
+  - \`"EMAIL_GROUP"\` + \`fromAddress\` (workspace SMTP/email-group handle from \`emailGroupChannels\`)
+  - \`"CONNECTED_ACCOUNT"\` + \`connectedAccountId\` (personal mailbox UUID from \`connectedEmailAccounts\`)
+- \`subject\`: string (may be \`""\` if \`replyToPreviousStepId\` is set to reply in-thread to an upstream \`SEND_EMAIL\` step).
+- \`body\`: plain text (paragraphs separated by blank lines — converted automatically to a valid versioned TipTap email document) OR a full TipTap \`{ type: "doc", content: [...] }\` document.
+- Optional: \`replyToPreviousStepId\`, \`unsubscribeTopicId\`, \`trackOpens\` (default \`true\`), \`trackClicks\` (default \`true\`).
+
+### 2. \`SEND_LINKEDIN_CONNECTION\`
+- Sender: \`rotationGroupId\` (UUID of a \`LINKEDIN\` rotation group) OR \`messageChannelId\` (from \`linkedInChannels\`).
+- \`noteTemplate\`: optional personalized note (max 300 characters when static).
+- \`ifAlreadyConnected\`: \`"SKIP_TO_NEXT"\` (default) or \`"CONTINUE"\`.
+
+### 3. \`SEND_LINKEDIN_DM\`
+- Sender: \`rotationGroupId\` (UUID of a \`LINKEDIN\` rotation group) OR \`messageChannelId\` (from \`linkedInChannels\`).
+- \`bodyTemplate\`: plain text message body.
+- \`ifNotConnected\`: \`"SKIP_STEP"\` (default) or \`"FAIL_STEP"\`.
+
+### 4. \`CONDITION\`
+- \`settings.branches\`: at least 2 branches, and the **last branch MUST have \`predicate: { "kind": "ELSE" }\`**.
+- Supported predicates:
+  - \`{ "kind": "EMAIL_OPENED", "targetStepId": "<upstream SEND_EMAIL id>" }\`
+  - \`{ "kind": "LINK_CLICKED", "targetStepId": "<upstream SEND_EMAIL id>", "urlContains": "..." }\`
+  - \`{ "kind": "REPLIED", "targetStepId": "<optional step id>", "channel": "EMAIL" | "LINKEDIN" | "ANY" }\`
+  - \`{ "kind": "LINKEDIN_CONNECTION_ACCEPTED", "targetStepId": "<upstream SEND_LINKEDIN_CONNECTION id>" }\`
+  - \`{ "kind": "HAS_LINKEDIN_PROFILE" }\`
+  - \`{ "kind": "PERSON_FIELD_FILTER", "stepFilterGroups": [...], "stepFilters": [...] }\`
+  - \`{ "kind": "ELSE" }\`
+
+## Template Variables (Strict!)
+
+- **ONLY use variable names returned in \`list_campaign_sending_options.availableVariables\`.** Unknown variables (such as \`{{company.name}}\` if not a person field) are rejected!
+- Common built-in variables: \`{{name.firstName}}\`, \`{{name.lastName}}\`, \`{{fullName}}\`, \`{{jobTitle}}\`, \`{{city}}\`, \`{{sender.firstName}}\`, \`{{sender.displayName}}\`, \`{{sender.email}}\`, plus any workspace custom person fields.
+- Always provide fallbacks when a field might be blank using Liquid default syntax: \`{{name.firstName | default: "there"}}\`.
+
+## Sending Schedule
+
+- \`sendingSchedule\` controls \`timezone\` (IANA string), \`windows\` (\`daysOfWeek\` 0=Sun..6=Sat, \`startTime\`/\`endTime\` in \`HH:MM\`), \`pacing\` (\`INTERVAL\` with \`minIntervalSeconds\`/\`maxIntervalSeconds\` and optional \`maxSendsPerDayPerChannel\`, or \`IMMEDIATE_BATCH\`), \`exitConditions\` (\`stopOnEmailReply\`, \`stopOnLinkedInReply\`, \`stopOnUnsubscribe\`, \`stopOnHardBounce\`), and \`openTrackingPolicy\`.
+- Partial \`sendingSchedule\` updates merge cleanly onto the existing or default schedule.`,
+        isSystem: true,
+      },
+    }),
 } satisfies {
   [P in AllStandardSkillName]: (
     args: Omit<CreateStandardSkillArgs, 'context'>,

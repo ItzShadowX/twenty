@@ -36,10 +36,10 @@ const sendCampaignInputSchema = z.object({
   category: ToolCategory.ACTION,
   accessPolicy: MESSAGE_CAMPAIGN_SEND_ACCESS_POLICY,
   description:
-    'Send an email campaign to its list now, or schedule it. This emails real people and cannot be undone once sending starts. ' +
-    'Only call it after the person explicitly asked to send this campaign and approved the recipient count from preview_campaign_send. ' +
-    'Unsubscribed and suppressed recipients are always skipped. A scheduled send goes to the list as it is at send time. ' +
-    'Returns the campaign ID and its status; read the messageCampaign record to follow progress and statistics.',
+    'Send a LEGACY single-message campaign (mode SINGLE_MESSAGE) to its list now, or schedule it. ' +
+    'For modern sequence campaigns (mode SEQUENCE or with coreWorkflowId), use launch_campaign_sequence instead. ' +
+    'This contacts real people and cannot be undone once sending starts. ' +
+    'Only call it after the person explicitly asked to send this campaign and approved the recipient count from preview_campaign_send.',
 })
 export class SendCampaignTool extends BaseTool<typeof sendCampaignInputSchema> {
   readonly inputSchema = sendCampaignInputSchema;

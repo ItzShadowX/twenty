@@ -3,6 +3,7 @@ import {
   convertLegacyDraftToOneStepSequence,
   formatCampaignStepDelayLabel,
   getCampaignStepAncestors,
+  getCampaignStepOutgoingStepIds,
 } from '@/utils/campaign/build-default-campaign-sequence.util';
 import {
   validateCampaignSendingSchedule,
@@ -200,5 +201,24 @@ describe('validateCampaignSequence', () => {
         countBusinessDaysOnly: true,
       }),
     ).toBe('Wait 2d (biz days)');
+  });
+
+  it('returns an empty array when a step is missing nextStepIds', () => {
+    const malformedStep = {
+      id: 'step-1',
+      type: 'SEND_EMAIL',
+      name: 'Email',
+      position: null,
+      delayBefore: { mode: 'IMMEDIATE' },
+      settings: {
+        senderType: 'EMAIL_GROUP',
+        subject: 'Hi',
+        bodyTemplate: '',
+        trackOpens: true,
+        trackClicks: true,
+      },
+    } as unknown as CampaignSequenceDefinition['steps'][number];
+
+    expect(getCampaignStepOutgoingStepIds(malformedStep)).toEqual([]);
   });
 });

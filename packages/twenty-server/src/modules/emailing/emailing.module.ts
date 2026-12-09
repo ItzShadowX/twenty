@@ -23,6 +23,7 @@ import { FileUrlModule } from 'src/engine/core-modules/file/file-url/file-url.mo
 import { MessageChannelEntity } from 'src/engine/metadata-modules/message-channel/entities/message-channel.entity';
 import { WorkspaceEntity } from 'src/engine/core-modules/workspace/workspace.entity';
 import { CommunicationRotationGroupMetadataModule } from 'src/engine/metadata-modules/communication-rotation-group/communication-rotation-group-metadata.module';
+import { ConnectedAccountMetadataModule } from 'src/engine/metadata-modules/connected-account/connected-account-metadata.module';
 import { MessageChannelMetadataModule } from 'src/engine/metadata-modules/message-channel/message-channel-metadata.module';
 import { PermissionsModule } from 'src/engine/permissions/permissions.module';
 import { WorkspaceManyOrAllFlatEntityMapsCacheModule } from 'src/engine/metadata-modules/flat-entity/services/workspace-many-or-all-flat-entity-maps-cache.module';
@@ -66,8 +67,15 @@ import { MessageListDuplicationService } from 'src/modules/emailing/services/mes
 import { MessageSuppressionService } from 'src/modules/emailing/services/message-suppression.service';
 import { UnsubscribeTopicService } from 'src/modules/emailing/services/unsubscribe-topic.service';
 import { UnsubscribePreferencesService } from 'src/modules/emailing/services/unsubscribe-preferences.service';
+import { CheckCampaignLaunchTool } from 'src/modules/emailing/tools/check-campaign-launch.tool';
 import { FindCampaignSuppressionsTool } from 'src/modules/emailing/tools/find-campaign-suppressions.tool';
+import { GetCampaignOverviewTool } from 'src/modules/emailing/tools/get-campaign-overview.tool';
+import { GetCampaignSequenceTool } from 'src/modules/emailing/tools/get-campaign-sequence.tool';
+import { LaunchCampaignSequenceTool } from 'src/modules/emailing/tools/launch-campaign-sequence.tool';
+import { ListCampaignSendingOptionsTool } from 'src/modules/emailing/tools/list-campaign-sending-options.tool';
+import { ManageCampaignSequenceStatusTool } from 'src/modules/emailing/tools/manage-campaign-sequence-status.tool';
 import { PreviewCampaignSendTool } from 'src/modules/emailing/tools/preview-campaign-send.tool';
+import { SaveCampaignSequenceTool } from 'src/modules/emailing/tools/save-campaign-sequence.tool';
 import { SaveCampaignTool } from 'src/modules/emailing/tools/save-campaign-tool';
 import { SendCampaignTestTool } from 'src/modules/emailing/tools/send-campaign-test.tool';
 import { SendCampaignTool } from 'src/modules/emailing/tools/send-campaign.tool';
@@ -106,6 +114,7 @@ import { WorkflowRunModule } from 'src/modules/workflow/workflow-runner/workflow
     EmailingDomainModule,
     ThrottlerModule,
     CommunicationRotationGroupMetadataModule,
+    ConnectedAccountMetadataModule,
     MessageChannelMetadataModule,
     FileUrlModule,
     PermissionsModule,
@@ -151,6 +160,13 @@ import { WorkflowRunModule } from 'src/modules/workflow/workflow-runner/workflow
     UnsubscribeTopicService,
     EmailingDomainSenderService,
     SaveCampaignTool,
+    SaveCampaignSequenceTool,
+    GetCampaignSequenceTool,
+    ListCampaignSendingOptionsTool,
+    CheckCampaignLaunchTool,
+    LaunchCampaignSequenceTool,
+    ManageCampaignSequenceStatusTool,
+    GetCampaignOverviewTool,
     PreviewCampaignSendTool,
     SendCampaignTestTool,
     SendCampaignTool,

@@ -71,7 +71,7 @@ export class CampaignSequenceReportService {
     );
 
     return this.workspaceOrmManager.executeInWorkspaceContext(async () => {
-      const sequence = await this.findSequence(campaignId);
+      const sequence = await this.findSequence(workspaceId, campaignId);
       const enrollments = await this.workspaceOrmManager
         .getRepositoryWithoutPermissionChecks(
           CampaignEnrollmentWorkspaceEntity,
@@ -140,7 +140,7 @@ export class CampaignSequenceReportService {
       };
 
       const [sequence, enrollments, deliveries] = await Promise.all([
-        this.findSequence(campaignId),
+        this.findSequence(workspaceId, campaignId),
         this.workspaceOrmManager
           .getRepositoryWithoutPermissionChecks(
             CampaignEnrollmentWorkspaceEntity,
@@ -165,16 +165,20 @@ export class CampaignSequenceReportService {
   }
 
   private async findSequence(
+    workspaceId: string,
     campaignId: string,
   ): Promise<CampaignSequenceDefinition | null> {
     const campaign = await this.workspaceOrmManager
       .getRepositoryWithoutPermissionChecks(MessageCampaignWorkspaceEntity)
       .findOneBy({ id: campaignId });
 
-    return (
-      campaign?.publishedSequenceDefinition ??
-      campaign?.sequenceDefinition ??
-      null
-    );
+    if (!isDefined(campaign)) {
+      return null;
+    }
+
+    return this.lifecycleService.resolveLiveSequence({
+      workspaceId,
+      campaign,
+    });
   }
 }

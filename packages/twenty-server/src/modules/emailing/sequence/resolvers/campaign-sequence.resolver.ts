@@ -72,9 +72,11 @@ export class CampaignSequenceResolver {
   async saveMessageCampaignSequence(
     @Args('input') input: SaveMessageCampaignSequenceInput,
     @AuthWorkspace() currentWorkspace: WorkspaceEntity,
+    @AuthContext() authContext: WorkspaceAuthContext,
   ): Promise<CampaignSequenceActionOutputDTO> {
     const updated = await this.lifecycleService.saveSequence({
       workspaceId: currentWorkspace.id,
+      authContext,
       campaignId: input.campaignId,
       sequenceDefinition: input.sequenceDefinition,
       sendingSchedule: input.sendingSchedule,

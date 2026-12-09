@@ -254,10 +254,13 @@ export const getCampaignStepOutgoingStepIds = (
   step: CampaignStep,
 ): string[] => {
   if (step.type === 'CONDITION') {
-    return step.settings.branches.flatMap((branch) => branch.nextStepIds);
+    return (
+      step.settings?.branches?.flatMap((branch) => branch.nextStepIds ?? []) ??
+      []
+    );
   }
 
-  return step.nextStepIds;
+  return step.nextStepIds ?? [];
 };
 
 export const getCampaignStepAncestors = ({

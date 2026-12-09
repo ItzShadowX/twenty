@@ -17,10 +17,9 @@ export class SaveCampaignTool implements Tool {
   private readonly logger = new Logger(SaveCampaignTool.name);
 
   description =
-    'Create a draft email campaign (messageCampaign record) or edit an existing one: name, subject and body. ' +
-    'The body is a structured email document validated against the campaign email schema before anything is written. ' +
-    'Only draft campaigns can be edited, and this tool never sends anything. ' +
-    'Requires create/update permission on campaigns.';
+    'Create or edit a LEGACY single-message email campaign draft (mode SINGLE_MESSAGE without a workflow sequence): name, subject and body. ' +
+    'For modern campaigns (mode SEQUENCE, multi-step outreach, LinkedIn steps, rotation groups, or any campaign with coreWorkflowId), use save_campaign_sequence instead — this tool rejects sequence campaigns. ' +
+    'Only draft single-message campaigns can be edited, and this tool never sends anything.';
   inputSchema = SaveCampaignToolInputZodSchema;
 
   constructor(
