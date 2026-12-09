@@ -7,11 +7,8 @@ export const LINKEDIN_LOGIN_SESSION_FRAGMENT = gql`
   fragment LinkedInLoginSessionFields on LinkedInLoginSession {
     sessionId
     status
-    currentUrl
-    screenshotBase64
-    frameSeq
-    viewportWidth
-    viewportHeight
+    verificationMethod
+    challengeMessage
     expiresAt
     errorMessage
     channel {
@@ -22,7 +19,7 @@ export const LINKEDIN_LOGIN_SESSION_FRAGMENT = gql`
 
 export const START_LINKEDIN_LOGIN_SESSION = gql`
   ${LINKEDIN_LOGIN_SESSION_FRAGMENT}
-  mutation StartLinkedInLoginSession($input: StartLinkedInLoginSessionInput) {
+  mutation StartLinkedInLoginSession($input: StartLinkedInLoginSessionInput!) {
     startLinkedInLoginSession(input: $input) {
       ...LinkedInLoginSessionFields
     }
@@ -31,29 +28,19 @@ export const START_LINKEDIN_LOGIN_SESSION = gql`
 
 export const GET_LINKEDIN_LOGIN_SESSION_STATE = gql`
   ${LINKEDIN_LOGIN_SESSION_FRAGMENT}
-  query LinkedInLoginSessionState($sessionId: String!, $lastFrameSeq: Int) {
-    linkedinLoginSessionState(
-      sessionId: $sessionId
-      lastFrameSeq: $lastFrameSeq
-    ) {
+  query LinkedInLoginSessionState($sessionId: String!) {
+    linkedinLoginSessionState(sessionId: $sessionId) {
       ...LinkedInLoginSessionFields
     }
   }
 `;
 
-export const SEND_LINKEDIN_LOGIN_INPUT = gql`
+export const SUBMIT_LINKEDIN_LOGIN_VERIFICATION_CODE = gql`
   ${LINKEDIN_LOGIN_SESSION_FRAGMENT}
-  mutation SendLinkedInLoginInput($input: LinkedInLoginInput!) {
-    sendLinkedInLoginInput(input: $input) {
-      ...LinkedInLoginSessionFields
-    }
-  }
-`;
-
-export const COMPLETE_LINKEDIN_LOGIN_SESSION = gql`
-  ${LINKEDIN_LOGIN_SESSION_FRAGMENT}
-  mutation CompleteLinkedInLoginSession($sessionId: String!) {
-    completeLinkedInLoginSession(sessionId: $sessionId) {
+  mutation SubmitLinkedInLoginVerificationCode(
+    $input: SubmitLinkedInLoginVerificationCodeInput!
+  ) {
+    submitLinkedInLoginVerificationCode(input: $input) {
       ...LinkedInLoginSessionFields
     }
   }

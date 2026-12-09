@@ -9,7 +9,6 @@ import { isNonEmptyString } from '@sniptt/guards';
 import {
   type Browser,
   type BrowserContext,
-  type CDPSession,
   chromium,
   type Page,
 } from 'playwright-core';
@@ -21,16 +20,20 @@ import { MessageChannelEntity } from 'src/engine/metadata-modules/message-channe
 import {
   LINKEDIN_COMPANION_COOKIE_NAMES,
   LINKEDIN_DEFAULT_USER_AGENT,
+  LINKEDIN_LOGIN_BROWSER_IDLE_SHUTDOWN_MS,
   LINKEDIN_LOGIN_FINISHED_RETENTION_MS,
   LINKEDIN_LOGIN_MAX_GLOBAL_SESSIONS,
   LINKEDIN_LOGIN_MAX_SESSIONS_PER_WORKSPACE,
+  LINKEDIN_LOGIN_PAGE_LOAD_TIMEOUT_MS,
   LINKEDIN_LOGIN_SESSION_TTL_MS,
+  LINKEDIN_LOGIN_STEP_POLL_INTERVAL_MS,
+  LINKEDIN_LOGIN_STEP_TIMEOUT_MS,
+  LINKEDIN_LOGIN_TYPING_DELAY_MS,
   LINKEDIN_LOGIN_URL,
   LINKEDIN_LOGIN_VIEWPORT_HEIGHT,
   LINKEDIN_LOGIN_VIEWPORT_WIDTH,
 } from 'src/modules/messaging/linkedin/constants/linkedin-channel.constants';
 import { type LinkedInChannelDTO } from 'src/modules/messaging/linkedin/dtos/linkedin-channel.dto';
-import { type LinkedInLoginInput } from 'src/modules/messaging/linkedin/dtos/linkedin-login-input.input';
 import { type LinkedInLoginSessionDTO } from 'src/modules/messaging/linkedin/dtos/linkedin-login-session.dto';
 import {
   LinkedInChannelException,
@@ -39,9 +42,18 @@ import {
 import { LinkedInChannelCredentialsService } from 'src/modules/messaging/linkedin/services/linkedin-channel-credentials.service';
 import { LinkedInChannelMetadataService } from 'src/modules/messaging/linkedin/services/linkedin-channel-metadata.service';
 import {
-  LinkedInLoginInputType,
   LinkedInLoginSessionStatus,
+  type LinkedInLoginVerificationMethod,
 } from 'src/modules/messaging/linkedin/types/linkedin-login-session.type';
+import {
+  captureLinkedInLoginPageSnapshot,
+  classifyLinkedInLoginStep,
+  LINKEDIN_LOGIN_PASSWORD_SELECTOR,
+  LINKEDIN_LOGIN_PIN_INPUT_SELECTOR,
+  LINKEDIN_LOGIN_SUBMIT_MARKER,
+  LINKEDIN_LOGIN_USERNAME_SELECTOR,
+  type LinkedInLoginStep,
+} from 'src/modules/messaging/linkedin/utils/linkedin-login-step.util';
 import {
   isValidLinkedInQueryId,
   parseAndValidateProxyUrlSync,
@@ -49,33 +61,15 @@ import {
   validateProxyUrlSsrfOrThrow,
 } from 'src/modules/messaging/linkedin/utils/linkedin-proxy-validation.util';
 
-const ALLOWED_BROWSER_LOGIN_HOST_SUFFIXES = [
-  'linkedin.com',
-  'licdn.com',
-  'arkoselabs.com',
-  'funcaptcha.com',
-  'hcaptcha.com',
-  'cloudflare.com',
-  'recaptcha.net',
-  'gstatic.com',
-  'googleapis.com',
-  'google.com',
-  'googleusercontent.com',
-  'apple.com',
-  'cdn-apple.com',
-  'microsoftonline.com',
-  'live.com',
-  'msftidentity.com',
-  'msauth.net',
-  'msftauth.net',
-];
-
 const SYSTEM_CHROMIUM_CANDIDATE_PATHS = [
   '/usr/bin/chromium-browser',
   '/usr/bin/chromium',
   '/usr/bin/google-chrome',
   '/usr/bin/google-chrome-stable',
 ];
+
+// Unrecognized pages are often redirect hops, so only give up once one stays put
+const UNSUPPORTED_STEP_CONFIRMATION_POLLS = 4;
 
 export const resolveChromiumExecutablePath = (
   env: NodeJS.ProcessEnv = process.env,
@@ -154,7 +148,7 @@ export const classifyBrowserLaunchError = (
     )
   ) {
     return new LinkedInChannelException(
-      `Proxy connection failed during LinkedIn browser launch: ${rawMessage}`,
+      `Proxy connection failed during LinkedIn sign-in: ${rawMessage}`,
       LinkedInChannelExceptionCode.PROXY_ERROR,
       {
         userFriendlyMessage: msg`Could not reach LinkedIn through your configured proxy. Verify the proxy host, port, and credentials using Test Proxy, then try again.`,
@@ -171,44 +165,18 @@ export const classifyBrowserLaunchError = (
       `Timed out loading LinkedIn login page: ${rawMessage}`,
       LinkedInChannelExceptionCode.API_ERROR,
       {
-        userFriendlyMessage: msg`Timed out loading the LinkedIn login page. Check server network connectivity (or proxy speed) and try again.`,
+        userFriendlyMessage: msg`Timed out reaching LinkedIn. Check server network connectivity (or proxy speed) and try again.`,
       },
     );
   }
 
   return new LinkedInChannelException(
-    `Failed to launch remote browser session: ${rawMessage}`,
+    `LinkedIn sign-in failed: ${rawMessage}`,
     LinkedInChannelExceptionCode.API_ERROR,
     {
-      userFriendlyMessage: msg`Could not start the LinkedIn browser login session. Ensure Chromium is installed on the server and your proxy (if configured) is reachable.`,
+      userFriendlyMessage: msg`Could not sign in to LinkedIn right now. Ensure Chromium is installed on the server and your proxy (if configured) is reachable.`,
     },
   );
-};
-
-export const isAllowedBrowserLoginRequestUrl = (rawUrl: string): boolean => {
-  if (
-    rawUrl.startsWith('data:') ||
-    rawUrl.startsWith('blob:') ||
-    rawUrl === 'about:blank'
-  ) {
-    return true;
-  }
-
-  try {
-    const parsed = new URL(rawUrl);
-
-    if (parsed.protocol !== 'https:') {
-      return false;
-    }
-
-    const hostname = parsed.hostname.toLowerCase();
-
-    return ALLOWED_BROWSER_LOGIN_HOST_SUFFIXES.some(
-      (suffix) => hostname === suffix || hostname.endsWith(`.${suffix}`),
-    );
-  } catch {
-    return false;
-  }
 };
 
 type PlaywrightProxyConfig = {
@@ -217,19 +185,8 @@ type PlaywrightProxyConfig = {
   password?: string;
 };
 
-type ActiveLoginSession = {
-  sessionId: string;
-  workspaceId: string;
-  userWorkspaceId: string;
-  existingChannelId?: string;
+type LinkedInLoginChannelSettings = {
   displayName?: string;
-  proxyUrl?: string;
-  clearProxy?: boolean;
-  userAgent: string;
-  secChUa?: string;
-  secChUaPlatform?: string;
-  conversationsQueryId?: string;
-  messagesQueryId?: string;
   dailySendLimit?: number;
   hourlySendLimit?: number;
   dailyNewConversationLimit?: number;
@@ -239,31 +196,63 @@ type ActiveLoginSession = {
   activeHoursStart?: number;
   activeHoursEnd?: number;
   timezone?: string;
+};
+
+type ActiveLoginSession = {
+  sessionId: string;
+  workspaceId: string;
+  userWorkspaceId: string;
+  existingChannelId?: string;
+  channelSettings: LinkedInLoginChannelSettings;
+  proxyUrl?: string;
+  clearProxy?: boolean;
+  userAgent: string;
+  secChUa: string;
+  secChUaPlatform: string;
+  conversationsQueryId?: string;
+  messagesQueryId?: string;
   status: LinkedInLoginSessionStatus;
-  currentUrl: string;
-  latestFrameBase64: string | null;
-  frameSeq: number;
+  verificationMethod: LinkedInLoginVerificationMethod | null;
+  challengeMessage: string | null;
   expiresAtMs: number;
   errorMessage: string | null;
   channel: LinkedInChannelDTO | null;
-  browser: Browser | null;
   context: BrowserContext | null;
   page: Page | null;
-  cdpSession: CDPSession | null;
   expirationTimer: NodeJS.Timeout | null;
   evictionTimer: NodeJS.Timeout | null;
-  completingPromise: Promise<void> | null;
+  isBusy: boolean;
 };
 
-const LOGIN_FLOW_PATH_PREFIXES = [
-  '/login',
-  '/uas/',
-  '/checkpoint',
-  '/authwall',
-  '/signup',
-  '/challenge',
-  '/m/login',
-];
+export type StartLinkedInLoginSessionParams = LinkedInLoginChannelSettings & {
+  workspaceId: string;
+  userWorkspaceId: string;
+  emailOrPhone: string;
+  password: string;
+  existingChannelId?: string;
+  proxyUrl?: string;
+  clearProxy?: boolean;
+  userAgent?: string;
+};
+
+const LIVE_SESSION_STATUSES = new Set<LinkedInLoginSessionStatus>([
+  LinkedInLoginSessionStatus.SIGNING_IN,
+  LinkedInLoginSessionStatus.VERIFICATION_CODE_REQUIRED,
+  LinkedInLoginSessionStatus.APP_APPROVAL_REQUIRED,
+]);
+
+const LOGIN_STEP_FAILURE_MESSAGES = {
+  INVALID_CREDENTIALS:
+    'LinkedIn did not accept that email or password. Check them and try again.',
+  CAPTCHA:
+    'LinkedIn asked for a captcha that cannot be completed from Twenty. Wait a few minutes, make sure your proxy is a residential IP near you, and try again.',
+  UNSUPPORTED:
+    'LinkedIn asked for an extra security step Twenty does not support yet. Sign in once on linkedin.com to clear it, then try again.',
+  PENDING: 'LinkedIn took too long to respond. Please try again.',
+} as const;
+
+const wait = (delayMs: number) =>
+  new Promise((resolve) => setTimeout(resolve, delayMs));
 
 export const parsePlaywrightProxyConfig = (
   proxyUrl: string,
@@ -322,29 +311,12 @@ export const extractLinkedInQueryIdsFromUrl = (
   }
 };
 
-export const isAuthenticatedLinkedInUrl = (rawUrl: string): boolean => {
-  try {
-    const parsed = new URL(rawUrl);
-    const hostname = parsed.hostname.toLowerCase();
-
-    if (hostname !== 'linkedin.com' && !hostname.endsWith('.linkedin.com')) {
-      return false;
-    }
-
-    const pathname = parsed.pathname.toLowerCase();
-
-    return !LOGIN_FLOW_PATH_PREFIXES.some((prefix) =>
-      pathname.startsWith(prefix),
-    );
-  } catch {
-    return false;
-  }
-};
-
 @Injectable()
 export class LinkedInBrowserLoginService implements OnModuleDestroy {
   private readonly logger = new Logger(LinkedInBrowserLoginService.name);
   private readonly sessions = new Map<string, ActiveLoginSession>();
+  private browserPromise: Promise<Browser> | null = null;
+  private browserIdleTimer: NodeJS.Timeout | null = null;
 
   constructor(
     @InjectRepository(MessageChannelEntity)
@@ -360,320 +332,203 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
         session.evictionTimer = null;
       }
 
-      return this.cleanupBrowserResources(session);
+      return this.closeSessionBrowser(session);
     });
 
     await Promise.allSettled(closePromises);
     this.sessions.clear();
+    await this.shutdownBrowser();
   }
 
   async startSession({
     workspaceId,
     userWorkspaceId,
+    emailOrPhone,
+    password,
     existingChannelId,
-    displayName,
     proxyUrl,
     clearProxy,
     userAgent,
-    dailySendLimit,
-    hourlySendLimit,
-    dailyNewConversationLimit,
-    isWarmupEnabled,
-    pollIntervalMinutes,
-    activeHoursEnabled,
-    activeHoursStart,
-    activeHoursEnd,
-    timezone,
-  }: {
-    workspaceId: string;
-    userWorkspaceId: string;
-    existingChannelId?: string;
-    displayName?: string;
-    proxyUrl?: string;
-    clearProxy?: boolean;
-    userAgent?: string;
-    dailySendLimit?: number;
-    hourlySendLimit?: number;
-    dailyNewConversationLimit?: number;
-    isWarmupEnabled?: boolean;
-    pollIntervalMinutes?: number;
-    activeHoursEnabled?: boolean;
-    activeHoursStart?: number;
-    activeHoursEnd?: number;
-    timezone?: string;
-  }): Promise<LinkedInLoginSessionDTO> {
+    ...channelSettings
+  }: StartLinkedInLoginSessionParams): Promise<LinkedInLoginSessionDTO> {
     this.enforceSessionLimitsOrThrow(workspaceId);
 
-    const sessionId = randomUUID();
-    const expiresAtMs = Date.now() + LINKEDIN_LOGIN_SESSION_TTL_MS;
-
-    let resolvedProxyUrl =
-      clearProxy === true
-        ? undefined
-        : isNonEmptyString(proxyUrl?.trim())
-          ? proxyUrl.trim()
-          : undefined;
-    let resolvedUserAgent = isNonEmptyString(userAgent?.trim())
-      ? userAgent.trim()
+    const trimmedUserAgent = userAgent?.trim();
+    const resolvedUserAgent = isNonEmptyString(trimmedUserAgent)
+      ? trimmedUserAgent
       : LINKEDIN_DEFAULT_USER_AGENT;
-    const derivedHints = deriveClientHintsFromUserAgent(resolvedUserAgent);
+    const trimmedProxyUrl = proxyUrl?.trim();
+    const trimmedDisplayName = channelSettings.displayName?.trim();
 
     const session: ActiveLoginSession = {
-      sessionId,
+      sessionId: randomUUID(),
       workspaceId,
       userWorkspaceId,
       existingChannelId,
-      displayName: isNonEmptyString(displayName?.trim())
-        ? displayName.trim()
-        : undefined,
-      proxyUrl: resolvedProxyUrl,
+      channelSettings: {
+        ...channelSettings,
+        displayName: isNonEmptyString(trimmedDisplayName)
+          ? trimmedDisplayName
+          : undefined,
+      },
+      proxyUrl:
+        clearProxy !== true && isNonEmptyString(trimmedProxyUrl)
+          ? trimmedProxyUrl
+          : undefined,
       clearProxy: clearProxy === true ? true : undefined,
       userAgent: resolvedUserAgent,
-      secChUa: derivedHints.secChUa,
-      secChUaPlatform: derivedHints.secChUaPlatform,
-      dailySendLimit,
-      hourlySendLimit,
-      dailyNewConversationLimit,
-      isWarmupEnabled,
-      pollIntervalMinutes,
-      activeHoursEnabled,
-      activeHoursStart,
-      activeHoursEnd,
-      timezone,
-      status: LinkedInLoginSessionStatus.LAUNCHING,
-      currentUrl: LINKEDIN_LOGIN_URL,
-      latestFrameBase64: null,
-      frameSeq: 0,
-      expiresAtMs,
+      ...deriveClientHintsFromUserAgent(resolvedUserAgent),
+      status: LinkedInLoginSessionStatus.SIGNING_IN,
+      verificationMethod: null,
+      challengeMessage: null,
+      expiresAtMs: Date.now() + LINKEDIN_LOGIN_SESSION_TTL_MS,
       errorMessage: null,
       channel: null,
-      browser: null,
       context: null,
       page: null,
-      cdpSession: null,
       expirationTimer: null,
       evictionTimer: null,
-      completingPromise: null,
+      isBusy: true,
     };
 
-    // Reserve concurrency slot synchronously before any await
-    this.sessions.set(sessionId, session);
+    // Reserve the concurrency slot before any await
+    this.sessions.set(session.sessionId, session);
 
     try {
       if (isDefined(existingChannelId)) {
-        const existingChannel = await this.messageChannelRepository.findOne({
-          where: { id: existingChannelId, workspaceId },
-          relations: { connectedAccount: true },
+        await this.inheritExistingChannelOptions(session, {
+          hasExplicitUserAgent: isNonEmptyString(trimmedUserAgent),
         });
+      }
 
-        if (
-          !isDefined(existingChannel) ||
-          !isDefined(existingChannel.connectedAccount) ||
-          existingChannel.connectedAccount.provider !==
-            ConnectedAccountProvider.LINKEDIN
-        ) {
-          throw new LinkedInChannelException(
-            `LinkedIn channel ${existingChannelId} not found`,
-            LinkedInChannelExceptionCode.CHANNEL_NOT_FOUND,
-          );
-        }
+      const page = await this.openLoginPage(session);
 
-        const existingOptions = this.credentialsService.buildClientOptions(
-          existingChannel.connectedAccount,
+      await page.waitForSelector(LINKEDIN_LOGIN_USERNAME_SELECTOR, {
+        state: 'visible',
+        timeout: LINKEDIN_LOGIN_PAGE_LOAD_TIMEOUT_MS,
+      });
+      await page
+        .locator(LINKEDIN_LOGIN_USERNAME_SELECTOR)
+        .pressSequentially(emailOrPhone.trim(), {
+          delay: LINKEDIN_LOGIN_TYPING_DELAY_MS,
+        });
+      await page
+        .locator(LINKEDIN_LOGIN_PASSWORD_SELECTOR)
+        .pressSequentially(password, { delay: LINKEDIN_LOGIN_TYPING_DELAY_MS });
+      await this.markPageAsSubmitted(page);
+      await page.locator(LINKEDIN_LOGIN_PASSWORD_SELECTOR).press('Enter');
+
+      const step = await this.waitForLoginStep(session);
+
+      await this.applyLoginStep(session, step);
+
+      if (LIVE_SESSION_STATUSES.has(session.status)) {
+        session.expirationTimer = setTimeout(
+          () => {
+            void this.expireSession(session);
+          },
+          Math.max(0, session.expiresAtMs - Date.now()),
         );
-
-        if (
-          clearProxy !== true &&
-          !isDefined(resolvedProxyUrl) &&
-          isDefined(existingOptions.proxyUrl)
-        ) {
-          resolvedProxyUrl = existingOptions.proxyUrl;
-          session.proxyUrl = resolvedProxyUrl;
-        }
-
-        if (
-          !isNonEmptyString(userAgent?.trim()) &&
-          isDefined(existingOptions.userAgent)
-        ) {
-          resolvedUserAgent = existingOptions.userAgent;
-          session.userAgent = resolvedUserAgent;
-          const updatedHints =
-            deriveClientHintsFromUserAgent(resolvedUserAgent);
-
-          session.secChUa = updatedHints.secChUa;
-          session.secChUaPlatform = updatedHints.secChUaPlatform;
-        }
       }
-
-      let playwrightProxy: PlaywrightProxyConfig | undefined;
-
-      if (isDefined(resolvedProxyUrl)) {
-        await validateProxyUrlSsrfOrThrow(resolvedProxyUrl);
-        playwrightProxy = parsePlaywrightProxyConfig(resolvedProxyUrl);
-      }
-
-      const executablePath = resolveChromiumExecutablePath();
-
-      const browser = await chromium.launch({
-        headless: true,
-        ...(isDefined(executablePath) ? { executablePath } : {}),
-        args: [
-          '--no-sandbox',
-          '--disable-setuid-sandbox',
-          '--disable-dev-shm-usage',
-          '--disable-blink-features=AutomationControlled',
-        ],
-      });
-
-      session.browser = browser;
-
-      if (typeof browser.on === 'function') {
-        browser.on('disconnected', () => {
-          if (
-            session.status === LinkedInLoginSessionStatus.ACTIVE ||
-            session.status === LinkedInLoginSessionStatus.LAUNCHING
-          ) {
-            session.status = LinkedInLoginSessionStatus.FAILED;
-            session.errorMessage =
-              'Remote browser session disconnected unexpectedly. Please try again.';
-            session.browser = null;
-            session.context = null;
-            session.page = null;
-            session.cdpSession = null;
-            this.scheduleEviction(session);
-          }
-        });
-      }
-
-      const context = await browser.newContext({
-        viewport: {
-          width: LINKEDIN_LOGIN_VIEWPORT_WIDTH,
-          height: LINKEDIN_LOGIN_VIEWPORT_HEIGHT,
-        },
-        userAgent: resolvedUserAgent,
-        extraHTTPHeaders: {
-          ...(isNonEmptyString(session.secChUa)
-            ? {
-                'sec-ch-ua': session.secChUa,
-                'sec-ch-ua-mobile': '?0',
-              }
-            : {}),
-          ...(isNonEmptyString(session.secChUaPlatform)
-            ? { 'sec-ch-ua-platform': session.secChUaPlatform }
-            : {}),
-        },
-        locale: 'en-US',
-        ...(isDefined(playwrightProxy) ? { proxy: playwrightProxy } : {}),
-      });
-
-      session.context = context;
-
-      if (typeof context.route === 'function') {
-        await context.route('**/*', (route) => {
-          if (isAllowedBrowserLoginRequestUrl(route.request().url())) {
-            void route.continue();
-          } else {
-            void route.abort('blockedbyclient');
-          }
-        });
-      }
-
-      const page = await context.newPage();
-
-      session.page = page;
-
-      await page.addInitScript(() => {
-        Object.defineProperty(navigator, 'webdriver', {
-          get: () => undefined,
-        });
-      });
-
-      const cdpSession = await context.newCDPSession(page);
-
-      session.cdpSession = cdpSession;
-
-      cdpSession.on('Page.screencastFrame', (params) => {
-        session.latestFrameBase64 = params.data;
-        session.frameSeq += 1;
-
-        void cdpSession
-          .send('Page.screencastFrameAck', { sessionId: params.sessionId })
-          .catch(() => undefined);
-      });
-
-      await cdpSession.send('Page.startScreencast', {
-        format: 'jpeg',
-        quality: 75,
-        maxWidth: LINKEDIN_LOGIN_VIEWPORT_WIDTH,
-        maxHeight: LINKEDIN_LOGIN_VIEWPORT_HEIGHT,
-        everyNthFrame: 1,
-      });
-
-      page.on('framenavigated', (frame) => {
-        if (frame === page.mainFrame()) {
-          session.currentUrl = frame.url();
-          void this.checkAndAutoComplete(session);
-        }
-      });
-
-      if (typeof page.on === 'function') {
-        page.on('request', (request) => {
-          const detected = extractLinkedInQueryIdsFromUrl(request.url());
-
-          if (isDefined(detected.conversationsQueryId)) {
-            session.conversationsQueryId = detected.conversationsQueryId;
-          }
-
-          if (isDefined(detected.messagesQueryId)) {
-            session.messagesQueryId = detected.messagesQueryId;
-          }
-        });
-      }
-
-      await page.goto(LINKEDIN_LOGIN_URL, {
-        waitUntil: 'domcontentloaded',
-        timeout: 25_000,
-      });
-
-      session.currentUrl = page.url();
-      session.status = LinkedInLoginSessionStatus.ACTIVE;
-
-      await this.captureFallbackFrameIfNeeded(session, 0);
-
-      session.expirationTimer = setTimeout(() => {
-        void this.expireSession(session);
-      }, LINKEDIN_LOGIN_SESSION_TTL_MS);
 
       return this.toDTO(session);
     } catch (error) {
-      await this.cleanupBrowserResources(session);
-      this.sessions.delete(sessionId);
+      await this.closeSessionBrowser(session);
+      this.sessions.delete(session.sessionId);
 
       if (error instanceof LinkedInChannelException) {
         throw error;
       }
 
       const rawMessage =
-        error instanceof Error
-          ? error.message
-          : 'Failed to launch remote browser session';
+        error instanceof Error ? error.message : 'LinkedIn sign-in failed';
 
-      this.logger.warn(`LinkedIn browser login launch failed: ${rawMessage}`);
+      this.logger.warn(`LinkedIn sign-in failed: ${rawMessage}`);
 
-      throw classifyBrowserLaunchError(rawMessage, isDefined(resolvedProxyUrl));
+      throw classifyBrowserLaunchError(rawMessage, isDefined(session.proxyUrl));
+    } finally {
+      session.isBusy = false;
     }
+  }
+
+  async submitVerificationCode({
+    sessionId,
+    workspaceId,
+    userWorkspaceId,
+    code,
+  }: {
+    sessionId: string;
+    workspaceId: string;
+    userWorkspaceId: string;
+    code: string;
+  }): Promise<LinkedInLoginSessionDTO> {
+    const session = this.getOwnedSessionOrThrow({
+      sessionId,
+      workspaceId,
+      userWorkspaceId,
+    });
+
+    if (
+      session.status !== LinkedInLoginSessionStatus.VERIFICATION_CODE_REQUIRED
+    ) {
+      return this.toDTO(session);
+    }
+
+    if (session.isBusy || !isDefined(session.page)) {
+      throw new LinkedInChannelException(
+        'LinkedIn login session is busy',
+        LinkedInChannelExceptionCode.INVALID_INPUT,
+        {
+          userFriendlyMessage: msg`LinkedIn is still processing the previous step. Please wait a moment and try again.`,
+        },
+      );
+    }
+
+    const page = session.page;
+
+    session.isBusy = true;
+    session.errorMessage = null;
+
+    try {
+      const pinInput = page.locator(LINKEDIN_LOGIN_PIN_INPUT_SELECTOR).first();
+
+      await pinInput.fill('');
+      await pinInput.pressSequentially(code.trim(), {
+        delay: LINKEDIN_LOGIN_TYPING_DELAY_MS,
+      });
+      await this.markPageAsSubmitted(page);
+      await pinInput.press('Enter');
+
+      const step = await this.waitForLoginStep(session);
+
+      await this.applyLoginStep(session, step);
+    } catch (error) {
+      if (error instanceof LinkedInChannelException) {
+        throw error;
+      }
+
+      this.logger.warn(
+        `LinkedIn verification code submission failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      await this.failSession(
+        session,
+        'LinkedIn did not respond to the verification code. Please start over.',
+      );
+    } finally {
+      session.isBusy = false;
+    }
+
+    return this.toDTO(session);
   }
 
   async getSessionState({
     sessionId,
     workspaceId,
     userWorkspaceId,
-    lastFrameSeq,
   }: {
     sessionId: string;
     workspaceId: string;
     userWorkspaceId: string;
-    lastFrameSeq?: number;
   }): Promise<LinkedInLoginSessionDTO> {
     const session = this.getOwnedSessionOrThrow({
       sessionId,
@@ -682,181 +537,26 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
     });
 
     if (
-      session.status === LinkedInLoginSessionStatus.ACTIVE &&
+      session.status === LinkedInLoginSessionStatus.APP_APPROVAL_REQUIRED &&
+      !session.isBusy &&
       isDefined(session.page)
     ) {
-      session.currentUrl = session.page.url();
-      await this.checkAndAutoComplete(session);
-    }
+      session.isBusy = true;
 
-    return this.toDTO(session, lastFrameSeq);
-  }
+      try {
+        const step = await this.readLoginStep(session);
 
-  async sendInput({
-    workspaceId,
-    userWorkspaceId,
-    input,
-  }: {
-    workspaceId: string;
-    userWorkspaceId: string;
-    input: LinkedInLoginInput;
-  }): Promise<LinkedInLoginSessionDTO> {
-    const session = this.getOwnedSessionOrThrow({
-      sessionId: input.sessionId,
-      workspaceId,
-      userWorkspaceId,
-    });
-
-    if (
-      session.status !== LinkedInLoginSessionStatus.ACTIVE ||
-      !isDefined(session.page)
-    ) {
-      return this.toDTO(session);
-    }
-
-    const page = session.page;
-    const prevFrameSeq = session.frameSeq;
-
-    try {
-      switch (input.type) {
-        case LinkedInLoginInputType.CLICK: {
-          if (isDefined(input.x) && isDefined(input.y)) {
-            const clampedX = Math.max(
-              0,
-              Math.min(LINKEDIN_LOGIN_VIEWPORT_WIDTH, input.x),
-            );
-            const clampedY = Math.max(
-              0,
-              Math.min(LINKEDIN_LOGIN_VIEWPORT_HEIGHT, input.y),
-            );
-
-            await page.mouse.click(clampedX, clampedY);
-          }
-          break;
+        if (step.kind !== 'PENDING' && step.kind !== 'APP_APPROVAL') {
+          await this.applyLoginStep(session, step);
         }
-        case LinkedInLoginInputType.MOUSE_DOWN: {
-          if (isDefined(input.x) && isDefined(input.y)) {
-            const clampedX = Math.max(
-              0,
-              Math.min(LINKEDIN_LOGIN_VIEWPORT_WIDTH, input.x),
-            );
-            const clampedY = Math.max(
-              0,
-              Math.min(LINKEDIN_LOGIN_VIEWPORT_HEIGHT, input.y),
-            );
-
-            await page.mouse.move(clampedX, clampedY);
-            await page.mouse.down();
-          }
-          break;
-        }
-        case LinkedInLoginInputType.MOUSE_MOVE: {
-          if (isDefined(input.x) && isDefined(input.y)) {
-            const clampedX = Math.max(
-              0,
-              Math.min(LINKEDIN_LOGIN_VIEWPORT_WIDTH, input.x),
-            );
-            const clampedY = Math.max(
-              0,
-              Math.min(LINKEDIN_LOGIN_VIEWPORT_HEIGHT, input.y),
-            );
-
-            await page.mouse.move(clampedX, clampedY);
-          }
-          break;
-        }
-        case LinkedInLoginInputType.MOUSE_UP: {
-          if (isDefined(input.x) && isDefined(input.y)) {
-            const clampedX = Math.max(
-              0,
-              Math.min(LINKEDIN_LOGIN_VIEWPORT_WIDTH, input.x),
-            );
-            const clampedY = Math.max(
-              0,
-              Math.min(LINKEDIN_LOGIN_VIEWPORT_HEIGHT, input.y),
-            );
-
-            await page.mouse.move(clampedX, clampedY);
-          }
-          await page.mouse.up();
-          break;
-        }
-        case LinkedInLoginInputType.WHEEL: {
-          await page.mouse.wheel(input.deltaX ?? 0, input.deltaY ?? 0);
-          break;
-        }
-        case LinkedInLoginInputType.TYPE: {
-          if (isNonEmptyString(input.text)) {
-            await page.keyboard.insertText(input.text);
-          }
-          break;
-        }
-        case LinkedInLoginInputType.KEY_PRESS: {
-          if (isNonEmptyString(input.key)) {
-            await page.keyboard.press(input.key);
-          }
-          break;
-        }
-        case LinkedInLoginInputType.RELOAD: {
-          await page.reload({
-            waitUntil: 'domcontentloaded',
-            timeout: 20_000,
-          });
-          break;
-        }
-        case LinkedInLoginInputType.GO_BACK: {
-          await page
-            .goBack({ waitUntil: 'domcontentloaded', timeout: 15_000 })
-            .catch(() => undefined);
-          break;
-        }
+      } catch (error) {
+        this.logger.debug(
+          `LinkedIn app approval check failed: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      } finally {
+        session.isBusy = false;
       }
-
-      session.currentUrl = page.url();
-      await this.captureFallbackFrameIfNeeded(session, prevFrameSeq);
-      await this.checkAndAutoComplete(session);
-    } catch (error) {
-      this.logger.debug(
-        `LinkedIn login input (${input.type}) failed: ${error instanceof Error ? error.message : String(error)}`,
-      );
     }
-
-    return this.toDTO(session);
-  }
-
-  async completeSession({
-    sessionId,
-    workspaceId,
-    userWorkspaceId,
-  }: {
-    sessionId: string;
-    workspaceId: string;
-    userWorkspaceId: string;
-  }): Promise<LinkedInLoginSessionDTO> {
-    const session = this.getOwnedSessionOrThrow({
-      sessionId,
-      workspaceId,
-      userWorkspaceId,
-    });
-
-    if (session.status === LinkedInLoginSessionStatus.AUTHENTICATED) {
-      return this.toDTO(session);
-    }
-
-    if (
-      session.status !== LinkedInLoginSessionStatus.ACTIVE ||
-      !isDefined(session.context)
-    ) {
-      throw new LinkedInChannelException(
-        'LinkedIn login session is no longer active',
-        LinkedInChannelExceptionCode.INVALID_INPUT,
-        {
-          userFriendlyMessage: msg`This login session is no longer active. Please start a new login session.`,
-        },
-      );
-    }
-
-    await this.finalizeWithCookies(session, true);
 
     return this.toDTO(session);
   }
@@ -881,21 +581,393 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
     }
 
     session.status = LinkedInLoginSessionStatus.CANCELLED;
-    await this.cleanupBrowserResources(session);
+    await this.closeSessionBrowser(session);
     this.sessions.delete(sessionId);
 
     return true;
   }
 
-  private enforceSessionLimitsOrThrow(workspaceId: string): void {
-    const liveStatuses = new Set<LinkedInLoginSessionStatus>([
-      LinkedInLoginSessionStatus.LAUNCHING,
-      LinkedInLoginSessionStatus.ACTIVE,
-      LinkedInLoginSessionStatus.VERIFYING,
-    ]);
+  private async inheritExistingChannelOptions(
+    session: ActiveLoginSession,
+    { hasExplicitUserAgent }: { hasExplicitUserAgent: boolean },
+  ): Promise<void> {
+    const existingChannel = await this.messageChannelRepository.findOne({
+      where: {
+        id: session.existingChannelId,
+        workspaceId: session.workspaceId,
+      },
+      relations: { connectedAccount: true },
+    });
 
+    if (
+      !isDefined(existingChannel) ||
+      !isDefined(existingChannel.connectedAccount) ||
+      existingChannel.connectedAccount.provider !==
+        ConnectedAccountProvider.LINKEDIN
+    ) {
+      throw new LinkedInChannelException(
+        `LinkedIn channel ${session.existingChannelId} not found`,
+        LinkedInChannelExceptionCode.CHANNEL_NOT_FOUND,
+      );
+    }
+
+    const existingOptions = this.credentialsService.buildClientOptions(
+      existingChannel.connectedAccount,
+    );
+
+    if (
+      session.clearProxy !== true &&
+      !isDefined(session.proxyUrl) &&
+      isDefined(existingOptions.proxyUrl)
+    ) {
+      session.proxyUrl = existingOptions.proxyUrl;
+    }
+
+    if (!hasExplicitUserAgent && isDefined(existingOptions.userAgent)) {
+      session.userAgent = existingOptions.userAgent;
+      Object.assign(
+        session,
+        deriveClientHintsFromUserAgent(existingOptions.userAgent),
+      );
+    }
+  }
+
+  private async openLoginPage(session: ActiveLoginSession): Promise<Page> {
+    let playwrightProxy: PlaywrightProxyConfig | undefined;
+
+    if (isDefined(session.proxyUrl)) {
+      await validateProxyUrlSsrfOrThrow(session.proxyUrl);
+      playwrightProxy = parsePlaywrightProxyConfig(session.proxyUrl);
+    }
+
+    const browser = await this.getBrowser();
+
+    const context = await browser.newContext({
+      viewport: {
+        width: LINKEDIN_LOGIN_VIEWPORT_WIDTH,
+        height: LINKEDIN_LOGIN_VIEWPORT_HEIGHT,
+      },
+      userAgent: session.userAgent,
+      extraHTTPHeaders: {
+        'sec-ch-ua': session.secChUa,
+        'sec-ch-ua-mobile': '?0',
+        'sec-ch-ua-platform': session.secChUaPlatform,
+      },
+      locale: 'en-US',
+      ...(isDefined(playwrightProxy) ? { proxy: playwrightProxy } : {}),
+    });
+
+    session.context = context;
+
+    const page = await context.newPage();
+
+    session.page = page;
+
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'webdriver', {
+        get: () => undefined,
+      });
+    });
+
+    page.on('request', (request) => {
+      const detected = extractLinkedInQueryIdsFromUrl(request.url());
+
+      if (isDefined(detected.conversationsQueryId)) {
+        session.conversationsQueryId = detected.conversationsQueryId;
+      }
+
+      if (isDefined(detected.messagesQueryId)) {
+        session.messagesQueryId = detected.messagesQueryId;
+      }
+    });
+
+    await page.goto(LINKEDIN_LOGIN_URL, {
+      waitUntil: 'domcontentloaded',
+      timeout: LINKEDIN_LOGIN_PAGE_LOAD_TIMEOUT_MS,
+    });
+
+    return page;
+  }
+
+  private async getBrowser(): Promise<Browser> {
+    if (isDefined(this.browserIdleTimer)) {
+      clearTimeout(this.browserIdleTimer);
+      this.browserIdleTimer = null;
+    }
+
+    if (!isDefined(this.browserPromise)) {
+      const executablePath = resolveChromiumExecutablePath();
+
+      const launchPromise = chromium
+        .launch({
+          headless: true,
+          ...(isDefined(executablePath) ? { executablePath } : {}),
+          args: [
+            '--no-sandbox',
+            '--disable-setuid-sandbox',
+            '--disable-dev-shm-usage',
+            '--disable-blink-features=AutomationControlled',
+          ],
+        })
+        .then((browser) => {
+          browser.on('disconnected', () => {
+            if (this.browserPromise === launchPromise) {
+              this.browserPromise = null;
+            }
+
+            this.handleBrowserDisconnected();
+          });
+
+          return browser;
+        });
+
+      this.browserPromise = launchPromise;
+      launchPromise.catch(() => {
+        if (this.browserPromise === launchPromise) {
+          this.browserPromise = null;
+        }
+      });
+    }
+
+    return this.browserPromise;
+  }
+
+  private handleBrowserDisconnected(): void {
+    for (const session of this.sessions.values()) {
+      if (!LIVE_SESSION_STATUSES.has(session.status)) {
+        continue;
+      }
+
+      session.context = null;
+      session.page = null;
+
+      if (session.status !== LinkedInLoginSessionStatus.SIGNING_IN) {
+        void this.failSession(
+          session,
+          'The LinkedIn sign-in session was interrupted. Please try again.',
+        );
+      }
+    }
+  }
+
+  private scheduleBrowserIdleShutdown(): void {
+    const hasOpenContext = [...this.sessions.values()].some((session) =>
+      isDefined(session.context),
+    );
+
+    if (
+      hasOpenContext ||
+      !isDefined(this.browserPromise) ||
+      isDefined(this.browserIdleTimer)
+    ) {
+      return;
+    }
+
+    this.browserIdleTimer = setTimeout(() => {
+      this.browserIdleTimer = null;
+      void this.shutdownBrowser();
+    }, LINKEDIN_LOGIN_BROWSER_IDLE_SHUTDOWN_MS);
+  }
+
+  private async shutdownBrowser(): Promise<void> {
+    if (isDefined(this.browserIdleTimer)) {
+      clearTimeout(this.browserIdleTimer);
+      this.browserIdleTimer = null;
+    }
+
+    const browserPromise = this.browserPromise;
+
+    this.browserPromise = null;
+
+    if (!isDefined(browserPromise)) {
+      return;
+    }
+
+    const browser = await browserPromise.catch(() => null);
+
+    await browser?.close().catch(() => undefined);
+  }
+
+  private async markPageAsSubmitted(page: Page): Promise<void> {
+    await page.evaluate((marker) => {
+      (window as unknown as Record<string, unknown>)[marker] = true;
+    }, LINKEDIN_LOGIN_SUBMIT_MARKER);
+  }
+
+  private async readLoginStep(
+    session: ActiveLoginSession,
+  ): Promise<LinkedInLoginStep> {
+    if (!isDefined(session.page) || !isDefined(session.context)) {
+      return { kind: 'PENDING' };
+    }
+
+    try {
+      const hasSessionCookies = isDefined(
+        await this.extractLinkedInCookies(session.context),
+      );
+      const snapshot = await captureLinkedInLoginPageSnapshot(
+        session.page,
+        hasSessionCookies,
+      );
+
+      return classifyLinkedInLoginStep(snapshot);
+    } catch {
+      // The execution context is torn down mid-navigation; the next poll sees the new page
+      return { kind: 'PENDING' };
+    }
+  }
+
+  private async waitForLoginStep(
+    session: ActiveLoginSession,
+  ): Promise<LinkedInLoginStep> {
+    const deadline = Date.now() + LINKEDIN_LOGIN_STEP_TIMEOUT_MS;
+    let consecutiveUnsupportedPolls = 0;
+
+    while (Date.now() < deadline) {
+      await wait(LINKEDIN_LOGIN_STEP_POLL_INTERVAL_MS);
+
+      if (!LIVE_SESSION_STATUSES.has(session.status)) {
+        return { kind: 'PENDING' };
+      }
+
+      const step = await this.readLoginStep(session);
+
+      if (step.kind === 'UNSUPPORTED') {
+        consecutiveUnsupportedPolls += 1;
+
+        if (
+          consecutiveUnsupportedPolls >= UNSUPPORTED_STEP_CONFIRMATION_POLLS
+        ) {
+          return step;
+        }
+
+        continue;
+      }
+
+      consecutiveUnsupportedPolls = 0;
+
+      if (step.kind !== 'PENDING') {
+        return step;
+      }
+    }
+
+    return { kind: 'PENDING' };
+  }
+
+  private async applyLoginStep(
+    session: ActiveLoginSession,
+    step: LinkedInLoginStep,
+  ): Promise<void> {
+    if (!LIVE_SESSION_STATUSES.has(session.status)) {
+      return;
+    }
+
+    switch (step.kind) {
+      case 'AUTHENTICATED':
+        return this.saveChannel(session);
+      case 'VERIFICATION_CODE': {
+        const isRetryOfSameStep =
+          session.status ===
+          LinkedInLoginSessionStatus.VERIFICATION_CODE_REQUIRED;
+
+        session.status = LinkedInLoginSessionStatus.VERIFICATION_CODE_REQUIRED;
+        session.verificationMethod = step.method;
+        session.challengeMessage = step.challengeMessage;
+        session.errorMessage =
+          step.errorText ??
+          (isRetryOfSameStep
+            ? 'That code did not work. Check it and try again.'
+            : null);
+
+        return;
+      }
+      case 'APP_APPROVAL':
+        session.status = LinkedInLoginSessionStatus.APP_APPROVAL_REQUIRED;
+        session.verificationMethod = null;
+        session.challengeMessage = step.challengeMessage;
+        session.errorMessage = null;
+
+        return;
+      case 'INVALID_CREDENTIALS':
+      case 'CAPTCHA':
+      case 'UNSUPPORTED':
+      case 'PENDING':
+        return this.failSession(
+          session,
+          LOGIN_STEP_FAILURE_MESSAGES[step.kind],
+        );
+    }
+  }
+
+  private async saveChannel(session: ActiveLoginSession): Promise<void> {
+    const cookies = isDefined(session.context)
+      ? await this.extractLinkedInCookies(session.context)
+      : null;
+
+    if (!isDefined(cookies)) {
+      return this.failSession(session, LOGIN_STEP_FAILURE_MESSAGES.PENDING);
+    }
+
+    const sharedChannelFields = {
+      ...session.channelSettings,
+      liAt: cookies.liAt,
+      jsessionId: cookies.jsessionId,
+      extraCookies: cookies.extraCookies,
+      userAgent: session.userAgent,
+      secChUa: session.secChUa,
+      secChUaPlatform: session.secChUaPlatform,
+      conversationsQueryId: session.conversationsQueryId,
+      messagesQueryId: session.messagesQueryId,
+    };
+
+    try {
+      session.channel = isDefined(session.existingChannelId)
+        ? await this.linkedInChannelMetadataService.updateChannel({
+            ...sharedChannelFields,
+            id: session.existingChannelId,
+            workspaceId: session.workspaceId,
+            proxyUrl: session.proxyUrl,
+            clearProxy: session.clearProxy,
+          })
+        : await this.linkedInChannelMetadataService.createChannel({
+            ...sharedChannelFields,
+            workspaceId: session.workspaceId,
+            userWorkspaceId: session.userWorkspaceId,
+            proxyUrl: session.proxyUrl,
+          });
+    } catch (error) {
+      await this.failSession(
+        session,
+        error instanceof LinkedInChannelException &&
+          error.code === LinkedInChannelExceptionCode.DUPLICATE_CHANNEL
+          ? 'This LinkedIn account is already connected to this workspace.'
+          : 'Signed in to LinkedIn, but the account could not be saved. Please try again.',
+      );
+
+      throw error;
+    }
+
+    session.status = LinkedInLoginSessionStatus.AUTHENTICATED;
+    session.verificationMethod = null;
+    session.challengeMessage = null;
+    session.errorMessage = null;
+    await this.closeSessionBrowser(session);
+    this.scheduleEviction(session);
+  }
+
+  private async failSession(
+    session: ActiveLoginSession,
+    errorMessage: string,
+  ): Promise<void> {
+    session.status = LinkedInLoginSessionStatus.FAILED;
+    session.errorMessage = errorMessage;
+    await this.closeSessionBrowser(session);
+    this.scheduleEviction(session);
+  }
+
+  private enforceSessionLimitsOrThrow(workspaceId: string): void {
     const liveSessions = [...this.sessions.values()].filter((session) =>
-      liveStatuses.has(session.status),
+      LIVE_SESSION_STATUSES.has(session.status),
     );
     const workspaceLiveSessions = liveSessions.filter(
       (session) => session.workspaceId === workspaceId,
@@ -907,10 +979,10 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
       liveSessions.length >= LINKEDIN_LOGIN_MAX_GLOBAL_SESSIONS
     ) {
       throw new LinkedInChannelException(
-        'Too many concurrent LinkedIn browser login sessions',
+        'Too many concurrent LinkedIn login sessions',
         LinkedInChannelExceptionCode.RATE_LIMITED,
         {
-          userFriendlyMessage: msg`Another LinkedIn login session is already open. Please finish or close it before starting a new one.`,
+          userFriendlyMessage: msg`Another LinkedIn sign-in is already in progress. Please finish or close it before starting a new one.`,
         },
       );
     }
@@ -936,218 +1008,12 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
         `LinkedIn login session ${sessionId} not found`,
         LinkedInChannelExceptionCode.CHANNEL_NOT_FOUND,
         {
-          userFriendlyMessage: msg`Login session expired or was closed. Please start a new login session.`,
+          userFriendlyMessage: msg`This LinkedIn sign-in expired or was closed. Please sign in again.`,
         },
       );
     }
 
     return session;
-  }
-
-  private async checkAndAutoComplete(
-    session: ActiveLoginSession,
-  ): Promise<void> {
-    if (
-      session.status !== LinkedInLoginSessionStatus.ACTIVE ||
-      isDefined(session.completingPromise) ||
-      !isDefined(session.context) ||
-      !isAuthenticatedLinkedInUrl(session.currentUrl)
-    ) {
-      return;
-    }
-
-    const cookies = await this.extractLinkedInCookies(session.context);
-
-    if (!isDefined(cookies)) {
-      return;
-    }
-
-    await this.finalizeWithCookies(session, false);
-  }
-
-  private async finalizeWithCookies(
-    session: ActiveLoginSession,
-    throwIfMissingCookies: boolean,
-  ): Promise<void> {
-    if (isDefined(session.completingPromise)) {
-      await session.completingPromise;
-
-      return;
-    }
-
-    const run = async () => {
-      if (!isDefined(session.context)) {
-        return;
-      }
-
-      const cookies = await this.extractLinkedInCookies(session.context);
-
-      if (!isDefined(cookies)) {
-        if (throwIfMissingCookies) {
-          throw new LinkedInChannelException(
-            'LinkedIn session cookies not found yet',
-            LinkedInChannelExceptionCode.INVALID_COOKIES,
-            {
-              userFriendlyMessage: msg`LinkedIn sign-in is not finished yet. Please complete login and any 2FA verification in the browser window first.`,
-            },
-          );
-        }
-
-        return;
-      }
-
-      session.status = LinkedInLoginSessionStatus.VERIFYING;
-
-      if (isDefined(session.expirationTimer)) {
-        clearTimeout(session.expirationTimer);
-        session.expirationTimer = null;
-      }
-
-      try {
-        const channel = isDefined(session.existingChannelId)
-          ? await this.linkedInChannelMetadataService.updateChannel({
-              id: session.existingChannelId,
-              workspaceId: session.workspaceId,
-              liAt: cookies.liAt,
-              jsessionId: cookies.jsessionId,
-              extraCookies: cookies.extraCookies,
-              userAgent: session.userAgent,
-              ...(isDefined(session.secChUa)
-                ? { secChUa: session.secChUa }
-                : {}),
-              ...(isDefined(session.secChUaPlatform)
-                ? { secChUaPlatform: session.secChUaPlatform }
-                : {}),
-              ...(isDefined(session.conversationsQueryId)
-                ? { conversationsQueryId: session.conversationsQueryId }
-                : {}),
-              ...(isDefined(session.messagesQueryId)
-                ? { messagesQueryId: session.messagesQueryId }
-                : {}),
-              ...(session.clearProxy === true
-                ? { clearProxy: true }
-                : isDefined(session.proxyUrl)
-                  ? { proxyUrl: session.proxyUrl }
-                  : {}),
-              ...(isDefined(session.dailySendLimit)
-                ? { dailySendLimit: session.dailySendLimit }
-                : {}),
-              ...(isDefined(session.hourlySendLimit)
-                ? { hourlySendLimit: session.hourlySendLimit }
-                : {}),
-              ...(isDefined(session.dailyNewConversationLimit)
-                ? {
-                    dailyNewConversationLimit:
-                      session.dailyNewConversationLimit,
-                  }
-                : {}),
-              ...(isDefined(session.isWarmupEnabled)
-                ? { isWarmupEnabled: session.isWarmupEnabled }
-                : {}),
-              ...(isDefined(session.pollIntervalMinutes)
-                ? { pollIntervalMinutes: session.pollIntervalMinutes }
-                : {}),
-              ...(isDefined(session.activeHoursEnabled)
-                ? { activeHoursEnabled: session.activeHoursEnabled }
-                : {}),
-              ...(isDefined(session.activeHoursStart)
-                ? { activeHoursStart: session.activeHoursStart }
-                : {}),
-              ...(isDefined(session.activeHoursEnd)
-                ? { activeHoursEnd: session.activeHoursEnd }
-                : {}),
-              ...(isDefined(session.timezone)
-                ? { timezone: session.timezone }
-                : {}),
-            })
-          : await this.linkedInChannelMetadataService.createChannel({
-              workspaceId: session.workspaceId,
-              userWorkspaceId: session.userWorkspaceId,
-              liAt: cookies.liAt,
-              jsessionId: cookies.jsessionId,
-              extraCookies: cookies.extraCookies,
-              displayName: session.displayName,
-              proxyUrl: session.proxyUrl,
-              userAgent: session.userAgent,
-              secChUa: session.secChUa,
-              secChUaPlatform: session.secChUaPlatform,
-              conversationsQueryId: session.conversationsQueryId,
-              messagesQueryId: session.messagesQueryId,
-              dailySendLimit: session.dailySendLimit,
-              hourlySendLimit: session.hourlySendLimit,
-              dailyNewConversationLimit: session.dailyNewConversationLimit,
-              isWarmupEnabled: session.isWarmupEnabled,
-              pollIntervalMinutes: session.pollIntervalMinutes,
-              activeHoursEnabled: session.activeHoursEnabled,
-              activeHoursStart: session.activeHoursStart,
-              activeHoursEnd: session.activeHoursEnd,
-              timezone: session.timezone,
-            });
-
-        session.channel = channel;
-        session.status = LinkedInLoginSessionStatus.AUTHENTICATED;
-        session.errorMessage = null;
-        await this.cleanupBrowserResources(session);
-        this.scheduleEviction(session);
-      } catch (error) {
-        const message =
-          error instanceof Error
-            ? error.message
-            : 'Failed to save LinkedIn session';
-
-        if (
-          error instanceof LinkedInChannelException &&
-          error.code === LinkedInChannelExceptionCode.DUPLICATE_CHANNEL
-        ) {
-          session.status = LinkedInLoginSessionStatus.FAILED;
-          session.errorMessage =
-            'This LinkedIn account is already connected to this workspace.';
-          await this.cleanupBrowserResources(session);
-          this.scheduleEviction(session);
-
-          if (throwIfMissingCookies) {
-            throw error;
-          }
-
-          return;
-        }
-
-        // Never resurrect an already-terminated session
-        const currentStatus = session.status as LinkedInLoginSessionStatus;
-
-        if (
-          currentStatus === LinkedInLoginSessionStatus.EXPIRED ||
-          currentStatus === LinkedInLoginSessionStatus.CANCELLED ||
-          currentStatus === LinkedInLoginSessionStatus.FAILED
-        ) {
-          if (throwIfMissingCookies) {
-            throw error;
-          }
-
-          return;
-        }
-
-        // Cookies may not be fully settled yet during a redirect chain; keep session open so user can finish
-        session.status = LinkedInLoginSessionStatus.ACTIVE;
-        session.errorMessage = message;
-
-        const remainingMs = Math.max(10_000, session.expiresAtMs - Date.now());
-
-        session.expirationTimer = setTimeout(() => {
-          void this.expireSession(session);
-        }, remainingMs);
-
-        if (throwIfMissingCookies) {
-          throw error;
-        }
-      }
-    };
-
-    session.completingPromise = run().finally(() => {
-      session.completingPromise = null;
-    });
-
-    await session.completingPromise;
   }
 
   private async extractLinkedInCookies(context: BrowserContext): Promise<{
@@ -1177,51 +1043,15 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
     return { liAt, jsessionId, extraCookies };
   }
 
-  private async captureFallbackFrameIfNeeded(
-    session: ActiveLoginSession,
-    previousFrameSeq: number,
-  ): Promise<void> {
-    if (!isDefined(session.page)) {
-      return;
-    }
-
-    // Give CDP screencast a brief window to deliver a fresh frame before falling back to screenshot()
-    await new Promise((resolve) => setTimeout(resolve, 80));
-
-    if (
-      session.frameSeq > previousFrameSeq &&
-      isDefined(session.latestFrameBase64)
-    ) {
-      return;
-    }
-
-    try {
-      const buffer = await session.page.screenshot({
-        type: 'jpeg',
-        quality: 75,
-      });
-
-      session.latestFrameBase64 = buffer.toString('base64');
-      session.frameSeq += 1;
-    } catch {
-      // Page may be mid-navigation; CDP screencast will deliver the next painted frame
-    }
-  }
-
   private async expireSession(session: ActiveLoginSession): Promise<void> {
-    if (
-      session.status === LinkedInLoginSessionStatus.VERIFYING ||
-      session.status === LinkedInLoginSessionStatus.AUTHENTICATED ||
-      session.status === LinkedInLoginSessionStatus.CANCELLED ||
-      session.status === LinkedInLoginSessionStatus.FAILED
-    ) {
+    if (!LIVE_SESSION_STATUSES.has(session.status)) {
       return;
     }
 
     session.status = LinkedInLoginSessionStatus.EXPIRED;
     session.errorMessage =
-      'Login session timed out after 5 minutes. Please try again.';
-    await this.cleanupBrowserResources(session);
+      'The LinkedIn sign-in timed out after 5 minutes. Please try again.';
+    await this.closeSessionBrowser(session);
     this.scheduleEviction(session);
   }
 
@@ -1235,7 +1065,7 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
     }, LINKEDIN_LOGIN_FINISHED_RETENTION_MS);
   }
 
-  private async cleanupBrowserResources(
+  private async closeSessionBrowser(
     session: ActiveLoginSession,
   ): Promise<void> {
     if (isDefined(session.expirationTimer)) {
@@ -1243,44 +1073,24 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
       session.expirationTimer = null;
     }
 
-    const cdpSession = session.cdpSession;
     const context = session.context;
-    const browser = session.browser;
 
-    session.cdpSession = null;
     session.page = null;
     session.context = null;
-    session.browser = null;
-
-    if (isDefined(cdpSession)) {
-      await cdpSession.send('Page.stopScreencast').catch(() => undefined);
-      await cdpSession.detach().catch(() => undefined);
-    }
 
     if (isDefined(context)) {
       await context.close().catch(() => undefined);
     }
 
-    if (isDefined(browser)) {
-      await browser.close().catch(() => undefined);
-    }
+    this.scheduleBrowserIdleShutdown();
   }
 
-  private toDTO(
-    session: ActiveLoginSession,
-    lastFrameSeq?: number,
-  ): LinkedInLoginSessionDTO {
-    const shouldOmitFrame =
-      isDefined(lastFrameSeq) && lastFrameSeq === session.frameSeq;
-
+  private toDTO(session: ActiveLoginSession): LinkedInLoginSessionDTO {
     return {
       sessionId: session.sessionId,
       status: session.status,
-      currentUrl: session.currentUrl,
-      screenshotBase64: shouldOmitFrame ? null : session.latestFrameBase64,
-      frameSeq: session.frameSeq,
-      viewportWidth: LINKEDIN_LOGIN_VIEWPORT_WIDTH,
-      viewportHeight: LINKEDIN_LOGIN_VIEWPORT_HEIGHT,
+      verificationMethod: session.verificationMethod,
+      challengeMessage: session.challengeMessage,
       expiresAt: new Date(session.expiresAtMs).toISOString(),
       errorMessage: session.errorMessage,
       channel: session.channel,

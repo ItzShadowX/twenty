@@ -8,8 +8,6 @@ import {
   classifyBrowserLaunchError,
   deriveClientHintsFromUserAgent,
   extractLinkedInQueryIdsFromUrl,
-  isAllowedBrowserLoginRequestUrl,
-  isAuthenticatedLinkedInUrl,
   LinkedInBrowserLoginService,
   parsePlaywrightProxyConfig,
   resolveChromiumExecutablePath,
@@ -17,15 +15,40 @@ import {
 import { type LinkedInChannelCredentialsService } from 'src/modules/messaging/linkedin/services/linkedin-channel-credentials.service';
 import { type LinkedInChannelMetadataService } from 'src/modules/messaging/linkedin/services/linkedin-channel-metadata.service';
 import {
-  LinkedInLoginInputType,
   LinkedInLoginSessionStatus,
+  LinkedInLoginVerificationMethod,
 } from 'src/modules/messaging/linkedin/types/linkedin-login-session.type';
+import {
+  captureLinkedInLoginPageSnapshot,
+  type LinkedInLoginPageSnapshot,
+} from 'src/modules/messaging/linkedin/utils/linkedin-login-step.util';
 
 jest.mock('playwright-core', () => ({
   chromium: {
     launch: jest.fn(),
   },
 }));
+
+jest.mock(
+  'src/modules/messaging/linkedin/constants/linkedin-channel.constants',
+  () => ({
+    ...jest.requireActual(
+      'src/modules/messaging/linkedin/constants/linkedin-channel.constants',
+    ),
+    LINKEDIN_LOGIN_STEP_POLL_INTERVAL_MS: 1,
+    LINKEDIN_LOGIN_STEP_TIMEOUT_MS: 200,
+  }),
+);
+
+jest.mock(
+  'src/modules/messaging/linkedin/utils/linkedin-login-step.util',
+  () => ({
+    ...jest.requireActual(
+      'src/modules/messaging/linkedin/utils/linkedin-login-step.util',
+    ),
+    captureLinkedInLoginPageSnapshot: jest.fn(),
+  }),
+);
 
 describe('LinkedInBrowserLoginService', () => {
   describe('extractLinkedInQueryIdsFromUrl', () => {
@@ -51,33 +74,6 @@ describe('LinkedInBrowserLoginService', () => {
           'https://evil.example.com/voyagerMessagingGraphQL/graphql?queryId=messengerConversations.abc123',
         ),
       ).toEqual({});
-    });
-  });
-
-  describe('isAllowedBrowserLoginRequestUrl', () => {
-    it('allows LinkedIn HTTPS requests and blocks internal/non-allowlisted hosts', () => {
-      expect(
-        isAllowedBrowserLoginRequestUrl('https://www.linkedin.com/login'),
-      ).toBe(true);
-      expect(
-        isAllowedBrowserLoginRequestUrl('https://static.licdn.com/app.js'),
-      ).toBe(true);
-      expect(
-        isAllowedBrowserLoginRequestUrl('http://127.0.0.1:3000/graphql'),
-      ).toBe(false);
-      expect(
-        isAllowedBrowserLoginRequestUrl(
-          'http://169.254.169.254/latest/meta-data/',
-        ),
-      ).toBe(false);
-      expect(
-        isAllowedBrowserLoginRequestUrl('https://evil.example.com/phish'),
-      ).toBe(false);
-      expect(
-        isAllowedBrowserLoginRequestUrl(
-          'https://challenges.cloudflare.com/turnstile/v0/api.js',
-        ),
-      ).toBe(true);
     });
   });
 
@@ -178,86 +174,97 @@ describe('LinkedInBrowserLoginService', () => {
     });
   });
 
-  describe('isAuthenticatedLinkedInUrl', () => {
-    it('returns false during login, authwall, and checkpoint flows', () => {
-      expect(isAuthenticatedLinkedInUrl('https://www.linkedin.com/login')).toBe(
-        false,
-      );
-      expect(
-        isAuthenticatedLinkedInUrl(
-          'https://www.linkedin.com/checkpoint/challenge/123',
-        ),
-      ).toBe(false);
-      expect(
-        isAuthenticatedLinkedInUrl('https://www.linkedin.com/uas/login'),
-      ).toBe(false);
-      expect(isAuthenticatedLinkedInUrl('https://example.com/feed')).toBe(
-        false,
-      );
-    });
+  describe('sign-in flow', () => {
+    const SESSION_COOKIES = [
+      { name: 'li_at', value: 'cookie-li-at' },
+      { name: 'JSESSIONID', value: '"ajax:12345"' },
+      { name: 'bcookie', value: 'b-cookie' },
+    ];
 
-    it('returns true once navigated to authenticated LinkedIn pages', () => {
-      expect(isAuthenticatedLinkedInUrl('https://www.linkedin.com/feed/')).toBe(
-        true,
-      );
-      expect(
-        isAuthenticatedLinkedInUrl('https://www.linkedin.com/messaging/'),
-      ).toBe(true);
-    });
-  });
+    const LOGIN_PAGE: LinkedInLoginPageSnapshot = {
+      url: 'https://www.linkedin.com/login',
+      hasSessionCookies: false,
+      hasSubmitMarker: false,
+      hasPasswordInput: true,
+      hasCaptcha: false,
+      pinInputDescriptor: null,
+      errorText: null,
+      challengeText: null,
+      pageText: 'Sign in',
+    };
 
-  describe('session lifecycle', () => {
+    const EMAIL_PIN_PAGE: LinkedInLoginPageSnapshot = {
+      ...LOGIN_PAGE,
+      url: 'https://www.linkedin.com/checkpoint/challenge/abc',
+      hasPasswordInput: false,
+      pinInputDescriptor: 'input__email_verification_pin pin',
+      challengeText: 'Enter the code we sent to a***@example.com',
+      pageText: "Let's do a quick verification",
+    };
+
+    const FEED_PAGE: LinkedInLoginPageSnapshot = {
+      ...LOGIN_PAGE,
+      url: 'https://www.linkedin.com/feed/',
+      hasPasswordInput: false,
+      pageText: 'Home',
+    };
+
     let service: LinkedInBrowserLoginService;
     let createChannelMock: jest.Mock;
-    let updateChannelMock: jest.Mock;
-    let browserCloseMock: jest.Mock;
     let contextCookiesMock: jest.Mock;
-    let currentUrl: string;
+    let contextCloseMock: jest.Mock;
+    let pressSequentiallyMock: jest.Mock;
+    let currentPage: LinkedInLoginPageSnapshot;
+
+    const startSession = (overrides: Record<string, unknown> = {}) =>
+      service.startSession({
+        workspaceId: 'ws-1',
+        userWorkspaceId: 'uw-1',
+        emailOrPhone: 'founder@example.com',
+        password: 'secret-password',
+        ...overrides,
+      });
 
     beforeEach(() => {
       jest.useRealTimers();
-      jest.restoreAllMocks();
-      currentUrl = 'https://www.linkedin.com/login';
-      browserCloseMock = jest.fn().mockResolvedValue(undefined);
+      jest.clearAllMocks();
+      currentPage = LOGIN_PAGE;
       contextCookiesMock = jest.fn().mockResolvedValue([]);
+      contextCloseMock = jest.fn().mockResolvedValue(undefined);
+      pressSequentiallyMock = jest.fn().mockResolvedValue(undefined);
 
-      const mockCdpSession = {
-        on: jest.fn(),
-        send: jest.fn().mockResolvedValue(undefined),
-        detach: jest.fn().mockResolvedValue(undefined),
+      (captureLinkedInLoginPageSnapshot as jest.Mock).mockImplementation(
+        async (_page: unknown, hasSessionCookies: boolean) => ({
+          ...currentPage,
+          hasSessionCookies,
+        }),
+      );
+
+      const mockLocator: Record<string, jest.Mock> = {
+        first: jest.fn(() => mockLocator),
+        fill: jest.fn().mockResolvedValue(undefined),
+        pressSequentially: pressSequentiallyMock,
+        press: jest.fn().mockResolvedValue(undefined),
       };
 
       const mockPage = {
         addInitScript: jest.fn().mockResolvedValue(undefined),
         on: jest.fn(),
         goto: jest.fn().mockResolvedValue(undefined),
-        url: jest.fn(() => currentUrl),
-        screenshot: jest.fn().mockResolvedValue(Buffer.from('fake-jpeg')),
-        mouse: {
-          click: jest.fn().mockResolvedValue(undefined),
-          move: jest.fn().mockResolvedValue(undefined),
-          down: jest.fn().mockResolvedValue(undefined),
-          up: jest.fn().mockResolvedValue(undefined),
-          wheel: jest.fn().mockResolvedValue(undefined),
-        },
-        keyboard: {
-          insertText: jest.fn().mockResolvedValue(undefined),
-          press: jest.fn().mockResolvedValue(undefined),
-        },
-        reload: jest.fn().mockResolvedValue(undefined),
-        goBack: jest.fn().mockResolvedValue(undefined),
-      };
-
-      const mockContext = {
-        newPage: jest.fn().mockResolvedValue(mockPage),
-        newCDPSession: jest.fn().mockResolvedValue(mockCdpSession),
-        cookies: contextCookiesMock,
-        close: jest.fn().mockResolvedValue(undefined),
+        url: jest.fn(() => currentPage.url),
+        waitForSelector: jest.fn().mockResolvedValue(undefined),
+        evaluate: jest.fn().mockResolvedValue(undefined),
+        locator: jest.fn(() => mockLocator),
       };
 
       const mockBrowser = {
-        newContext: jest.fn().mockResolvedValue(mockContext),
-        close: browserCloseMock,
+        on: jest.fn(),
+        newContext: jest.fn().mockImplementation(async () => ({
+          newPage: jest.fn().mockResolvedValue(mockPage),
+          cookies: contextCookiesMock,
+          close: contextCloseMock,
+        })),
+        close: jest.fn().mockResolvedValue(undefined),
       };
 
       (chromium.launch as jest.Mock).mockResolvedValue(mockBrowser);
@@ -266,7 +273,6 @@ describe('LinkedInBrowserLoginService', () => {
         id: 'channel-1',
         handle: 'https://www.linkedin.com/in/test-user',
       } as LinkedInChannelDTO);
-      updateChannelMock = jest.fn();
 
       service = new LinkedInBrowserLoginService(
         { findOne: jest.fn() } as unknown as Repository<MessageChannelEntity>,
@@ -275,7 +281,7 @@ describe('LinkedInBrowserLoginService', () => {
         } as unknown as LinkedInChannelCredentialsService,
         {
           createChannel: createChannelMock,
-          updateChannel: updateChannelMock,
+          updateChannel: jest.fn(),
         } as unknown as LinkedInChannelMetadataService,
       );
     });
@@ -285,120 +291,186 @@ describe('LinkedInBrowserLoginService', () => {
       jest.useFakeTimers();
     });
 
-    it('enforces ownership isolation across users and workspaces', async () => {
-      const started = await service.startSession({
-        workspaceId: 'ws-1',
-        userWorkspaceId: 'uw-1',
+    it('signs in with credentials and saves the channel when no challenge is shown', async () => {
+      pressSequentiallyMock.mockImplementation(async (text: string) => {
+        if (text === 'secret-password') {
+          currentPage = FEED_PAGE;
+          contextCookiesMock.mockResolvedValue(SESSION_COOKIES);
+        }
       });
 
-      expect(started.status).toBe(LinkedInLoginSessionStatus.ACTIVE);
-      expect(started.screenshotBase64).toBe(
-        Buffer.from('fake-jpeg').toString('base64'),
-      );
-
-      await expect(
-        service.getSessionState({
-          sessionId: started.sessionId,
-          workspaceId: 'ws-1',
-          userWorkspaceId: 'uw-other',
-        }),
-      ).rejects.toMatchObject({
-        code: LinkedInChannelExceptionCode.CHANNEL_NOT_FOUND,
-      });
-    });
-
-    it('auto-completes, saves cookies, and closes browser once feed loads with cookies', async () => {
-      const started = await service.startSession({
-        workspaceId: 'ws-1',
-        userWorkspaceId: 'uw-1',
+      const result = await startSession({
         displayName: 'Founder',
         dailySendLimit: 20,
       });
 
-      currentUrl = 'https://www.linkedin.com/feed/';
-      contextCookiesMock.mockResolvedValue([
-        { name: 'li_at', value: 'cookie-li-at' },
-        { name: 'JSESSIONID', value: '"ajax:12345"' },
-      ]);
-
-      const updated = await service.getSessionState({
-        sessionId: started.sessionId,
-        workspaceId: 'ws-1',
-        userWorkspaceId: 'uw-1',
-      });
-
-      expect(updated.status).toBe(LinkedInLoginSessionStatus.AUTHENTICATED);
-      expect(updated.channel?.id).toBe('channel-1');
+      expect(result.status).toBe(LinkedInLoginSessionStatus.AUTHENTICATED);
+      expect(result.channel?.id).toBe('channel-1');
       expect(createChannelMock).toHaveBeenCalledWith(
         expect.objectContaining({
           workspaceId: 'ws-1',
           userWorkspaceId: 'uw-1',
           liAt: 'cookie-li-at',
           jsessionId: '"ajax:12345"',
+          extraCookies: { bcookie: 'b-cookie' },
           displayName: 'Founder',
           dailySendLimit: 20,
         }),
       );
-      expect(browserCloseMock).toHaveBeenCalledTimes(1);
+      expect(contextCloseMock).toHaveBeenCalledTimes(1);
     });
 
-    it('forwards input events and closes browser on cancel', async () => {
-      const started = await service.startSession({
+    it('asks for an email code, reports a wrong code, then saves the channel', async () => {
+      pressSequentiallyMock.mockImplementation(async (text: string) => {
+        if (text === 'secret-password') {
+          currentPage = EMAIL_PIN_PAGE;
+        }
+      });
+
+      const challenged = await startSession();
+
+      expect(challenged).toMatchObject({
+        status: LinkedInLoginSessionStatus.VERIFICATION_CODE_REQUIRED,
+        verificationMethod: LinkedInLoginVerificationMethod.EMAIL,
+        challengeMessage: 'Enter the code we sent to a***@example.com',
+        errorMessage: null,
+      });
+
+      const wrongCode = await service.submitVerificationCode({
+        sessionId: challenged.sessionId,
+        workspaceId: 'ws-1',
+        userWorkspaceId: 'uw-1',
+        code: '000000',
+      });
+
+      expect(wrongCode.status).toBe(
+        LinkedInLoginSessionStatus.VERIFICATION_CODE_REQUIRED,
+      );
+      expect(wrongCode.errorMessage).toBe(
+        'That code did not work. Check it and try again.',
+      );
+      expect(createChannelMock).not.toHaveBeenCalled();
+
+      pressSequentiallyMock.mockImplementation(async (text: string) => {
+        if (text === '123456') {
+          currentPage = FEED_PAGE;
+          contextCookiesMock.mockResolvedValue(SESSION_COOKIES);
+        }
+      });
+
+      const verified = await service.submitVerificationCode({
+        sessionId: challenged.sessionId,
+        workspaceId: 'ws-1',
+        userWorkspaceId: 'uw-1',
+        code: '123456',
+      });
+
+      expect(verified.status).toBe(LinkedInLoginSessionStatus.AUTHENTICATED);
+      expect(createChannelMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('fails with a clear message when LinkedIn rejects the password', async () => {
+      pressSequentiallyMock.mockImplementation(async (text: string) => {
+        if (text === 'secret-password') {
+          currentPage = {
+            ...LOGIN_PAGE,
+            errorText: 'Wrong email or password. Try again.',
+          };
+        }
+      });
+
+      const result = await startSession();
+
+      expect(result.status).toBe(LinkedInLoginSessionStatus.FAILED);
+      expect(result.errorMessage).toBe(
+        'LinkedIn did not accept that email or password. Check them and try again.',
+      );
+      expect(contextCloseMock).toHaveBeenCalledTimes(1);
+      expect(createChannelMock).not.toHaveBeenCalled();
+    });
+
+    it('waits for app approval and saves the channel once LinkedIn confirms it', async () => {
+      pressSequentiallyMock.mockImplementation(async (text: string) => {
+        if (text === 'secret-password') {
+          currentPage = {
+            ...LOGIN_PAGE,
+            url: 'https://www.linkedin.com/checkpoint/challenge/xyz',
+            hasPasswordInput: false,
+            challengeText: 'Open your LinkedIn app and tap Yes to confirm.',
+            pageText: 'Check your LinkedIn app. We sent a notification.',
+          };
+        }
+      });
+
+      const pending = await startSession();
+
+      expect(pending.status).toBe(
+        LinkedInLoginSessionStatus.APP_APPROVAL_REQUIRED,
+      );
+
+      const stillPending = await service.getSessionState({
+        sessionId: pending.sessionId,
         workspaceId: 'ws-1',
         userWorkspaceId: 'uw-1',
       });
 
-      const afterInput = await service.sendInput({
+      expect(stillPending.status).toBe(
+        LinkedInLoginSessionStatus.APP_APPROVAL_REQUIRED,
+      );
+
+      currentPage = FEED_PAGE;
+      contextCookiesMock.mockResolvedValue(SESSION_COOKIES);
+
+      const approved = await service.getSessionState({
+        sessionId: pending.sessionId,
         workspaceId: 'ws-1',
         userWorkspaceId: 'uw-1',
-        input: {
-          sessionId: started.sessionId,
-          type: LinkedInLoginInputType.CLICK,
-          x: 200,
-          y: 300,
-        },
       });
 
-      expect(afterInput.status).toBe(LinkedInLoginSessionStatus.ACTIVE);
+      expect(approved.status).toBe(LinkedInLoginSessionStatus.AUTHENTICATED);
+      expect(createChannelMock).toHaveBeenCalledTimes(1);
+    });
 
-      await service.sendInput({
-        workspaceId: 'ws-1',
-        userWorkspaceId: 'uw-1',
-        input: {
-          sessionId: started.sessionId,
-          type: LinkedInLoginInputType.MOUSE_DOWN,
-          x: 100,
-          y: 120,
-        },
+    it('reuses one browser process across sessions and isolates sessions by owner', async () => {
+      pressSequentiallyMock.mockImplementation(async (text: string) => {
+        if (text === 'secret-password') {
+          currentPage = EMAIL_PIN_PAGE;
+        }
       });
-      await service.sendInput({
-        workspaceId: 'ws-1',
-        userWorkspaceId: 'uw-1',
-        input: {
-          sessionId: started.sessionId,
-          type: LinkedInLoginInputType.MOUSE_MOVE,
-          x: 180,
-          y: 120,
-        },
-      });
-      await service.sendInput({
-        workspaceId: 'ws-1',
-        userWorkspaceId: 'uw-1',
-        input: {
-          sessionId: started.sessionId,
-          type: LinkedInLoginInputType.MOUSE_UP,
-          x: 180,
-          y: 120,
-        },
+
+      const first = await startSession();
+
+      currentPage = LOGIN_PAGE;
+
+      await startSession({ workspaceId: 'ws-2', userWorkspaceId: 'uw-2' });
+
+      expect(chromium.launch).toHaveBeenCalledTimes(1);
+
+      await expect(
+        service.getSessionState({
+          sessionId: first.sessionId,
+          workspaceId: 'ws-1',
+          userWorkspaceId: 'uw-other',
+        }),
+      ).rejects.toMatchObject({
+        code: LinkedInChannelExceptionCode.CHANNEL_NOT_FOUND,
       });
 
       await service.cancelSession({
-        sessionId: started.sessionId,
+        sessionId: first.sessionId,
         workspaceId: 'ws-1',
         userWorkspaceId: 'uw-1',
       });
 
-      expect(browserCloseMock).toHaveBeenCalledTimes(1);
+      await expect(
+        service.getSessionState({
+          sessionId: first.sessionId,
+          workspaceId: 'ws-1',
+          userWorkspaceId: 'uw-1',
+        }),
+      ).rejects.toMatchObject({
+        code: LinkedInChannelExceptionCode.CHANNEL_NOT_FOUND,
+      });
     });
   });
 });

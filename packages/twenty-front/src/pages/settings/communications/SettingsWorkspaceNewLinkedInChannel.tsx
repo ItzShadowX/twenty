@@ -164,13 +164,13 @@ export const SettingsWorkspaceNewLinkedInChannel = () => {
         <Section.Root>
           <Section.Header
             title={t`Sign in with LinkedIn`}
-            description={t`Sign in inside an isolated browser window—including 2FA and verification. Configure and test your Network Proxy above before signing in to avoid logging in from your server's IP.`}
+            description={t`Sign in with your LinkedIn email and password, then confirm any verification code or app prompt. Configure and test your Network Proxy above before signing in to avoid logging in from your server's IP.`}
           />
           <Card.Root>
             <StyledQuickConnectRow>
               <StyledQuickConnectCopy>
                 {hasConfiguredProxy
-                  ? t`Opens a temporary LinkedIn login browser routed through your configured proxy. Once your feed loads, your encrypted session is saved automatically.`
+                  ? t`Twenty signs in to LinkedIn through your configured proxy and saves the encrypted session. Your password is never stored.`
                   : t`No Network Proxy configured yet. Add a residential proxy above first, or click Sign in with LinkedIn to review the server IP warning.`}
               </StyledQuickConnectCopy>
               <Button
