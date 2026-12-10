@@ -1,12 +1,15 @@
 import { FIRECRAWL_VARIABLE_NAMES } from 'src/constants/universal-identifiers';
 import {
+  type FirecrawlBatchScrapeStartResponse,
   type FirecrawlCrawlStartResponse,
   type FirecrawlCrawlStatusResponse,
   type FirecrawlHealthResult,
+  type FirecrawlJsonFormat,
   type FirecrawlMapApiResponse,
   type FirecrawlRuntimeConfig,
   type FirecrawlScrapeApiResponse,
   type FirecrawlSearchApiResponse,
+  type FirecrawlWebhookConfig,
 } from 'src/types/firecrawl.types';
 
 export const FIRECRAWL_CLOUD_BASE_URL = 'https://api.firecrawl.dev';
@@ -30,7 +33,9 @@ export const normalizeBaseUrl = (rawUrl?: string): string => {
 
 export const isFirecrawlCloudUrl = (baseUrl: string): boolean => {
   try {
-    return new URL(baseUrl).hostname === new URL(FIRECRAWL_CLOUD_BASE_URL).hostname;
+    return (
+      new URL(baseUrl).hostname === new URL(FIRECRAWL_CLOUD_BASE_URL).hostname
+    );
   } catch {
     return false;
   }
@@ -76,8 +81,11 @@ export const normalizeTargetUrl = (rawUrl: string): string => {
 };
 
 export const getFirecrawlConfig = (): FirecrawlRuntimeConfig => {
-  const baseUrl = normalizeBaseUrl(process.env[FIRECRAWL_VARIABLE_NAMES.baseUrl]);
-  const apiKey = process.env[FIRECRAWL_VARIABLE_NAMES.apiKey]?.trim() || undefined;
+  const baseUrl = normalizeBaseUrl(
+    process.env[FIRECRAWL_VARIABLE_NAMES.baseUrl],
+  );
+  const apiKey =
+    process.env[FIRECRAWL_VARIABLE_NAMES.apiKey]?.trim() || undefined;
   const rawOnlyMain = process.env[FIRECRAWL_VARIABLE_NAMES.onlyMainContent];
   const onlyMainContent =
     rawOnlyMain === undefined ? true : rawOnlyMain.toLowerCase() !== 'false';
@@ -85,7 +93,9 @@ export const getFirecrawlConfig = (): FirecrawlRuntimeConfig => {
     process.env[FIRECRAWL_VARIABLE_NAMES.defaultCrawlLimit],
   );
   const defaultCrawlLimit =
-    Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 100) : DEFAULT_CRAWL_LIMIT;
+    Number.isFinite(rawLimit) && rawLimit > 0
+      ? Math.min(rawLimit, 100)
+      : DEFAULT_CRAWL_LIMIT;
   const rawTimeout = Number(process.env[FIRECRAWL_VARIABLE_NAMES.timeoutMs]);
   const timeoutMs =
     Number.isFinite(rawTimeout) && rawTimeout >= 5_000
@@ -199,11 +209,14 @@ const checkSelfHostedHealth = async (
 // Cloud exposes no public health route; credit usage also proves the key works.
 const checkCloudHealth = async (
   config: FirecrawlRuntimeConfig,
-): Promise<Pick<FirecrawlHealthResult, 'success' | 'error' | 'remainingCredits'>> => {
+): Promise<
+  Pick<FirecrawlHealthResult, 'success' | 'error' | 'remainingCredits'>
+> => {
   if (!config.apiKey) {
     return {
       success: false,
-      error: 'Firecrawl Cloud needs an API key. Add it in the Connection section.',
+      error:
+        'Firecrawl Cloud needs an API key. Add it in the Connection section.',
     };
   }
 
@@ -226,47 +239,60 @@ const checkCloudHealth = async (
   return { success: true, remainingCredits: body?.data?.remainingCredits };
 };
 
-export const checkFirecrawlHealth = async (): Promise<FirecrawlHealthResult> => {
-  const config = getFirecrawlConfig();
-  const isCloud = isFirecrawlCloudUrl(config.baseUrl);
-  const startedAt = Date.now();
-  const base = {
-    baseUrl: config.baseUrl,
-    isCloud,
-    hasApiKey: Boolean(config.apiKey),
-  };
-
-  try {
-    const result = isCloud
-      ? await checkCloudHealth(config)
-      : await checkSelfHostedHealth(config);
-
-    return { ...base, ...result, latencyMs: Date.now() - startedAt };
-  } catch (error) {
-    return {
-      ...base,
-      success: false,
-      latencyMs: Date.now() - startedAt,
-      error:
-        error instanceof Error ? error.message : 'Unable to connect to Firecrawl.',
+export const checkFirecrawlHealth =
+  async (): Promise<FirecrawlHealthResult> => {
+    const config = getFirecrawlConfig();
+    const isCloud = isFirecrawlCloudUrl(config.baseUrl);
+    const startedAt = Date.now();
+    const base = {
+      baseUrl: config.baseUrl,
+      isCloud,
+      hasApiKey: Boolean(config.apiKey),
     };
-  }
-};
+
+    try {
+      const result = isCloud
+        ? await checkCloudHealth(config)
+        : await checkSelfHostedHealth(config);
+
+      return { ...base, ...result, latencyMs: Date.now() - startedAt };
+    } catch (error) {
+      return {
+        ...base,
+        success: false,
+        latencyMs: Date.now() - startedAt,
+        error:
+          error instanceof Error
+            ? error.message
+            : 'Unable to connect to Firecrawl.',
+      };
+    }
+  };
 
 export const firecrawlScrape = async (params: {
   url: string;
   onlyMainContent?: boolean;
   includeLinks?: boolean;
+  includeRawHtml?: boolean;
+  jsonFormat?: FirecrawlJsonFormat;
   waitFor?: number;
   includeTags?: string[];
   excludeTags?: string[];
   timeoutMs?: number;
 }): Promise<FirecrawlScrapeApiResponse> => {
   const config = getFirecrawlConfig();
-  const formats: string[] = ['markdown'];
+  const formats: (string | FirecrawlJsonFormat)[] = ['markdown'];
 
   if (params.includeLinks !== false) {
     formats.push('links');
+  }
+
+  if (params.includeRawHtml === true) {
+    formats.push('rawHtml');
+  }
+
+  if (params.jsonFormat) {
+    formats.push(params.jsonFormat);
   }
 
   const body: Record<string, unknown> = {
@@ -328,6 +354,7 @@ export const firecrawlStartCrawl = async (params: {
   includePaths?: string[];
   excludePaths?: string[];
   onlyMainContent?: boolean;
+  webhook?: FirecrawlWebhookConfig;
   timeoutMs?: number;
 }): Promise<FirecrawlCrawlStartResponse> => {
   const config = getFirecrawlConfig();
@@ -355,6 +382,10 @@ export const firecrawlStartCrawl = async (params: {
     body.excludePaths = params.excludePaths;
   }
 
+  if (params.webhook) {
+    body.webhook = params.webhook;
+  }
+
   return firecrawlRequest<FirecrawlCrawlStartResponse>('/v2/crawl', {
     method: 'POST',
     body,
@@ -362,16 +393,100 @@ export const firecrawlStartCrawl = async (params: {
   });
 };
 
+const MAX_RESULT_PAGES = 20;
+
+const toRelativeApiPath = (nextUrl: string): string | null => {
+  try {
+    const parsed = new URL(nextUrl);
+
+    return `${parsed.pathname}${parsed.search}`;
+  } catch {
+    return nextUrl.startsWith('/') ? nextUrl : null;
+  }
+};
+
+// Large job results are paginated through `next`; completed jobs are read to the end.
+const getJobStatusWithAllPages = async (
+  path: string,
+  timeoutMs: number,
+): Promise<FirecrawlCrawlStatusResponse> => {
+  const first = await firecrawlRequest<FirecrawlCrawlStatusResponse>(path, {
+    method: 'GET',
+    timeoutMs,
+  });
+
+  if (first.status !== 'completed') {
+    return first;
+  }
+
+  const data = [...(first.data ?? [])];
+  let next = first.next;
+  let pagesRead = 1;
+
+  while (next && pagesRead < MAX_RESULT_PAGES) {
+    const nextPath = toRelativeApiPath(next);
+
+    if (!nextPath) {
+      break;
+    }
+
+    const page = await firecrawlRequest<FirecrawlCrawlStatusResponse>(
+      nextPath,
+      { method: 'GET', timeoutMs },
+    );
+
+    data.push(...(page.data ?? []));
+    next = page.next;
+    pagesRead += 1;
+  }
+
+  return { ...first, data, next: null };
+};
+
 export const firecrawlGetCrawlStatus = async (
   jobId: string,
   timeoutMs = 20_000,
 ): Promise<FirecrawlCrawlStatusResponse> =>
-  firecrawlRequest<FirecrawlCrawlStatusResponse>(
-    `/v2/crawl/${encodeURIComponent(jobId)}`,
-    {
-      method: 'GET',
-      timeoutMs,
-    },
+  getJobStatusWithAllPages(`/v2/crawl/${encodeURIComponent(jobId)}`, timeoutMs);
+
+export const firecrawlStartBatchScrape = async (params: {
+  urls: string[];
+  onlyMainContent?: boolean;
+  jsonFormat?: FirecrawlJsonFormat;
+  webhook?: FirecrawlWebhookConfig;
+  timeoutMs?: number;
+}): Promise<FirecrawlBatchScrapeStartResponse> => {
+  const config = getFirecrawlConfig();
+  const formats: (string | FirecrawlJsonFormat)[] = ['markdown'];
+
+  if (params.jsonFormat) {
+    formats.push(params.jsonFormat);
+  }
+
+  const body: Record<string, unknown> = {
+    urls: params.urls.map((url) => normalizeTargetUrl(url)),
+    formats,
+    onlyMainContent: params.onlyMainContent ?? config.onlyMainContent,
+    ignoreInvalidURLs: true,
+  };
+
+  if (params.webhook) {
+    body.webhook = params.webhook;
+  }
+
+  return firecrawlRequest<FirecrawlBatchScrapeStartResponse>(
+    '/v2/batch/scrape',
+    { method: 'POST', body, timeoutMs: params.timeoutMs ?? 20_000 },
+  );
+};
+
+export const firecrawlGetBatchScrapeStatus = async (
+  jobId: string,
+  timeoutMs = 20_000,
+): Promise<FirecrawlCrawlStatusResponse> =>
+  getJobStatusWithAllPages(
+    `/v2/batch/scrape/${encodeURIComponent(jobId)}`,
+    timeoutMs,
   );
 
 export const firecrawlCancelCrawl = async (
@@ -389,6 +504,8 @@ export const firecrawlSearch = async (params: {
   query: string;
   limit?: number;
   scrapeContent?: boolean;
+  sources?: ('web' | 'news')[];
+  tbs?: string;
   timeoutMs?: number;
 }): Promise<FirecrawlSearchApiResponse> => {
   const query = params.query.trim();
@@ -407,6 +524,14 @@ export const firecrawlSearch = async (params: {
       formats: ['markdown'],
       onlyMainContent: true,
     };
+  }
+
+  if (params.sources && params.sources.length > 0) {
+    body.sources = params.sources.map((type) => ({ type }));
+  }
+
+  if (params.tbs) {
+    body.tbs = params.tbs;
   }
 
   return firecrawlRequest<FirecrawlSearchApiResponse>('/v2/search', {

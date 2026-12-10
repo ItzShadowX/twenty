@@ -1,37 +1,47 @@
 # Firecrawl for Twenty
 
-Firecrawl web scraping, site mapping, crawling, web search, and company enrichment integrated directly into Twenty.
+Turns company websites into CRM data, powered by Firecrawl Cloud or a self-hosted Firecrawl.
 
-## Capabilities
+## What it does
 
-- **Web Scrapes object** (`webScrapes`) with full Markdown capture, summary, discovered links, status tracking, and relations to **Companies** and **People**.
-- **Company enrichment fields**: `firecrawlSummary` and `firecrawlLastScrapedAt` on the standard `Company` object.
-- **6 AI Agent tools & Workflow actions**:
-  - `firecrawl_scrape` — Scrape any URL to clean Markdown + links.
-  - `firecrawl_map` — Discover URLs on a website with optional keyword filter.
-  - `firecrawl_crawl` — Crawl multiple pages with depth/limit controls.
-  - `firecrawl_crawl_status` — Poll or cancel async crawl jobs and sync to CRM records.
-  - `firecrawl_search` — Web search via Firecrawl with optional full-page scraping.
-  - `firecrawl_enrich_company` — Scrape a company's domain + key subpages, extract contacts/social URLs, save a `WebScrape`, and update the Company.
-- **Native UI**:
-  - **Settings → Firecrawl**: Interactive Firecrawl Workbench (Scrape, Map, Crawl, Search) + live connection check.
-  - **Company Record Page → Firecrawl tab**: One-click Enrich, Scrape, Map, Crawl, and history viewer.
-  - **Company Command Menu (⌘K)**: *Scrape with Firecrawl* side panel for single or multi-selected companies.
-  - **Web Scrape Record Page**: *Captured Content* preview tab with Markdown and clickable links.
-- **AI Skill**: `firecrawl-web-intelligence` guiding Twenty's AI Agent on using Firecrawl tools.
-- **Health Check**: Monitors `/health/liveness` and `/health/readiness` on the configured Firecrawl instance.
+- **Company profiles.** Reads the homepage and key pages (about, pricing, contact, careers) and fills structured Company fields: summary, industry, business model, pricing model and starting price, products, target customers, founding year, headcount, headquarters, contact emails and phone, tech stack and open roles. Empty LinkedIn, X, employees and address fields are filled too.
+- **Automatic enrichment.** New companies are enriched when created or when their domain changes. A daily job refreshes stale profiles, and **Settings → Automation → Enrich all** backfills existing companies.
+- **Website monitoring.** Watch a company to track its pricing, careers, news, blog and changelog pages. Meaningful changes become **Web Signal** records on the company timeline, judged by AI with rule-based fallbacks. Watched companies also get a weekly news scan for funding, launches, leadership changes, partnerships and acquisitions. High importance signals can create a task for the account owner.
+- **People discovery.** Adds the people listed on team and leadership pages as contacts, with title, LinkedIn and a guessed email when the address pattern is known.
+- **Prospecting.** Find companies from a description (**⌘K → Find companies with Firecrawl** on Companies) or lookalikes of an existing company, then add the ones you want.
+
+## Where to find it
+
+- **Company → Firecrawl tab**: profile, signals, monitoring, people and lookalikes, recent runs.
+- **Companies → select records → Enrich with Firecrawl**: enrich or watch many companies at once. Work is queued and runs in the background.
+- **Web Signals** in the navigation, plus the **Tracked Pages** object.
+- **Settings → Firecrawl**: Connection, Automation and a Playground for raw scrape, map, crawl and search.
+
+## AI tools and workflow actions
+
+`firecrawl_enrich_company`, `firecrawl_find_people`, `firecrawl_find_companies`, `firecrawl_watch_company`, `firecrawl_company_news`, plus the low-level `firecrawl_scrape`, `firecrawl_map`, `firecrawl_crawl`, `firecrawl_crawl_status` and `firecrawl_search`. The `firecrawl-web-intelligence` skill tells the AI agent when to use each one.
 
 ## Configuration
 
-Works with Firecrawl Cloud or a self-hosted Firecrawl instance. Set the connection under **Settings → Apps → Firecrawl → Connection**:
+Set the connection under **Settings → Firecrawl → Connection**:
 
-- **Firecrawl Cloud** (default): keep the API URL at `https://api.firecrawl.dev` and add your API key. The connection check verifies the key and shows remaining credits.
-- **Self-hosted**: set the API URL to your instance (for example `http://firecrawl:3002` on the same Docker network). The API key is optional. The connection check uses `/health/liveness` and `/health/readiness`.
+- **Firecrawl Cloud** (default): keep the API URL at `https://api.firecrawl.dev` and add your API key.
+- **Self-hosted**: set the API URL to your instance, for example `http://firecrawl:3002` on the same Docker network. The API key is optional.
 
-Other variables, under **Settings → Applications → Firecrawl**:
+### Extraction engine
 
-- `FIRECRAWL_ONLY_MAIN_CONTENT` (default: `true`)
-- `FIRECRAWL_DEFAULT_CRAWL_LIMIT` (default: `10`)
-- `FIRECRAWL_TIMEOUT_MS` (default: `45000`, max `50000` so each run can save its result within the 60s function limit)
+Structured fields come from an LLM. Pick the engine under **Settings → Firecrawl → Automation**:
 
-The app saves results through Twenty's REST API. If your public URL is behind a proxy that blocks requests from the server itself (for example an IP allowlist), set `SERVER_INTERNAL_URL` on the Twenty server (for example `http://server:3000` in Docker Compose) so app functions call Twenty directly.
+- **Firecrawl**: Firecrawl JSON mode. Included with Firecrawl Cloud. A self-hosted Firecrawl needs an LLM configured in its `.env`, for example `OPENAI_API_KEY`, plus `OPENAI_BASE_URL` and `MODEL_NAME` for an OpenAI-compatible provider.
+- **Twenty AI**: uses the workspace AI model on the scraped Markdown.
+- **Automatic** (default): tries Firecrawl JSON mode and falls back to Twenty AI when it is not available.
+
+Use **Test extraction** on the same page to check which engine works.
+
+### Webhooks
+
+Crawls and page checks report back through a webhook. Firecrawl Cloud needs Twenty on a public HTTPS URL. A self-hosted Firecrawl uses `SERVER_INTERNAL_URL` when it is set on the Twenty server, or the URL under **Automation → Webhooks**. When no webhook can be delivered the app polls Firecrawl instead, so everything still works, only slower.
+
+### Server
+
+The app saves results through Twenty's REST API. If your public URL is behind a proxy that blocks requests from the server itself, set `SERVER_INTERNAL_URL` on the Twenty server (for example `http://server:3000` in Docker Compose).

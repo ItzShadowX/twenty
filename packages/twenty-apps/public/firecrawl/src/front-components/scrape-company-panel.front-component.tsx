@@ -1,242 +1,137 @@
-import { useState } from 'react';
-import { RestApiClient } from 'twenty-client-sdk/rest';
+import 'twenty-ui/style.css';
+
+import styled from '@emotion/styled';
 import { defineFrontComponent } from 'twenty-sdk/define';
 import {
   closeSidePanel,
-  enqueueSnackbar,
   unmountFrontComponent,
   useSelectedRecordIds,
 } from 'twenty-sdk/front-component';
+import { Section } from 'twenty-ui/components/layout';
+import { IconEye, IconEyeOff, IconSparkles } from 'twenty-ui/icon';
+import { Button } from 'twenty-ui/primitives/input';
+import { Card } from 'twenty-ui/primitives/surfaces';
+import { themeCssVariables } from 'twenty-ui/theme';
 
 import { UI_IDS } from 'src/constants/universal-identifiers';
-import { FirecrawlMark } from 'src/front-components/components/firecrawl-mark';
-import {
-  readInputValue,
-  sharedStyles,
-  theme,
-} from 'src/front-components/styles/firecrawl-theme';
-import { executeFirecrawlAction } from 'src/front-components/utils/execute-firecrawl-action.util';
+import { FrontComponentThemeProvider } from 'src/front-components/components/front-component-theme-provider';
+import { SettingsCardSeparator } from 'src/front-components/components/settings-card-separator';
+import { SettingsOptionCardContent } from 'src/front-components/components/settings-option-card-content';
+import { useFirecrawlAction } from 'src/front-components/hooks/use-firecrawl-action';
 
-type Mode = 'enrich' | 'scrape' | 'map' | 'crawl';
+const MAX_WATCH_SELECTION = 50;
 
-type ExecuteResult = {
-  success: boolean;
-  message?: string;
-  error?: string;
-};
+const StyledPanel = styled.div`
+  box-sizing: border-box;
+  padding: ${() => themeCssVariables.spacing[4]};
+  width: 100%;
 
-const ScrapeCompanyPanel = () => {
+  button svg {
+    pointer-events: none;
+  }
+`;
+
+const pluralizeCompanies = (count: number) =>
+  `${count} compan${count === 1 ? 'y' : 'ies'}`;
+
+const EnrichCompaniesPanel = () => {
   const selectedRecordIds = useSelectedRecordIds();
-  const [mode, setMode] = useState<Mode>('enrich');
-  const [crawlLimit, setCrawlLimit] = useState('5');
-  const [submitting, setSubmitting] = useState(false);
+  const { runningAction, isRunning, runAction } = useFirecrawlAction();
+  const count = selectedRecordIds.length;
+  const canWatch = count > 0 && count <= MAX_WATCH_SELECTION;
 
-  const handleClose = () => {
-    unmountFrontComponent();
-    closeSidePanel();
-  };
+  const runAndClose = async (
+    action: string,
+    params: Record<string, unknown>,
+  ) => {
+    const result = await runAction(action, params);
 
-  const handleRun = async () => {
-    if (selectedRecordIds.length === 0) {
-      return;
-    }
-
-    setSubmitting(true);
-    let succeeded = 0;
-    let failed = 0;
-    let lastError = '';
-
-    try {
-      const client = new RestApiClient();
-
-      for (const companyId of selectedRecordIds) {
-        try {
-          let result: ExecuteResult;
-
-          if (mode === 'enrich') {
-            result = await executeFirecrawlAction<ExecuteResult>(
-              'enrich-company',
-              { companyId, includeSubpages: true, maxPages: 1 },
-            );
-          } else {
-            const companyResp = await client.get<{
-              data?: {
-                company?: {
-                  name?: string;
-                  domainName?: { primaryLinkUrl?: string };
-                };
-              };
-            }>(`/rest/companies/${encodeURIComponent(companyId)}`);
-            const domainUrl =
-              companyResp?.data?.company?.domainName?.primaryLinkUrl?.trim();
-
-            if (!domainUrl) {
-              failed += 1;
-              lastError = 'Company has no domain URL configured.';
-              continue;
-            }
-
-            result = await executeFirecrawlAction<ExecuteResult>(mode, {
-              url: domainUrl,
-              saveToCrm: true,
-              companyId,
-              ...(mode === 'crawl'
-                ? {
-                    limit: Number(crawlLimit) || 5,
-                    waitForCompletion: true,
-                  }
-                : {}),
-              ...(mode === 'map' ? { limit: 30 } : {}),
-            });
-          }
-
-          if (result.success) {
-            succeeded += 1;
-          } else {
-            failed += 1;
-            lastError = result.error ?? result.message ?? 'Operation failed.';
-          }
-        } catch (error) {
-          failed += 1;
-          lastError =
-            error instanceof Error ? error.message : 'Request failed.';
-        }
-      }
-
-      if (succeeded > 0 && failed === 0) {
-        await enqueueSnackbar({
-          message: `Firecrawl completed for ${succeeded} company record(s).`,
-          variant: 'success',
-        });
-        handleClose();
-      } else if (succeeded > 0) {
-        await enqueueSnackbar({
-          message: `Firecrawl finished: ${succeeded} succeeded, ${failed} failed (${lastError}).`,
-          variant: 'warning',
-        });
-      } else {
-        await enqueueSnackbar({
-          message: lastError || 'Firecrawl failed for selected companies.',
-          variant: 'error',
-        });
-      }
-    } finally {
-      setSubmitting(false);
+    if (result?.success) {
+      unmountFrontComponent();
+      closeSidePanel();
     }
   };
 
   return (
-    <div
-      style={{
-        fontFamily: theme.fontFamily,
-        fontSize: theme.sizeSm,
-        color: theme.fontPrimary,
-        background: theme.bgPrimary,
-        display: 'flex',
-        flexDirection: 'column',
-        height: '100%',
-        boxSizing: 'border-box',
-      }}
-    >
-      <div
-        style={{
-          padding: theme.spacing4,
-          borderBottom: `1px solid ${theme.borderLight}`,
-        }}
-      >
-        <h2
-          style={{
-            ...sharedStyles.row,
-            flexWrap: 'nowrap',
-            margin: 0,
-            fontSize: theme.sizeMd,
-            fontWeight: theme.weightSemiBold,
-          }}
-        >
-          <FirecrawlMark size={18} />
-          Scrape with Firecrawl
-        </h2>
-        <p style={{ ...sharedStyles.mutedText, marginTop: theme.spacing1 }}>
-          Run Firecrawl on {selectedRecordIds.length} selected company record(s).
-        </p>
-      </div>
-
-      <div style={{ flex: 1, padding: theme.spacing4 }}>
-        <div style={sharedStyles.fieldGroup}>
-          <label htmlFor="fc-panel-mode" style={sharedStyles.label}>
-            Operation
-          </label>
-          <select
-            id="fc-panel-mode"
-            value={mode}
-            onChange={(event) => setMode(readInputValue(event) as Mode)}
-            style={sharedStyles.input}
-            disabled={submitting}
-          >
-            <option value="enrich">
-              Enrich Website (homepage + key subpage + update Company fields)
-            </option>
-            <option value="scrape">Scrape Homepage to Markdown</option>
-            <option value="map">Map Website URLs</option>
-            <option value="crawl">Crawl Website (multi-page)</option>
-          </select>
-        </div>
-
-        {mode === 'crawl' && (
-          <div style={sharedStyles.fieldGroup}>
-            <label htmlFor="fc-panel-limit" style={sharedStyles.label}>
-              Pages per Company
-            </label>
-            <input
-              id="fc-panel-limit"
-              type="number"
-              value={crawlLimit}
-              onChange={(event) => setCrawlLimit(readInputValue(event))}
-              style={sharedStyles.input}
-              disabled={submitting}
-            />
-          </div>
-        )}
-
-        <div style={sharedStyles.subtleCard}>
-          <p style={sharedStyles.mutedText}>
-            Results are saved to the <strong>Web Scrapes</strong> object and linked automatically to each Company.
-          </p>
-        </div>
-      </div>
-
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'flex-end',
-          gap: theme.spacing2,
-          padding: theme.spacing3,
-          borderTop: `1px solid ${theme.borderLight}`,
-        }}
-      >
-        <button
-          type="button"
-          style={sharedStyles.buttonSecondary}
-          onClick={handleClose}
-          disabled={submitting}
-        >
-          Cancel
-        </button>
-        <button
-          type="button"
-          style={{
-            ...sharedStyles.buttonPrimary,
-            ...(submitting || selectedRecordIds.length === 0
-              ? sharedStyles.buttonDisabled
-              : {}),
-          }}
-          onClick={handleRun}
-          disabled={submitting || selectedRecordIds.length === 0}
-        >
-          {submitting ? 'Running...' : 'Run Firecrawl'}
-        </button>
-      </div>
-    </div>
+    <FrontComponentThemeProvider>
+      <StyledPanel>
+        <Section.Root>
+          <Section.Header
+            title="Firecrawl"
+            description={`${pluralizeCompanies(count)} selected. Work runs in the background and results appear on each company.`}
+          />
+          <Card.Root fullWidth>
+            <SettingsOptionCardContent
+              Icon={IconSparkles}
+              title="Enrich"
+              description="Read each website and fill in the company profile."
+            >
+              <Button
+                type="button"
+                size="sm"
+                color="accent"
+                loading={runningAction === 'enqueue-enrich'}
+                disabled={isRunning || count === 0}
+                onClick={() =>
+                  void runAndClose('enqueue-enrich', {
+                    companyIds: selectedRecordIds,
+                  })
+                }
+              >
+                Enrich
+              </Button>
+            </SettingsOptionCardContent>
+            <SettingsCardSeparator />
+            <SettingsOptionCardContent
+              Icon={IconEye}
+              title="Watch"
+              description={
+                canWatch || count === 0
+                  ? 'Track pricing, careers and news pages and collect signals.'
+                  : `Select at most ${MAX_WATCH_SELECTION} companies to watch at once.`
+              }
+            >
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                loading={runningAction === 'watch-many'}
+                disabled={isRunning || !canWatch}
+                onClick={() =>
+                  void runAndClose('watch-many', {
+                    companyIds: selectedRecordIds,
+                    watch: true,
+                  })
+                }
+              >
+                Watch
+              </Button>
+            </SettingsOptionCardContent>
+            <SettingsCardSeparator />
+            <SettingsOptionCardContent
+              Icon={IconEyeOff}
+              title="Stop watching"
+              description="Pause all tracked pages for these companies."
+            >
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={isRunning || !canWatch}
+                onClick={() =>
+                  void runAndClose('watch-many', {
+                    companyIds: selectedRecordIds,
+                    watch: false,
+                  })
+                }
+              >
+                Stop
+              </Button>
+            </SettingsOptionCardContent>
+          </Card.Root>
+        </Section.Root>
+      </StyledPanel>
+    </FrontComponentThemeProvider>
   );
 };
 
@@ -244,6 +139,6 @@ export default defineFrontComponent({
   universalIdentifier: UI_IDS.companyPanelFrontComponent,
   name: 'scrape-company-panel',
   description:
-    'Side panel triggered from the Company command menu to enrich, scrape, map, or crawl selected companies.',
-  component: ScrapeCompanyPanel,
+    'Side panel from the Company command menu to enrich or watch the selected companies.',
+  component: EnrichCompaniesPanel,
 });

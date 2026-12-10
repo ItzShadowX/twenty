@@ -1,7 +1,7 @@
 {
   "name": "twenty-firecrawl",
-  "version": "1.0.5",
-  "description": "Firecrawl web scraping, site mapping, crawling, and search integrated directly into Twenty.",
+  "version": "1.1.0",
+  "description": "Company enrichment, website monitoring, people discovery and prospecting for Twenty, powered by Firecrawl.",
   "author": "ItzShadowX",
   "license": "MIT",
   "repository": {
@@ -11,7 +11,7 @@
   },
   "homepage": "https://github.com/ItzShadowX/twenty/tree/main/packages/twenty-apps/public/firecrawl#readme",
   "engines": {
-    "twenty": ">=2.64.0",
+    "twenty": ">=2.71.0",
     "node": "^24.5.0 || ^26.5.1",
     "npm": "please-use-yarn",
     "yarn": ">=4.0.2"

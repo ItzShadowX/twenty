@@ -3,7 +3,9 @@ export type FirecrawlOperation =
   | 'CRAWL'
   | 'MAP'
   | 'SEARCH'
-  | 'ENRICH';
+  | 'ENRICH'
+  | 'PEOPLE'
+  | 'PROSPECT';
 
 export type FirecrawlJobStatus = 'PENDING' | 'RUNNING' | 'COMPLETED' | 'FAILED';
 
@@ -32,7 +34,29 @@ export type FirecrawlDocument = {
   html?: string;
   rawHtml?: string;
   links?: string[];
+  json?: unknown;
   metadata?: FirecrawlMetadata;
+};
+
+export type FirecrawlJsonFormat = {
+  type: 'json';
+  schema: Record<string, unknown>;
+  prompt?: string;
+};
+
+export type FirecrawlWebhookConfig = {
+  url: string;
+  headers?: Record<string, string>;
+  metadata?: Record<string, string>;
+  events?: ('started' | 'page' | 'completed' | 'failed')[];
+};
+
+export type FirecrawlBatchScrapeStartResponse = {
+  success: boolean;
+  id?: string;
+  url?: string;
+  invalidURLs?: string[];
+  error?: string;
 };
 
 export type FirecrawlScrapeApiResponse = {
@@ -78,6 +102,8 @@ export type FirecrawlSearchItem = {
   url: string;
   title?: string;
   description?: string;
+  snippet?: string;
+  date?: string;
   markdown?: string;
   metadata?: FirecrawlMetadata;
 };
@@ -156,4 +182,86 @@ export type EnrichCompanyInput = {
   companyId: string;
   includeSubpages?: boolean;
   maxPages?: number;
+  discoverPeople?: boolean;
+};
+
+export type ExtractionEngine = 'auto' | 'firecrawl' | 'twenty';
+
+export type FirecrawlAutomationSettings = {
+  extractionEngine: ExtractionEngine;
+  autoEnrichOnCreate: boolean;
+  refreshIntervalDays: number;
+  autoTrackPages: boolean;
+  newsMonitoring: boolean;
+  signalTasks: boolean;
+  discoverPeople: boolean;
+  webhookBaseUrl?: string;
+};
+
+export type KeyPageType =
+  | 'HOMEPAGE'
+  | 'PRICING'
+  | 'CAREERS'
+  | 'BLOG'
+  | 'NEWS'
+  | 'CHANGELOG'
+  | 'PRODUCT'
+  | 'TEAM'
+  | 'ABOUT'
+  | 'CONTACT'
+  | 'OTHER';
+
+export type KeyPage = {
+  type: KeyPageType;
+  url: string;
+};
+
+export type TrackedPageType = Exclude<KeyPageType, 'ABOUT' | 'CONTACT'>;
+
+export type CheckFrequency = 'DAILY' | 'WEEKLY' | 'MONTHLY';
+
+export type WebSignalType =
+  | 'PRICING_CHANGE'
+  | 'HIRING_CHANGE'
+  | 'PRODUCT_LAUNCH'
+  | 'FUNDING'
+  | 'LEADERSHIP_CHANGE'
+  | 'PARTNERSHIP'
+  | 'ACQUISITION'
+  | 'NEWS'
+  | 'CONTENT_CHANGE';
+
+export type WebSignalImportance = 'HIGH' | 'MEDIUM' | 'LOW';
+
+export type FindPeopleInput = {
+  companyId: string;
+  url?: string;
+  maxPeople?: number;
+};
+
+export type FindCompaniesInput = {
+  query?: string;
+  similarToCompanyId?: string;
+  limit?: number;
+  createRecords?: boolean;
+  domains?: string[];
+};
+
+export type WatchCompanyInput = {
+  companyId: string;
+  watch?: boolean;
+  pageTypes?: TrackedPageType[];
+  frequency?: CheckFrequency;
+};
+
+export type TrackPageInput = {
+  companyId: string;
+  url: string;
+  pageType?: TrackedPageType;
+  frequency?: CheckFrequency;
+};
+
+export type ScanCompanyNewsInput = {
+  companyId: string;
+  lookbackDays?: number;
 };

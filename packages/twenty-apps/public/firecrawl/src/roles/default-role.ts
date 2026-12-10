@@ -1,4 +1,4 @@
-import { defineApplicationRole } from 'twenty-sdk/define';
+import { defineApplicationRole, SystemPermissionFlag } from 'twenty-sdk/define';
 
 import {
   APP_DISPLAY_NAME,
@@ -9,11 +9,12 @@ export default defineApplicationRole({
   universalIdentifier: DEFAULT_ROLE_UNIVERSAL_IDENTIFIER,
   label: `${APP_DISPLAY_NAME} Role`,
   description:
-    'Allows Firecrawl tools, workflows, and UI views to read Companies and People, save Web Scrape records, and update Firecrawl enrichment fields.',
+    'Reads and updates Companies, People, Tasks and Firecrawl records to save enrichment results, tracked pages and web signals, and uses the workspace AI model to extract company data and judge website changes.',
   recordsPermissions: {
     canReadAllRecords: true,
     canUpdateAllRecords: true,
     canSoftDeleteAllRecords: false,
     canDestroyAllRecords: false,
   },
+  permissionFlagUniversalIdentifiers: [SystemPermissionFlag.AI],
 });
