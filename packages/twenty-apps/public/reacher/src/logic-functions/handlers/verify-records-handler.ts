@@ -1,0 +1,121 @@
+import { isNonEmptyString, isString } from '@sniptt/guards';
+
+import {
+  type ReacherConfig,
+  type VerificationTarget,
+} from 'src/types/verification.types';
+import {
+  enqueueVerifications,
+  MAX_JOBS_PER_ENQUEUE,
+} from 'src/utils/enqueue-verifications';
+import { readPrimaryEmail } from 'src/utils/normalize-email';
+import { buildIdInFilter, findRecords } from 'src/utils/record-client';
+import { findEnabledTarget } from 'src/utils/target-registry';
+
+export const MAX_RECORDS_PER_REQUEST = 1000;
+
+export type VerifyRecordsInput = {
+  objectNameSingular?: unknown;
+  recordIds?: unknown;
+  force?: unknown;
+};
+
+export type VerifyRecordsResult =
+  | { success: true; queued: number; skipped: number; message: string }
+  | { success: false; status: number; message: string };
+
+const describeResult = (queued: number, skipped: number): string => {
+  if (queued === 0) {
+    return skipped === 1
+      ? 'Nothing to verify: the record has no email.'
+      : 'Nothing to verify: the selected records have no email.';
+  }
+
+  const queuedText = queued === 1 ? '1 email' : `${queued} emails`;
+  const skippedText = skipped > 0 ? ` ${skipped} skipped.` : '';
+
+  return `Verifying ${queuedText}.${skippedText}`;
+};
+
+export const verifyRecords = async ({
+  input,
+  config,
+  findTarget = findEnabledTarget,
+}: {
+  input: VerifyRecordsInput;
+  config: ReacherConfig;
+  findTarget?: (objectNameSingular: string) => Promise<VerificationTarget | null>;
+}): Promise<VerifyRecordsResult> => {
+  const { objectNameSingular, recordIds, force } = input;
+
+  if (
+    !isNonEmptyString(objectNameSingular) ||
+    !Array.isArray(recordIds) ||
+    !recordIds.every(isNonEmptyString)
+  ) {
+    return {
+      success: false,
+      status: 400,
+      message: 'objectNameSingular and recordIds are required.',
+    };
+  }
+
+  if (recordIds.length > MAX_RECORDS_PER_REQUEST) {
+    return {
+      success: false,
+      status: 400,
+      message: `Select at most ${MAX_RECORDS_PER_REQUEST} records at a time.`,
+    };
+  }
+
+  const target = await findTarget(objectNameSingular);
+
+  if (target === null) {
+    return {
+      success: false,
+      status: 400,
+      message: `Email verification is not turned on for ${objectNameSingular}. Turn it on in Settings > Reacher.`,
+    };
+  }
+
+  const uniqueRecordIds = [...new Set(recordIds.filter(isString))];
+  let queued = 0;
+  let skipped = 0;
+
+  for (
+    let index = 0;
+    index < uniqueRecordIds.length;
+    index += MAX_JOBS_PER_ENQUEUE
+  ) {
+    const recordIdsChunk = uniqueRecordIds.slice(
+      index,
+      index + MAX_JOBS_PER_ENQUEUE,
+    );
+    const records = await findRecords({
+      objectNamePlural: target.objectNamePlural,
+      filter: buildIdInFilter(recordIdsChunk),
+      limit: recordIdsChunk.length,
+    });
+
+    const result = await enqueueVerifications({
+      target,
+      config,
+      force: force !== false,
+      candidates: records.map((record) => ({
+        recordId: record.id,
+        email: readPrimaryEmail(record, target.emailFieldName),
+        record,
+      })),
+    });
+
+    queued += result.queued;
+    skipped += result.skipped + (recordIdsChunk.length - records.length);
+  }
+
+  return {
+    success: true,
+    queued,
+    skipped,
+    message: describeResult(queued, skipped),
+  };
+};
