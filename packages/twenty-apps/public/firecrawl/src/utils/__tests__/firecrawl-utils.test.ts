@@ -14,8 +14,8 @@ import {
 
 describe('firecrawl-client URL helpers', () => {
   it('normalizes base URL and strips trailing slashes', () => {
-    expect(normalizeBaseUrl(undefined)).toBe('http://firecrawl:3002');
-    expect(normalizeBaseUrl('  ')).toBe('http://firecrawl:3002');
+    expect(normalizeBaseUrl(undefined)).toBe('https://api.firecrawl.dev');
+    expect(normalizeBaseUrl('  ')).toBe('https://api.firecrawl.dev');
     expect(normalizeBaseUrl('http://127.0.0.1:3002///')).toBe(
       'http://127.0.0.1:3002',
     );

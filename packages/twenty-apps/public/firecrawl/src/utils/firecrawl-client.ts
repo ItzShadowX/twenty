@@ -9,7 +9,10 @@ import {
   type FirecrawlSearchApiResponse,
 } from 'src/types/firecrawl.types';
 
-const DEFAULT_BASE_URL = 'http://firecrawl:3002';
+export const FIRECRAWL_CLOUD_BASE_URL = 'https://api.firecrawl.dev';
+
+const DEFAULT_BASE_URL = FIRECRAWL_CLOUD_BASE_URL;
+const HEALTH_TIMEOUT_MS = 5_000;
 const DEFAULT_CRAWL_LIMIT = 10;
 const DEFAULT_TIMEOUT_MS = 45_000;
 
@@ -21,6 +24,27 @@ export const normalizeBaseUrl = (rawUrl?: string): string => {
   }
 
   return trimmed.replace(/\/+$/, '');
+};
+
+export const isFirecrawlCloudUrl = (baseUrl: string): boolean => {
+  try {
+    return new URL(baseUrl).hostname === new URL(FIRECRAWL_CLOUD_BASE_URL).hostname;
+  } catch {
+    return false;
+  }
+};
+
+const describeHttpError = (status: number, detail: string): string => {
+  switch (status) {
+    case 401:
+      return 'Firecrawl rejected the API key. Check FIRECRAWL_API_KEY.';
+    case 402:
+      return 'Your Firecrawl account is out of credits.';
+    case 429:
+      return 'Firecrawl rate limit reached. Try again shortly.';
+    default:
+      return `Firecrawl API error (${status}): ${detail}`;
+  }
 };
 
 export const normalizeTargetUrl = (rawUrl: string): string => {
@@ -132,7 +156,7 @@ const firecrawlRequest = async <TResponse>(
           ? (parsed as { error: string }).error
           : `HTTP ${response.status} ${response.statusText}`;
 
-      throw new Error(`Firecrawl API error (${response.status}): ${errorDetail}`);
+      throw new Error(describeHttpError(response.status, errorDetail));
     }
 
     return parsed as TResponse;
@@ -149,45 +173,79 @@ const firecrawlRequest = async <TResponse>(
   }
 };
 
-export const checkFirecrawlHealth = async (): Promise<FirecrawlHealthResult> => {
-  const config = getFirecrawlConfig();
-  const startedAt = Date.now();
-
-  try {
-    const [livenessRes, readinessRes] = await Promise.all([
-      fetch(`${config.baseUrl}/health/liveness`, {
-        signal: AbortSignal.timeout(5_000),
+const checkSelfHostedHealth = async (
+  config: FirecrawlRuntimeConfig,
+): Promise<Pick<FirecrawlHealthResult, 'success' | 'error'>> => {
+  const [livenessResponse, readinessResponse] = await Promise.all(
+    ['/health/liveness', '/health/readiness'].map((path) =>
+      fetch(`${config.baseUrl}${path}`, {
+        signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS),
       }),
-      fetch(`${config.baseUrl}/health/readiness`, {
-        signal: AbortSignal.timeout(5_000),
-      }),
-    ]);
+    ),
+  );
+  const success = livenessResponse.ok && readinessResponse.ok;
 
-    const livenessOk = livenessRes.ok;
-    const readinessOk = readinessRes.ok;
+  return {
+    success,
+    error: success
+      ? undefined
+      : `Health check failed (liveness=${livenessResponse.status}, readiness=${readinessResponse.status})`,
+  };
+};
 
-    return {
-      success: livenessOk && readinessOk,
-      baseUrl: config.baseUrl,
-      livenessOk,
-      readinessOk,
-      latencyMs: Date.now() - startedAt,
-      error:
-        livenessOk && readinessOk
-          ? undefined
-          : `Health check failed (liveness=${livenessRes.status}, readiness=${readinessRes.status})`,
-    };
-  } catch (error) {
+// Cloud exposes no public health route; credit usage also proves the key works.
+const checkCloudHealth = async (
+  config: FirecrawlRuntimeConfig,
+): Promise<Pick<FirecrawlHealthResult, 'success' | 'error' | 'remainingCredits'>> => {
+  if (!config.apiKey) {
     return {
       success: false,
-      baseUrl: config.baseUrl,
-      livenessOk: false,
-      readinessOk: false,
+      error: 'Firecrawl Cloud needs an API key. Add it in the Connection section.',
+    };
+  }
+
+  const response = await fetch(`${config.baseUrl}/v2/team/credit-usage`, {
+    headers: buildHeaders(config.apiKey),
+    signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS),
+  });
+
+  if (!response.ok) {
+    return {
+      success: false,
+      error: describeHttpError(response.status, response.statusText),
+    };
+  }
+
+  const body = (await response.json().catch(() => null)) as {
+    data?: { remainingCredits?: number };
+  } | null;
+
+  return { success: true, remainingCredits: body?.data?.remainingCredits };
+};
+
+export const checkFirecrawlHealth = async (): Promise<FirecrawlHealthResult> => {
+  const config = getFirecrawlConfig();
+  const isCloud = isFirecrawlCloudUrl(config.baseUrl);
+  const startedAt = Date.now();
+  const base = {
+    baseUrl: config.baseUrl,
+    isCloud,
+    hasApiKey: Boolean(config.apiKey),
+  };
+
+  try {
+    const result = isCloud
+      ? await checkCloudHealth(config)
+      : await checkSelfHostedHealth(config);
+
+    return { ...base, ...result, latencyMs: Date.now() - startedAt };
+  } catch (error) {
+    return {
+      ...base,
+      success: false,
       latencyMs: Date.now() - startedAt,
       error:
-        error instanceof Error
-          ? error.message
-          : 'Unable to connect to Firecrawl instance',
+        error instanceof Error ? error.message : 'Unable to connect to Firecrawl.',
     };
   }
 };

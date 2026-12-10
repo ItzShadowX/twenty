@@ -91,7 +91,7 @@ export default defineLogicFunction({
   universalIdentifier: LOGIC_FUNCTION_IDS.apiRoute,
   name: 'firecrawl_api_route',
   description:
-    'Authenticated HTTP endpoint bridging Twenty front components to the self-hosted Firecrawl v2 API.',
+    'Authenticated HTTP endpoint bridging Twenty front components to the Firecrawl v2 API.',
   timeoutSeconds: 60,
   handler,
   httpRouteTriggerSettings: {

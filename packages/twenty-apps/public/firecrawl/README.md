@@ -1,6 +1,6 @@
 # Firecrawl for Twenty
 
-Self-hosted Firecrawl v2 web scraping, site mapping, crawling, web search, and company enrichment integrated directly into Twenty.
+Firecrawl web scraping, site mapping, crawling, web search, and company enrichment integrated directly into Twenty.
 
 ## Capabilities
 
@@ -23,10 +23,13 @@ Self-hosted Firecrawl v2 web scraping, site mapping, crawling, web search, and c
 
 ## Configuration
 
-Configure under **Settings → Applications → Firecrawl** (defaults target the internal Docker network):
+Works with Firecrawl Cloud or a self-hosted Firecrawl instance. Set the connection under **Settings → Apps → Firecrawl → Connection**:
 
-- `FIRECRAWL_BASE_URL` (default: `http://firecrawl:3002`)
-- `FIRECRAWL_API_KEY` (optional, blank for local self-hosted)
+- **Firecrawl Cloud** (default): keep the API URL at `https://api.firecrawl.dev` and add your API key. The connection check verifies the key and shows remaining credits.
+- **Self-hosted**: set the API URL to your instance (for example `http://firecrawl:3002` on the same Docker network). The API key is optional. The connection check uses `/health/liveness` and `/health/readiness`.
+
+Other variables, under **Settings → Applications → Firecrawl**:
+
 - `FIRECRAWL_ONLY_MAIN_CONTENT` (default: `true`)
 - `FIRECRAWL_DEFAULT_CRAWL_LIMIT` (default: `10`)
 - `FIRECRAWL_TIMEOUT_MS` (default: `45000`)

@@ -97,9 +97,10 @@ export type FirecrawlSearchApiResponse = {
 export type FirecrawlHealthResult = {
   success: boolean;
   baseUrl: string;
-  livenessOk: boolean;
-  readinessOk: boolean;
+  isCloud: boolean;
+  hasApiKey: boolean;
   latencyMs: number;
+  remainingCredits?: number;
   error?: string;
 };
 

@@ -159,7 +159,7 @@ const ScrapeCompanyPanel = () => {
           Scrape with Firecrawl
         </h2>
         <p style={{ ...sharedStyles.mutedText, marginTop: theme.spacing1 }}>
-          Run self-hosted Firecrawl on {selectedRecordIds.length} selected company record(s).
+          Run Firecrawl on {selectedRecordIds.length} selected company record(s).
         </p>
       </div>
 

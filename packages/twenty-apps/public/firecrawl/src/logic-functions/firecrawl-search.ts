@@ -9,7 +9,7 @@ export default defineLogicFunction({
   universalIdentifier: LOGIC_FUNCTION_IDS.search,
   name: 'firecrawl_search',
   description:
-    'Search the web using self-hosted Firecrawl and optionally scrape clean Markdown content for each result.',
+    'Search the web using Firecrawl and optionally scrape clean Markdown content for each result.',
   timeoutSeconds: 60,
   toolTriggerSettings: {
     inputSchema: firecrawlSearchInputSchema,

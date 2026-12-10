@@ -1,6 +1,6 @@
 export const APP_DISPLAY_NAME = 'Firecrawl';
 export const APP_DESCRIPTION =
-  'Self-hosted Firecrawl web scraping, site mapping, crawling, and search integrated directly into Twenty objects, workflows, AI agents, and record pages.';
+  'Firecrawl web scraping, site mapping, crawling, and search integrated directly into Twenty objects, workflows, AI agents, and record pages.';
 
 export const APPLICATION_UNIVERSAL_IDENTIFIER =
   '9a0d7241-9673-4fba-b067-f40f4c993583';
@@ -146,6 +146,8 @@ export const LOGIC_FUNCTION_IDS = {
 export const UI_IDS = {
   workbenchFrontComponent: '9ab49504-7328-4506-81cf-804a174b9cce',
   settingsMenuItem: '84c1c036-1637-41a6-9eed-4231d4d3a364',
+  connectionFrontComponent: '7c586f06-5597-46f6-9700-7b6a09154933',
+  connectionSettingsMenuItem: 'be0fab8f-817a-447c-8c69-e428497213ad',
   companyPanelFrontComponent: '40825f67-a01e-4130-8b61-c5a89932f0f6',
   scrapeCompanyCommandMenuItem: '650845f6-fb16-4eb0-a549-15073322a3a0',
   companyTabFrontComponent: '3554c3c8-331f-4af7-a83a-2d9b45fbac99',

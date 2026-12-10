@@ -5,9 +5,9 @@ import { UI_IDS } from 'src/constants/universal-identifiers';
 export default defineSettingsMenuItem({
   universalIdentifier: UI_IDS.settingsMenuItem,
   frontComponentUniversalIdentifier: UI_IDS.workbenchFrontComponent,
-  title: 'Firecrawl',
-  slug: 'firecrawl',
+  title: 'Workbench',
+  slug: 'workbench',
   scope: 'WORKSPACE',
   icon: 'IconFlame',
-  position: 10,
+  position: 20,
 });

@@ -19,18 +19,18 @@ export default defineApplication({
   applicationVariables: {
     [FIRECRAWL_VARIABLE_NAMES.baseUrl]: {
       universalIdentifier: FIRECRAWL_VARIABLE_IDS.baseUrl,
-      label: 'Firecrawl API Base URL',
+      label: 'Firecrawl API URL',
       description:
-        'Internal or external base URL for the Firecrawl v2 API (e.g., http://firecrawl:3002).',
+        'https://api.firecrawl.dev for Firecrawl Cloud, or the URL of your self-hosted instance.',
       type: FieldType.TEXT,
       isSecret: false,
-      value: 'http://firecrawl:3002',
+      value: 'https://api.firecrawl.dev',
     },
     [FIRECRAWL_VARIABLE_NAMES.apiKey]: {
       universalIdentifier: FIRECRAWL_VARIABLE_IDS.apiKey,
-      label: 'Firecrawl API Key (Optional)',
+      label: 'Firecrawl API key',
       description:
-        'Optional Bearer token for authenticated Firecrawl instances or Firecrawl Cloud. Leave blank for local self-hosted.',
+        'Required for Firecrawl Cloud. Optional for self-hosted instances without authentication.',
       type: FieldType.TEXT,
       isSecret: true,
     },

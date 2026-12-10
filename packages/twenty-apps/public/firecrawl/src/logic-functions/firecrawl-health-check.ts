@@ -9,7 +9,7 @@ import { checkFirecrawlHealth } from 'src/utils/firecrawl-client';
 export default defineHealthCheck({
   universalIdentifier: LOGIC_FUNCTION_IDS.healthCheck,
   name: 'firecrawl_health_check',
-  description: 'Verifies connectivity to the self-hosted Firecrawl v2 API.',
+  description: 'Verifies the Firecrawl Cloud API key or self-hosted instance is reachable.',
   timeoutSeconds: 15,
   handler: async () => {
     const result = await checkFirecrawlHealth();
@@ -20,10 +20,11 @@ export default defineHealthCheck({
 
     return {
       status: ApplicationHealthStatus.ERROR,
-      title: 'Firecrawl instance unreachable',
+      title: result.isCloud
+        ? 'Firecrawl Cloud not connected'
+        : 'Firecrawl instance unreachable',
       description:
-        result.error ??
-        `Could not reach Firecrawl at ${result.baseUrl}. Check that the firecrawl-api container is running and FIRECRAWL_BASE_URL is configured.`,
+        result.error ?? `Could not reach Firecrawl at ${result.baseUrl}.`,
     };
   },
 });

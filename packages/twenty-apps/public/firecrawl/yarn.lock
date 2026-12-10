@@ -1160,28 +1160,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@twentyhq/firecrawl@workspace:.":
-  version: 0.0.0-use.local
-  resolution: "@twentyhq/firecrawl@workspace:."
-  dependencies:
-    "@emotion/react": "npm:^11.14.0"
-    "@emotion/styled": "npm:^11.14.0"
-    "@sniptt/guards": "npm:^0.2.0"
-    "@types/node": "npm:^24.7.2"
-    "@types/react": "npm:^19.2.0"
-    "@types/react-dom": "npm:^19.2.0"
-    oxlint: "npm:^0.16.0"
-    react: "npm:^19.2.0"
-    react-dom: "npm:^19.2.0"
-    twenty-client-sdk: "npm:2.71.0"
-    twenty-sdk: "npm:2.71.0"
-    twenty-ui: "npm:^2.71.0"
-    typescript: "npm:^5.9.3"
-    vite-tsconfig-paths: "npm:^4.2.1"
-    vitest: "npm:^4.1.12"
-  languageName: unknown
-  linkType: soft
-
 "@types/chai@npm:^5.2.2":
   version: 5.2.3
   resolution: "@types/chai@npm:5.2.3"
@@ -2632,6 +2610,28 @@ __metadata:
   checksum: 10c0/35155716cb13ce4047e641db4fb7cf5e98fb1b988d20f0fa04833c76885d3d92df7cb42ef0ed306a1c6dd95cfddace3466cdb3c43fce05533af12e1b1a0b4b35
   languageName: node
   linkType: hard
+
+"twenty-firecrawl@workspace:.":
+  version: 0.0.0-use.local
+  resolution: "twenty-firecrawl@workspace:."
+  dependencies:
+    "@emotion/react": "npm:^11.14.0"
+    "@emotion/styled": "npm:^11.14.0"
+    "@sniptt/guards": "npm:^0.2.0"
+    "@types/node": "npm:^24.7.2"
+    "@types/react": "npm:^19.2.0"
+    "@types/react-dom": "npm:^19.2.0"
+    oxlint: "npm:^0.16.0"
+    react: "npm:^19.2.0"
+    react-dom: "npm:^19.2.0"
+    twenty-client-sdk: "npm:2.71.0"
+    twenty-sdk: "npm:2.71.0"
+    twenty-ui: "npm:^2.71.0"
+    typescript: "npm:^5.9.3"
+    vite-tsconfig-paths: "npm:^4.2.1"
+    vitest: "npm:^4.1.12"
+  languageName: unknown
+  linkType: soft
 
 "twenty-sdk@npm:2.71.0":
   version: 2.71.0

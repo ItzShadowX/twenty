@@ -1,12 +1,11 @@
 import 'twenty-ui/style.css';
 
 import styled from '@emotion/styled';
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { RestApiClient } from 'twenty-client-sdk/rest';
 import { enqueueSnackbar } from 'twenty-sdk/front-component';
 import { themeCssVariables } from 'twenty-ui/theme';
 
-import { FirecrawlConnectionSection } from 'src/front-components/components/firecrawl-connection-section';
 import { FirecrawlResultSection } from 'src/front-components/components/firecrawl-result-section';
 import {
   type FirecrawlRunForm,
@@ -14,7 +13,6 @@ import {
 } from 'src/front-components/components/firecrawl-run-section';
 import { FrontComponentThemeProvider } from 'src/front-components/components/front-component-theme-provider';
 import { type FirecrawlExecuteResponse } from 'src/front-components/types/firecrawl-execute-response.type';
-import { type FirecrawlHealthResult } from 'src/types/firecrawl.types';
 
 const EXECUTE_ROUTE = '/s/firecrawl/execute';
 
@@ -86,38 +84,9 @@ const buildActionParams = (form: FirecrawlRunForm) => {
 };
 
 export const FirecrawlWorkbench = () => {
-  const [health, setHealth] = useState<FirecrawlHealthResult | null>(null);
-  const [isCheckingHealth, setIsCheckingHealth] = useState(true);
   const [form, setForm] = useState<FirecrawlRunForm>(INITIAL_FORM);
   const [isRunning, setIsRunning] = useState(false);
   const [output, setOutput] = useState<FirecrawlExecuteResponse | null>(null);
-
-  const checkHealth = useCallback(async () => {
-    setIsCheckingHealth(true);
-
-    try {
-      setHealth(
-        await new RestApiClient().post<FirecrawlHealthResult>(EXECUTE_ROUTE, {
-          action: 'health',
-        }),
-      );
-    } catch (error) {
-      setHealth({
-        success: false,
-        baseUrl: '',
-        livenessOk: false,
-        readinessOk: false,
-        latencyMs: 0,
-        error: error instanceof Error ? error.message : undefined,
-      });
-    } finally {
-      setIsCheckingHealth(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void checkHealth();
-  }, [checkHealth]);
 
   const execute = async (action: string, params: Record<string, unknown>) => {
     setIsRunning(true);
@@ -166,11 +135,6 @@ export const FirecrawlWorkbench = () => {
   return (
     <FrontComponentThemeProvider>
       <StyledContainer>
-        <FirecrawlConnectionSection
-          health={health}
-          isChecking={isCheckingHealth}
-          onCheck={() => void checkHealth()}
-        />
         <FirecrawlRunSection
           form={form}
           isRunning={isRunning}

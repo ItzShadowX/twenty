@@ -9,7 +9,7 @@ export default defineLogicFunction({
   universalIdentifier: LOGIC_FUNCTION_IDS.scrape,
   name: 'firecrawl_scrape',
   description:
-    'Scrape a web page into clean Markdown and extract its links using the self-hosted Firecrawl engine. Optionally saves the result as a Web Scrape record linked to a Company or Person.',
+    'Scrape a web page into clean Markdown and extract its links using Firecrawl. Optionally saves the result as a Web Scrape record linked to a Company or Person.',
   timeoutSeconds: 60,
   toolTriggerSettings: {
     inputSchema: firecrawlScrapeInputSchema,

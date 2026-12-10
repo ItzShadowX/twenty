@@ -7,10 +7,10 @@ export default defineSkill({
   name: 'firecrawl-web-intelligence',
   label: 'Firecrawl Web Intelligence',
   description:
-    'Scrape web pages, map domains, crawl documentation or company sites, search the web, and enrich Twenty Company records using the self-hosted Firecrawl engine.',
+    'Scrape web pages, map domains, crawl documentation or company sites, search the web, and enrich Twenty Company records using Firecrawl (Cloud or self-hosted).',
   icon: 'IconFlame',
   content: [
-    'You have access to a self-hosted Firecrawl v2 engine integrated directly into Twenty.',
+    'You have access to a Firecrawl v2 engine (Cloud or self-hosted) integrated directly into Twenty.',
     '',
     'Available Firecrawl tools:',
     '- `firecrawl_scrape`: Scrape a single URL into clean Markdown and extract discovered links. Set `saveToCrm: true` (and optional `companyId` or `personId`) to persist the capture in the Web Scrapes object.',
