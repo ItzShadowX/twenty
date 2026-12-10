@@ -2,8 +2,13 @@ import { ADD_MODEL_TO_PROVIDER } from '@/settings/admin-panel/ai/graphql/mutatio
 import { GET_ADMIN_AI_MODELS } from '@/settings/admin-panel/ai/graphql/queries/getAdminAiModels';
 import { GET_AI_PROVIDERS } from '@/settings/admin-panel/ai/graphql/queries/getAiProviders';
 import { GET_MODELS_DEV_SUGGESTIONS } from '@/settings/admin-panel/ai/graphql/queries/getModelsDevSuggestions';
+import { SettingsAdminAiModelFormFields } from '@/settings/admin-panel/ai/components/SettingsAdminAiModelFormFields';
+import { EMPTY_AI_MODEL_FORM_VALUES } from '@/settings/admin-panel/ai/constants/EmptyAiModelFormValues';
 import { useCustomAiProviderAccess } from '@/settings/admin-panel/ai/hooks/useCustomAiProviderAccess';
+import { type AiModelFormValues } from '@/settings/admin-panel/ai/types/AiModelFormValues';
 import { type GetAiProvidersResult } from '@/settings/admin-panel/ai/types/GetAiProvidersResult';
+import { buildAiModelConfigFromFormValues } from '@/settings/admin-panel/ai/utils/buildAiModelConfigFromFormValues';
+import { validateAiModelFormValues } from '@/settings/admin-panel/ai/utils/validateAiModelFormValues';
 import { useApolloAdminClient } from '@/settings/admin-panel/apollo/hooks/useApolloAdminClient';
 import { SETTINGS_ADMIN_PAGE } from '@/settings/admin-panel/constants/SettingsAdminPage';
 import { SaveAndCancelButtons } from '@/settings/components/SaveAndCancelButtons/SaveAndCancelButtons';
@@ -12,8 +17,6 @@ import { SettingsPageLayout } from '@/settings/components/layout/SettingsPageLay
 import { Select } from '@/ui/input/components/Select';
 import { TextInput } from '@/ui/input/components/TextInput';
 import { useMutation, useQuery } from '@apollo/client/react';
-import { styled } from '@linaria/react';
-import { t } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useMemo, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
@@ -23,35 +26,7 @@ import { getSettingsPath, isDefined } from 'twenty-shared/utils';
 import { InlineBanner, useToast } from 'twenty-ui/components/feedback';
 import { Section } from 'twenty-ui/components/layout';
 import { IconPlus } from 'twenty-ui/icon';
-import { Checkbox, Switch } from 'twenty-ui/primitives/input';
-import { themeCssVariables } from 'twenty-ui/theme';
 import { OrganizationAdornment } from '@/settings/enterprise/components/OrganizationAdornment';
-
-const StyledComboInputContainer = styled.div`
-  display: flex;
-  flex-direction: row;
-  gap: ${themeCssVariables.spacing[4]};
-`;
-
-const MODALITY_OPTIONS = [
-  { value: 'image', label: t`Image` },
-  { value: 'pdf', label: t`PDF` },
-  { value: 'audio', label: t`Audio` },
-  { value: 'video', label: t`Video` },
-];
-
-const StyledCheckboxRow = styled.div`
-  align-items: center;
-  cursor: pointer;
-  display: flex;
-  gap: ${themeCssVariables.spacing[2]};
-  padding: ${themeCssVariables.spacing[1]} 0;
-`;
-
-const StyledModalitiesContainer = styled.div`
-  display: flex;
-  flex-direction: column;
-`;
 
 type ModelSuggestion = {
   modelId: string;
@@ -62,29 +37,6 @@ type ModelSuggestion = {
   cacheCreationCostPerMillionTokens?: number;
   contextWindowTokens: number;
   maxOutputTokens: number;
-  modalities: string[];
-  supportsReasoning: boolean;
-};
-
-const isInvalidLimit = (rawValue: string) => {
-  if (rawValue.trim() === '') {
-    return false;
-  }
-
-  const parsedValue = Number(rawValue);
-
-  return !Number.isInteger(parsedValue) || parsedValue <= 0;
-};
-
-type FormValues = {
-  name: string;
-  label: string;
-  inputCostPerMillionTokens: string;
-  outputCostPerMillionTokens: string;
-  cachedInputCostPerMillionTokens: string;
-  cacheCreationCostPerMillionTokens: string;
-  contextWindowTokens: string;
-  maxOutputTokens: string;
   modalities: string[];
   supportsReasoning: boolean;
 };
@@ -149,20 +101,9 @@ export const SettingsAdminNewAiModel = () => {
     client: apolloAdminClient,
   });
 
-  const form = useForm<FormValues>({
+  const form = useForm<AiModelFormValues>({
     mode: 'onSubmit',
-    defaultValues: {
-      name: '',
-      label: '',
-      inputCostPerMillionTokens: '',
-      outputCostPerMillionTokens: '',
-      cachedInputCostPerMillionTokens: '',
-      cacheCreationCostPerMillionTokens: '',
-      contextWindowTokens: '',
-      maxOutputTokens: '',
-      modalities: [],
-      supportsReasoning: false,
-    },
+    defaultValues: EMPTY_AI_MODEL_FORM_VALUES,
   });
 
   const providerDetailPath = providerName
@@ -220,75 +161,18 @@ export const SettingsAdminNewAiModel = () => {
     }
 
     const values = form.getValues();
+    const validationError = validateAiModelFormValues(values);
 
-    if (!values.name.trim()) {
-      form.setError('name', {
+    if (isDefined(validationError)) {
+      form.setError(validationError.field, {
         type: 'manual',
-        message: t`Model ID is required`,
+        message: validationError.message,
       });
 
       return;
     }
 
-    if (!values.label.trim()) {
-      form.setError('label', {
-        type: 'manual',
-        message: t`Label is required`,
-      });
-
-      return;
-    }
-
-    const contextWindowTokens = Number(values.contextWindowTokens);
-    const maxOutputTokens = Number(values.maxOutputTokens);
-
-    if (isInvalidLimit(values.contextWindowTokens)) {
-      form.setError('contextWindowTokens', {
-        type: 'manual',
-        message: t`Context window must be a positive integer`,
-      });
-
-      return;
-    }
-
-    if (isInvalidLimit(values.maxOutputTokens)) {
-      form.setError('maxOutputTokens', {
-        type: 'manual',
-        message: t`Max output must be a positive integer`,
-      });
-
-      return;
-    }
-
-    const cachedInput = parseFloat(
-      values.cachedInputCostPerMillionTokens || '',
-    );
-    const cacheCreation = parseFloat(
-      values.cacheCreationCostPerMillionTokens || '',
-    );
-
-    const modelConfig = {
-      name: values.name.trim(),
-      label: values.label.trim(),
-      inputCostPerMillionTokens: parseFloat(
-        values.inputCostPerMillionTokens || '0',
-      ),
-      outputCostPerMillionTokens: parseFloat(
-        values.outputCostPerMillionTokens || '0',
-      ),
-      ...(isFinite(cachedInput) && {
-        cachedInputCostPerMillionTokens: cachedInput,
-      }),
-      ...(isFinite(cacheCreation) && {
-        cacheCreationCostPerMillionTokens: cacheCreation,
-      }),
-      ...(contextWindowTokens > 0 && { contextWindowTokens }),
-      ...(maxOutputTokens > 0 && { maxOutputTokens }),
-      ...(values.modalities.length > 0 && {
-        modalities: values.modalities,
-      }),
-      supportsReasoning: values.supportsReasoning,
-    };
+    const modelConfig = buildAiModelConfigFromFormValues(values);
 
     setIsSubmitting(true);
 
@@ -418,208 +302,7 @@ export const SettingsAdminNewAiModel = () => {
             )}
           </Section.Root>
 
-          <Section.Root>
-            <Section.Header
-              title={t`Label`}
-              description={t`Display name for the model`}
-            />
-            <Controller
-              name="label"
-              control={form.control}
-              render={({
-                field: { onChange, value },
-                fieldState: { error },
-              }) => (
-                <TextInput
-                  value={value}
-                  onChange={onChange}
-                  placeholder={t`e.g. GPT-4o`}
-                  fullWidth
-                  error={error?.message}
-                />
-              )}
-            />
-          </Section.Root>
-
-          <Section.Root>
-            <Section.Header
-              title={t`Pricing`}
-              description={t`Cost per million tokens (USD)`}
-            />
-            <StyledComboInputContainer>
-              <Controller
-                name="inputCostPerMillionTokens"
-                control={form.control}
-                render={({ field: { onChange, value } }) => (
-                  <TextInput
-                    label={t`Input`}
-                    value={value}
-                    onChange={onChange}
-                    placeholder={t`e.g. 2.50`}
-                    fullWidth
-                  />
-                )}
-              />
-              <Controller
-                name="outputCostPerMillionTokens"
-                control={form.control}
-                render={({ field: { onChange, value } }) => (
-                  <TextInput
-                    label={t`Output`}
-                    value={value}
-                    onChange={onChange}
-                    placeholder={t`e.g. 10.00`}
-                    fullWidth
-                  />
-                )}
-              />
-            </StyledComboInputContainer>
-          </Section.Root>
-
-          <Section.Root>
-            <Section.Header
-              title={t`Cache pricing`}
-              description={t`Cost per million tokens for cached input (USD)`}
-            />
-            <StyledComboInputContainer>
-              <Controller
-                name="cachedInputCostPerMillionTokens"
-                control={form.control}
-                render={({ field: { onChange, value } }) => (
-                  <TextInput
-                    label={t`Cache read`}
-                    value={value}
-                    onChange={onChange}
-                    placeholder={t`e.g. 1.25`}
-                    fullWidth
-                  />
-                )}
-              />
-              <Controller
-                name="cacheCreationCostPerMillionTokens"
-                control={form.control}
-                render={({ field: { onChange, value } }) => (
-                  <TextInput
-                    label={t`Cache write`}
-                    value={value}
-                    onChange={onChange}
-                    placeholder={t`e.g. 3.75`}
-                    fullWidth
-                  />
-                )}
-              />
-            </StyledComboInputContainer>
-          </Section.Root>
-
-          <Section.Root>
-            <Section.Header
-              title={t`Limits`}
-              description={t`Token limits for context and output`}
-            />
-            <StyledComboInputContainer>
-              <Controller
-                name="contextWindowTokens"
-                control={form.control}
-                render={({
-                  field: { onChange, value },
-                  fieldState: { error },
-                }) => (
-                  <TextInput
-                    label={t`Context window`}
-                    value={value}
-                    onChange={onChange}
-                    placeholder={t`e.g. 128000`}
-                    fullWidth
-                    error={error?.message}
-                  />
-                )}
-              />
-              <Controller
-                name="maxOutputTokens"
-                control={form.control}
-                render={({
-                  field: { onChange, value },
-                  fieldState: { error },
-                }) => (
-                  <TextInput
-                    label={t`Max output`}
-                    value={value}
-                    onChange={onChange}
-                    placeholder={t`e.g. 16384`}
-                    fullWidth
-                    error={error?.message}
-                  />
-                )}
-              />
-            </StyledComboInputContainer>
-          </Section.Root>
-
-          <Section.Root>
-            <Section.Header
-              title={t`Supported input types`}
-              description={t`Types of content this model can process besides text`}
-            />
-            <Controller
-              name="modalities"
-              control={form.control}
-              render={({ field: { onChange, value } }) => (
-                <StyledModalitiesContainer>
-                  {MODALITY_OPTIONS.map((option) => {
-                    const isChecked = value.includes(option.value);
-
-                    return (
-                      <StyledCheckboxRow
-                        key={option.value}
-                        onClick={() => {
-                          const updated = isChecked
-                            ? value.filter(
-                                (modality) => modality !== option.value,
-                              )
-                            : [...value, option.value];
-
-                          onChange(updated);
-                        }}
-                      >
-                        <Checkbox
-                          aria-label={option.label}
-                          checked={isChecked}
-                          onCheckedChange={(isChecked) => {
-                            const updated = isChecked
-                              ? [...value, option.value]
-                              : value.filter(
-                                  (modality) => modality !== option.value,
-                                );
-
-                            onChange(updated);
-                          }}
-                          onClick={(event) => event.stopPropagation()}
-                        />
-                        <span>{option.label}</span>
-                      </StyledCheckboxRow>
-                    );
-                  })}
-                </StyledModalitiesContainer>
-              )}
-            />
-          </Section.Root>
-
-          <Section.Root>
-            <Section.Header
-              title={t`Supports reasoning`}
-              description={t`Whether this model supports chain-of-thought reasoning`}
-            />
-            <Controller
-              name="supportsReasoning"
-              control={form.control}
-              render={({ field: { onChange, value } }) => (
-                <Switch
-                  aria-label={t`Supports reasoning`}
-                  checked={value}
-                  onCheckedChange={onChange}
-                />
-              )}
-            />
-          </Section.Root>
+          <SettingsAdminAiModelFormFields control={form.control} />
         </SettingsPageContainer>
       </SettingsPageLayout>
     </form>

@@ -751,6 +751,7 @@ export type Mutation = {
   updateAdminApplicationRegistration: ApplicationRegistration;
   updateAdminApplicationRegistrationVariable: ApplicationRegistrationVariable;
   updateDatabaseConfigVariable: Scalars['Boolean']['output'];
+  updateModelInProvider: Scalars['Boolean']['output'];
   updateServerAdminAccess: ServerAdmin;
   updateWorkspaceFeatureFlag: Scalars['Boolean']['output'];
 };
@@ -909,6 +910,13 @@ export type MutationUpdateDatabaseConfigVariableArgs = {
 };
 
 
+export type MutationUpdateModelInProviderArgs = {
+  modelConfig: Scalars['JSON']['input'];
+  modelName: Scalars['String']['input'];
+  providerName: Scalars['String']['input'];
+};
+
+
 export type MutationUpdateServerAdminAccessArgs = {
   canAccessFullAdminPanel?: InputMaybe<Scalars['Boolean']['input']>;
   canImpersonate?: InputMaybe<Scalars['Boolean']['input']>;
@@ -945,6 +953,7 @@ export type Query = {
   getAdminAiUsageByWorkspace: Array<UsageBreakdownItem>;
   getAdminChatThreadMessages: AdminChatThreadMessages;
   getAdminWorkspaceChatThreads: Array<AdminWorkspaceChatThread>;
+  getAiProviderModel: Scalars['JSON']['output'];
   getAiProviders: Scalars['JSON']['output'];
   getConfigVariablesGrouped: ConfigVariables;
   getCustomAiProviderAccess: CustomAiProviderAccessDto;
@@ -1040,6 +1049,12 @@ export type QueryGetAdminChatThreadMessagesArgs = {
 
 export type QueryGetAdminWorkspaceChatThreadsArgs = {
   workspaceId: Scalars['UUID']['input'];
+};
+
+
+export type QueryGetAiProviderModelArgs = {
+  modelName: Scalars['String']['input'];
+  providerName: Scalars['String']['input'];
 };
 
 

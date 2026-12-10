@@ -111,6 +111,33 @@ export class AdminPanelAiProviderResolver {
   }
 
   @UseGuards(AdminPanelGuard)
+  @Query(() => GraphQLJSON)
+  async getAiProviderModel(
+    @Args('providerName', { type: () => String }) providerName: string,
+    @Args('modelName', { type: () => String }) modelName: string,
+  ): Promise<Record<string, unknown>> {
+    return this.adminPanelAiProviderService.getProviderModel({
+      providerName,
+      modelName,
+    });
+  }
+
+  @UseGuards(AdminPanelGuard)
+  @Mutation(() => Boolean)
+  async updateModelInProvider(
+    @Args('providerName', { type: () => String }) providerName: string,
+    @Args('modelName', { type: () => String }) modelName: string,
+    @Args('modelConfig', { type: () => GraphQLJSON })
+    modelConfig: unknown,
+  ): Promise<boolean> {
+    return this.adminPanelAiProviderService.updateModelInProvider({
+      providerName,
+      modelName,
+      modelConfig,
+    });
+  }
+
+  @UseGuards(AdminPanelGuard)
   @Mutation(() => Boolean)
   async removeModelFromProvider(
     @Args('providerName', { type: () => String }) providerName: string,

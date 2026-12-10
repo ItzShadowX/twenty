@@ -203,6 +203,19 @@ export const SettingsAdminAiProviderDetail = () => {
     openDialog(REMOVE_MODEL_MODAL_ID);
   };
 
+  const handleModelEditClick = (model: AdminAiModelConfig) => {
+    if (!providerName) {
+      return;
+    }
+
+    navigate(
+      getSettingsPath(SettingsPath.AdminPanelEditAiModel, {
+        providerName,
+        modelName: model.name ?? model.modelId,
+      }),
+    );
+  };
+
   const providerInfoItems = useMemo(() => {
     if (!provider) {
       return [];
@@ -394,6 +407,7 @@ export const SettingsAdminAiProviderDetail = () => {
                 }
               }}
               anchorPrefix="provider-model-row"
+              onEdit={isCustomProvider ? handleModelEditClick : undefined}
               onRemove={isCustomProvider ? handleModelRemoveClick : undefined}
             />
           )}
