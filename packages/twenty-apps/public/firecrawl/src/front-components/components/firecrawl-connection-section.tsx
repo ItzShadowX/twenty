@@ -38,7 +38,7 @@ const getTitle = (health: FirecrawlHealthResult | null) => {
 };
 
 const getDescription = (health: FirecrawlHealthResult | null) => {
-  if (!isNonEmptyString(health?.baseUrl)) {
+  if (health === null) {
     return 'Checking the connection with Firecrawl.';
   }
 

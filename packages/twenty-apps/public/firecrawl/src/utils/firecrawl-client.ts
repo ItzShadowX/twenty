@@ -15,6 +15,8 @@ const DEFAULT_BASE_URL = FIRECRAWL_CLOUD_BASE_URL;
 const HEALTH_TIMEOUT_MS = 5_000;
 const DEFAULT_CRAWL_LIMIT = 10;
 const DEFAULT_TIMEOUT_MS = 45_000;
+// Logic functions time out at 60s and still need to save the result afterwards.
+export const MAX_REQUEST_TIMEOUT_MS = 50_000;
 
 export const normalizeBaseUrl = (rawUrl?: string): string => {
   const trimmed = (rawUrl ?? '').trim();
@@ -87,7 +89,7 @@ export const getFirecrawlConfig = (): FirecrawlRuntimeConfig => {
   const rawTimeout = Number(process.env[FIRECRAWL_VARIABLE_NAMES.timeoutMs]);
   const timeoutMs =
     Number.isFinite(rawTimeout) && rawTimeout >= 5_000
-      ? Math.min(rawTimeout, 120_000)
+      ? Math.min(rawTimeout, MAX_REQUEST_TIMEOUT_MS)
       : DEFAULT_TIMEOUT_MS;
 
   return {
@@ -122,11 +124,12 @@ const firecrawlRequest = async <TResponse>(
 ): Promise<TResponse> => {
   const config = getFirecrawlConfig();
   const url = `${config.baseUrl}${path}`;
-  const controller = new AbortController();
-  const timeout = setTimeout(
-    () => controller.abort(),
-    options.timeoutMs ?? config.timeoutMs,
+  const timeoutMs = Math.max(
+    Math.min(options.timeoutMs ?? config.timeoutMs, config.timeoutMs),
+    1,
   );
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
     const response = await fetch(url, {
@@ -163,7 +166,7 @@ const firecrawlRequest = async <TResponse>(
   } catch (error) {
     if (error instanceof Error && error.name === 'AbortError') {
       throw new Error(
-        `Firecrawl request timed out after ${options.timeoutMs ?? config.timeoutMs}ms (${path})`,
+        `Firecrawl request timed out after ${timeoutMs}ms (${path})`,
       );
     }
 
@@ -257,6 +260,7 @@ export const firecrawlScrape = async (params: {
   waitFor?: number;
   includeTags?: string[];
   excludeTags?: string[];
+  timeoutMs?: number;
 }): Promise<FirecrawlScrapeApiResponse> => {
   const config = getFirecrawlConfig();
   const formats: string[] = ['markdown'];
@@ -286,6 +290,7 @@ export const firecrawlScrape = async (params: {
   return firecrawlRequest<FirecrawlScrapeApiResponse>('/v2/scrape', {
     method: 'POST',
     body,
+    timeoutMs: params.timeoutMs,
   });
 };
 
@@ -294,6 +299,7 @@ export const firecrawlMap = async (params: {
   search?: string;
   limit?: number;
   includeSubdomains?: boolean;
+  timeoutMs?: number;
 }): Promise<FirecrawlMapApiResponse> => {
   const body: Record<string, unknown> = {
     url: normalizeTargetUrl(params.url),
@@ -311,6 +317,7 @@ export const firecrawlMap = async (params: {
   return firecrawlRequest<FirecrawlMapApiResponse>('/v2/map', {
     method: 'POST',
     body,
+    timeoutMs: params.timeoutMs,
   });
 };
 
@@ -321,6 +328,7 @@ export const firecrawlStartCrawl = async (params: {
   includePaths?: string[];
   excludePaths?: string[];
   onlyMainContent?: boolean;
+  timeoutMs?: number;
 }): Promise<FirecrawlCrawlStartResponse> => {
   const config = getFirecrawlConfig();
   const body: Record<string, unknown> = {
@@ -350,17 +358,19 @@ export const firecrawlStartCrawl = async (params: {
   return firecrawlRequest<FirecrawlCrawlStartResponse>('/v2/crawl', {
     method: 'POST',
     body,
+    timeoutMs: params.timeoutMs,
   });
 };
 
 export const firecrawlGetCrawlStatus = async (
   jobId: string,
+  timeoutMs = 20_000,
 ): Promise<FirecrawlCrawlStatusResponse> =>
   firecrawlRequest<FirecrawlCrawlStatusResponse>(
     `/v2/crawl/${encodeURIComponent(jobId)}`,
     {
       method: 'GET',
-      timeoutMs: 20_000,
+      timeoutMs,
     },
   );
 
@@ -379,6 +389,7 @@ export const firecrawlSearch = async (params: {
   query: string;
   limit?: number;
   scrapeContent?: boolean;
+  timeoutMs?: number;
 }): Promise<FirecrawlSearchApiResponse> => {
   const query = params.query.trim();
 
@@ -401,5 +412,6 @@ export const firecrawlSearch = async (params: {
   return firecrawlRequest<FirecrawlSearchApiResponse>('/v2/search', {
     method: 'POST',
     body,
+    timeoutMs: params.timeoutMs,
   });
 };

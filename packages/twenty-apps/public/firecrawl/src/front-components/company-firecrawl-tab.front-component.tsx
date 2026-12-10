@@ -14,6 +14,7 @@ import {
   sharedStyles,
   theme,
 } from 'src/front-components/styles/firecrawl-theme';
+import { executeFirecrawlAction } from 'src/front-components/utils/execute-firecrawl-action.util';
 
 type CompanyData = {
   id: string;
@@ -115,8 +116,10 @@ const CompanyFirecrawlTab = () => {
       setCompany(loadedCompany);
       setScrapes(extractWebScrapes(scrapesResp));
 
-      if (loadedCompany?.domainName?.primaryLinkUrl && !customUrl) {
-        setCustomUrl(loadedCompany.domainName.primaryLinkUrl);
+      const domainUrl = loadedCompany?.domainName?.primaryLinkUrl;
+
+      if (domainUrl) {
+        setCustomUrl((currentUrl) => currentUrl || domainUrl);
       }
     } catch {
       await enqueueSnackbar({
@@ -126,7 +129,7 @@ const CompanyFirecrawlTab = () => {
     } finally {
       setLoading(false);
     }
-  }, [companyId, customUrl]);
+  }, [companyId]);
 
   useEffect(() => {
     loadData();
@@ -140,9 +143,9 @@ const CompanyFirecrawlTab = () => {
     setRunningAction(label);
 
     try {
-      const result = await new RestApiClient().post<ActionResult>(
-        '/s/firecrawl/execute',
-        { action, params },
+      const result = await executeFirecrawlAction<ActionResult>(
+        action,
+        params,
       );
 
       await enqueueSnackbar({

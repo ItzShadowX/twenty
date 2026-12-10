@@ -2,7 +2,6 @@ import 'twenty-ui/style.css';
 
 import styled from '@emotion/styled';
 import { useState } from 'react';
-import { RestApiClient } from 'twenty-client-sdk/rest';
 import { enqueueSnackbar } from 'twenty-sdk/front-component';
 import { themeCssVariables } from 'twenty-ui/theme';
 
@@ -12,9 +11,8 @@ import {
   FirecrawlRunSection,
 } from 'src/front-components/components/firecrawl-run-section';
 import { FrontComponentThemeProvider } from 'src/front-components/components/front-component-theme-provider';
+import { executeFirecrawlAction } from 'src/front-components/utils/execute-firecrawl-action.util';
 import { type FirecrawlExecuteResponse } from 'src/front-components/types/firecrawl-execute-response.type';
-
-const EXECUTE_ROUTE = '/s/firecrawl/execute';
 
 const INITIAL_FORM: FirecrawlRunForm = {
   action: 'scrape',
@@ -93,9 +91,9 @@ export const FirecrawlWorkbench = () => {
     setOutput(null);
 
     try {
-      const result = await new RestApiClient().post<FirecrawlExecuteResponse>(
-        EXECUTE_ROUTE,
-        { action, params },
+      const result = await executeFirecrawlAction<FirecrawlExecuteResponse>(
+        action,
+        params,
       );
 
       setOutput(result);

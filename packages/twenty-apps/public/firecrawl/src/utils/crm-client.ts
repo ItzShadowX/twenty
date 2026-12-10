@@ -1,32 +1,9 @@
-import { RestApiClient, RestApiClientError } from 'twenty-client-sdk/rest';
+import { RestApiClient } from 'twenty-client-sdk/rest';
 
 import {
   type FirecrawlJobStatus,
   type FirecrawlOperation,
 } from 'src/types/firecrawl.types';
-
-// When Twenty runs behind an IP-restricted reverse proxy, logic functions
-// executing inside the server/worker containers can receive 403 on hairpin
-// calls to SERVER_URL. Fall back to the internal Compose service URL.
-const INTERNAL_TWENTY_BASE_URL = 'http://server:3000';
-
-const withInternalFallback = async <TResult>(
-  run: (client: RestApiClient) => Promise<TResult>,
-): Promise<TResult> => {
-  try {
-    return await run(new RestApiClient());
-  } catch (error) {
-    const isProxyBlocked =
-      (error instanceof RestApiClientError && error.status === 403) ||
-      (error instanceof Error && /\b403\b/.test(error.message));
-
-    if (!isProxyBlocked) {
-      throw error;
-    }
-
-    return run(new RestApiClient({ baseUrl: INTERNAL_TWENTY_BASE_URL }));
-  }
-};
 
 export type TwentyCompanyRecord = {
   id: string;
@@ -102,8 +79,8 @@ const extractSingleRecord = <TRecord>(
 export const getCompanyById = async (
   companyId: string,
 ): Promise<TwentyCompanyRecord | null> => {
-  const response = await withInternalFallback((client) =>
-    client.get<unknown>(`/rest/companies/${encodeURIComponent(companyId)}`),
+  const response = await new RestApiClient().get<unknown>(
+    `/rest/companies/${encodeURIComponent(companyId)}`,
   );
 
   return extractSingleRecord<TwentyCompanyRecord>(response, ['company']);
@@ -118,8 +95,9 @@ export const updateCompanyFirecrawlFields = async (
     xLink?: { primaryLinkUrl: string; primaryLinkLabel: string };
   },
 ): Promise<void> => {
-  await withInternalFallback((client) =>
-    client.patch(`/rest/companies/${encodeURIComponent(companyId)}`, payload),
+  await new RestApiClient().patch(
+    `/rest/companies/${encodeURIComponent(companyId)}`,
+    payload,
   );
 };
 
@@ -162,8 +140,9 @@ export const createWebScrapeRecord = async (
     payload.personId = input.personId;
   }
 
-  const response = await withInternalFallback((client) =>
-    client.post<unknown>('/rest/webScrapes', payload),
+  const response = await new RestApiClient().post<unknown>(
+    '/rest/webScrapes',
+    payload,
   );
   const created = extractSingleRecord<{ id: string }>(response, [
     'createWebScrape',
@@ -177,7 +156,8 @@ export const updateWebScrapeRecord = async (
   webScrapeId: string,
   patch: Partial<CreateWebScrapeInput>,
 ): Promise<void> => {
-  await withInternalFallback((client) =>
-    client.patch(`/rest/webScrapes/${encodeURIComponent(webScrapeId)}`, patch),
+  await new RestApiClient().patch(
+    `/rest/webScrapes/${encodeURIComponent(webScrapeId)}`,
+    patch,
   );
 };

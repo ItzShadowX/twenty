@@ -56,7 +56,7 @@ export default defineApplication({
       universalIdentifier: FIRECRAWL_VARIABLE_IDS.timeoutMs,
       label: 'Request timeout (ms)',
       description:
-        'Maximum milliseconds to wait for a single Firecrawl API call (5000-120000).',
+        'Maximum milliseconds to wait for a single Firecrawl API call (5000-50000).',
       type: FieldType.NUMBER,
       isSecret: false,
       value: 45000,

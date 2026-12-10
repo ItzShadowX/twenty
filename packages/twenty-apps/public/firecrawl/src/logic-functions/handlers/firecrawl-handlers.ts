@@ -20,6 +20,7 @@ import {
   firecrawlScrape,
   firecrawlSearch,
   firecrawlStartCrawl,
+  MAX_REQUEST_TIMEOUT_MS,
   normalizeTargetUrl,
 } from 'src/utils/firecrawl-client';
 import {
@@ -35,7 +36,19 @@ import {
 
 const MAX_RETURNED_MARKDOWN = 25_000;
 const CRAWL_POLL_INTERVAL_MS = 2_000;
-const CRAWL_MAX_WAIT_MS = 45_000;
+const CRAWL_START_TIMEOUT_MS = 15_000;
+const CRAWL_STATUS_TIMEOUT_MS = 10_000;
+const ENRICH_MAP_TIMEOUT_MS = 15_000;
+const MIN_SUBPAGE_BUDGET_MS = 8_000;
+
+// Remaining Firecrawl time for one run, leaving room to save the result before
+// the 60s logic function timeout.
+const createRunBudget = () => {
+  const endsAt = Date.now() + MAX_REQUEST_TIMEOUT_MS;
+
+  return (capMs: number = MAX_REQUEST_TIMEOUT_MS) =>
+    Math.min(Math.max(endsAt - Date.now(), 0), capMs);
+};
 
 const sleep = (ms: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, ms));
@@ -211,6 +224,7 @@ export const handleMap = async (input: MapInput) => {
 export const handleCrawl = async (input: CrawlInput) => {
   try {
     const targetUrl = normalizeTargetUrl(input.url);
+    const remainingMs = createRunBudget();
     const startResponse = await firecrawlStartCrawl({
       url: targetUrl,
       limit: input.limit,
@@ -218,6 +232,7 @@ export const handleCrawl = async (input: CrawlInput) => {
       includePaths: input.includePaths,
       excludePaths: input.excludePaths,
       onlyMainContent: input.onlyMainContent,
+      timeoutMs: remainingMs(CRAWL_START_TIMEOUT_MS),
     });
 
     if (!startResponse.success || !startResponse.id) {
@@ -245,11 +260,18 @@ export const handleCrawl = async (input: CrawlInput) => {
     let completed = 0;
 
     if (shouldWait) {
-      const deadline = Date.now() + CRAWL_MAX_WAIT_MS;
-
-      while (Date.now() < deadline) {
+      // A job still running when the budget ends is saved as RUNNING with its
+      // jobId, so firecrawl_crawl_status can finish it later.
+      while (remainingMs() > CRAWL_POLL_INTERVAL_MS + 1_000) {
         await sleep(CRAWL_POLL_INTERVAL_MS);
-        const statusResp = await firecrawlGetCrawlStatus(jobId);
+        const statusResp = await firecrawlGetCrawlStatus(
+          jobId,
+          remainingMs(CRAWL_STATUS_TIMEOUT_MS),
+        ).catch(() => null);
+
+        if (statusResp === null) {
+          break;
+        }
 
         finalStatus = statusResp.status ?? 'scraping';
         total = statusResp.total ?? 0;
@@ -541,10 +563,12 @@ export const handleEnrichCompany = async (input: EnrichCompanyInput) => {
     }
 
     const homepageUrl = normalizeTargetUrl(rawDomain);
+    const remainingMs = createRunBudget();
     const homeScrape = await firecrawlScrape({
       url: homepageUrl,
       onlyMainContent: true,
       includeLinks: true,
+      timeoutMs: remainingMs(),
     });
 
     if (!homeScrape.success || !homeScrape.data) {
@@ -573,11 +597,12 @@ export const handleEnrichCompany = async (input: EnrichCompanyInput) => {
         ? 0
         : Math.min(Math.max(input.maxPages ?? 1, 0), 3);
 
-    if (maxExtraPages > 0) {
+    if (maxExtraPages > 0 && remainingMs() > MIN_SUBPAGE_BUDGET_MS) {
       const mapResp = await firecrawlMap({
         url: homepageUrl,
         search: 'about pricing product contact',
         limit: 15,
+        timeoutMs: remainingMs(ENRICH_MAP_TIMEOUT_MS),
       }).catch(() => null);
 
       const candidateUrls = normalizeMapLinks(mapResp?.links)
@@ -594,11 +619,16 @@ export const handleEnrichCompany = async (input: EnrichCompanyInput) => {
         .slice(0, maxExtraPages);
 
       for (const candidateUrl of candidateUrls) {
+        if (remainingMs() < MIN_SUBPAGE_BUDGET_MS) {
+          break;
+        }
+
         allLinks.push(candidateUrl);
         const subScrape = await firecrawlScrape({
           url: candidateUrl,
           onlyMainContent: true,
           includeLinks: true,
+          timeoutMs: remainingMs(),
         }).catch(() => null);
 
         if (subScrape?.success && subScrape.data?.markdown) {

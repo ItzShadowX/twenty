@@ -32,4 +32,6 @@ Other variables, under **Settings → Applications → Firecrawl**:
 
 - `FIRECRAWL_ONLY_MAIN_CONTENT` (default: `true`)
 - `FIRECRAWL_DEFAULT_CRAWL_LIMIT` (default: `10`)
-- `FIRECRAWL_TIMEOUT_MS` (default: `45000`)
+- `FIRECRAWL_TIMEOUT_MS` (default: `45000`, max `50000` so each run can save its result within the 60s function limit)
+
+The app saves results through Twenty's REST API. If your public URL is behind a proxy that blocks requests from the server itself (for example an IP allowlist), set `SERVER_INTERNAL_URL` on the Twenty server (for example `http://server:3000` in Docker Compose) so app functions call Twenty directly.
