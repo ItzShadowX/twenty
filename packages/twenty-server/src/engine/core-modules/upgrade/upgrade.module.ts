@@ -7,6 +7,7 @@ import { WorkspaceCommandProviderModule } from 'src/database/commands/upgrade-ve
 import { MetricsModule } from 'src/engine/core-modules/metrics/metrics.module';
 import { InstanceCommandRunnerService } from 'src/engine/core-modules/upgrade/services/instance-command-runner.service';
 import { UpgradeSequenceRunnerService } from 'src/engine/core-modules/upgrade/services/upgrade-sequence-runner.service';
+import { UpgradeVerificationService } from 'src/engine/core-modules/upgrade/services/upgrade-verification.service';
 import { WorkspaceCommandRunnerService } from 'src/engine/core-modules/upgrade/services/workspace-command-runner.service';
 import { UpgradeGaugeService } from 'src/engine/core-modules/upgrade/upgrade-gauge.service';
 import { UpgradeStatusModule } from 'src/engine/core-modules/upgrade/upgrade-status.module';
@@ -29,11 +30,13 @@ import { WorkspaceVersionModule } from 'src/engine/workspace-manager/workspace-v
     UpgradeAwareEntityMetadataAdapter,
     UpgradeSequenceRunnerService,
     UpgradeGaugeService,
+    UpgradeVerificationService,
   ],
   exports: [
     UpgradeStatusModule,
     InstanceCommandRunnerService,
     UpgradeSequenceRunnerService,
+    UpgradeVerificationService,
   ],
 })
 export class UpgradeModule {}
