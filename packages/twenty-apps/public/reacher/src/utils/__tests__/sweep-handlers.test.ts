@@ -13,13 +13,10 @@ const LEAD_TARGET: VerificationTarget = {
   objectNamePlural: 'leads',
   objectMetadataId: 'object-1',
   labelPlural: 'Leads',
-  emailFields: [
-    { name: 'workEmail', label: 'Work email' },
-    { name: 'personalEmail', label: 'Personal email' },
-  ],
+  emailFieldName: 'workEmail',
   isBuiltIn: false,
+  isEnabled: true,
   provisionedFieldIds: [],
-  isActive: true,
 };
 
 const SINCE = '2026-12-10T12:00:00.000Z';
@@ -67,17 +64,26 @@ describe('selectChangedRecordCandidates', () => {
     expect(select(changedEmail, { verifyOnEmailChange: false })).toEqual([]);
   });
 
-  it('queues a record when an address is added in another email field', () => {
-    expect(
-      select(lead({ personalEmail: { primaryEmail: 'jane@home.com' } })),
-    ).toEqual(['l1']);
+  it('queues a record when an additional address is added', () => {
+    const withAdditional = {
+      primaryEmail: 'jane@acme.com',
+      additionalEmails: ['jane@home.com'],
+    };
+
+    expect(select(lead({ workEmail: withAdditional }))).toEqual(['l1']);
     expect(
       select(
         lead({
-          personalEmail: { primaryEmail: 'jane@home.com' },
+          workEmail: withAdditional,
           reacherCheckedEmail: 'jane@acme.com, jane@home.com',
         }),
       ),
+    ).toEqual([]);
+  });
+
+  it('ignores email fields other than the verified one', () => {
+    expect(
+      select(lead({ personalEmail: { primaryEmail: 'jane@home.com' } })),
     ).toEqual([]);
   });
 
@@ -110,7 +116,7 @@ describe('buildSweepFilter', () => {
         includeNeverChecked: false,
       }),
     ).toBe(
-      'and(or(workEmail.primaryEmail[neq]:"",personalEmail.primaryEmail[neq]:""),or(' +
+      'and(workEmail.primaryEmail[neq]:"",or(' +
         'and(reacherStatus[eq]:PENDING,updatedAt[lt]:"2026-12-10T11:00:00.000Z"),' +
         'and(reacherStatus[eq]:ERROR,reacherLastCheckedAt[lt]:"2026-12-09T12:00:00.000Z"),' +
         'and(reacherStatus[in]:["SAFE","RISKY","INVALID","UNKNOWN"],reacherLastCheckedAt[lt]:"2026-09-11T12:00:00.000Z")))',

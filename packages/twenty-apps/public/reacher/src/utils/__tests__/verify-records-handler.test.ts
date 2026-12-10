@@ -59,13 +59,13 @@ describe('verifyRecords', () => {
     });
   });
 
-  it('explains why an object cannot be verified', async () => {
+  it('explains that the object is not turned on', async () => {
     await expect(
       run({ objectNameSingular: 'lead', recordIds: ['l1'] }, false),
     ).resolves.toMatchObject({
       success: false,
       message:
-        'Email verification is not available for lead: it has no email field, or setting it up failed. See Settings > Reacher.',
+        'Email verification is not turned on for lead. Turn it on in Settings > Reacher.',
     });
   });
 

@@ -6,27 +6,9 @@ import {
 
 import { type VerificationRecord } from 'src/types/verification.types';
 
-// Behind an IP-restricted proxy, calls from the worker container to SERVER_URL
-// can get 403; the internal Compose service URL avoids that hairpin.
-const INTERNAL_TWENTY_BASE_URL = 'http://server:3000';
-
-const isProxyBlocked = (error: unknown) =>
-  (error instanceof RestApiClientError && error.status === 403) ||
-  (error instanceof Error && /\b403\b/.test(error.message));
-
-const withInternalFallback = async <TResult>(
+const withClient = <TResult>(
   run: (client: RestApiClient) => Promise<TResult>,
-): Promise<TResult> => {
-  try {
-    return await run(new RestApiClient());
-  } catch (error) {
-    if (!isProxyBlocked(error)) {
-      throw error;
-    }
-
-    return run(new RestApiClient({ baseUrl: INTERNAL_TWENTY_BASE_URL }));
-  }
-};
+): Promise<TResult> => run(new RestApiClient());
 
 export const isNotFoundError = (error: unknown) =>
   error instanceof RestApiClientError && error.status === 404;
@@ -60,7 +42,7 @@ export const getRecord = async ({
   recordId: string;
 }): Promise<VerificationRecord | null> => {
   try {
-    const response = await withInternalFallback((client) =>
+    const response = await withClient((client) =>
       client.get<unknown>(
         `/rest/${objectNamePlural}/${encodeURIComponent(recordId)}`,
         { query: { depth: 0 } },
@@ -104,7 +86,7 @@ export const findRecordsPage = async ({
     ...(startingAfter === undefined ? {} : { starting_after: startingAfter }),
   };
 
-  const response = await withInternalFallback((client) =>
+  const response = await withClient((client) =>
     client.get<{
       data?: Record<string, unknown>;
       pageInfo?: { hasNextPage?: boolean; endCursor?: string | null };
@@ -133,7 +115,7 @@ export const updateRecord = async ({
   recordId: string;
   data: Record<string, unknown>;
 }): Promise<void> => {
-  await withInternalFallback((client) =>
+  await withClient((client) =>
     client.patch(
       `/rest/${objectNamePlural}/${encodeURIComponent(recordId)}`,
       data,
@@ -155,7 +137,7 @@ export const updateRecords = async ({
     return;
   }
 
-  await withInternalFallback((client) =>
+  await withClient((client) =>
     client.patch(`/rest/${objectNamePlural}`, data, {
       query: { filter: buildIdInFilter(recordIds), depth: 0 },
     }),

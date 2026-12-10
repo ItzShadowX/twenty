@@ -8,7 +8,7 @@ import { handlePersonCreated } from 'src/logic-functions/handlers/person-event-h
 
 export default defineLogicFunction({
   universalIdentifier: LOGIC_FUNCTION_IDS.onPersonCreated,
-  name: 'reacher_on_person_created',
+  name: 'reacher-on-person-created',
   description:
     'Queues an email verification for new People when "Verify new records" is on.',
   timeoutSeconds: 30,

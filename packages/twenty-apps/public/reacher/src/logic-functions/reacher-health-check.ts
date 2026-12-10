@@ -6,7 +6,7 @@ import { getReacherConfig } from 'src/utils/get-reacher-config';
 
 export default defineHealthCheck({
   universalIdentifier: LOGIC_FUNCTION_IDS.healthCheck,
-  name: 'reacher_health_check',
+  name: 'reacher-health-check',
   description: 'Checks that the configured Reacher instance answers and accepts the secret.',
   timeoutSeconds: 15,
   handler: async () => {

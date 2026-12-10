@@ -12,7 +12,7 @@ vi.mock('src/utils/target-registry', async (importOriginal) => {
 
   return {
     ...original,
-    findActiveTarget: vi.fn().mockResolvedValue(original.PERSON_TARGET),
+    findEnabledTarget: vi.fn().mockResolvedValue(original.PERSON_TARGET),
   };
 });
 
@@ -38,7 +38,7 @@ import { DEFAULT_REACHER_CONFIG } from 'src/utils/get-reacher-config';
 import { checkEmailWithReacher } from 'src/utils/reacher-client';
 import { ReacherRequestError } from 'src/utils/reacher-request-error';
 import { getRecord, updateRecord } from 'src/utils/record-client';
-import { findActiveTarget } from 'src/utils/target-registry';
+import { findEnabledTarget } from 'src/utils/target-registry';
 import {
   getAuthPausedUntil,
   getCachedVerification,
@@ -239,11 +239,11 @@ describe('verifyRecordEmail', () => {
   });
 
   it('skips objects whose verification was turned off', async () => {
-    vi.mocked(findActiveTarget).mockResolvedValueOnce(null);
+    vi.mocked(findEnabledTarget).mockResolvedValueOnce(null);
 
     await expect(run()).resolves.toEqual({
       outcome: 'skipped',
-      reason: 'no-target',
+      reason: 'target-disabled',
     });
     expect(getRecord).not.toHaveBeenCalled();
   });

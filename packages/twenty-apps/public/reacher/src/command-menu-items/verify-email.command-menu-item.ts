@@ -7,8 +7,9 @@ import {
 
 import { UI_IDS } from 'src/constants/universal-identifiers';
 
-// Checked against fields rather than object names, since custom objects get
-// verification at runtime as soon as they have an email field.
+// Shown where the verification fields exist: People, plus the custom objects
+// turned on in Settings, whose identifiers are unknown at build time.
+// The expression is compiled from source text, so the field name is a literal.
 export default defineCommandMenuItem({
   universalIdentifier: UI_IDS.verifyCommandMenuItem,
   label: 'Verify email',
@@ -17,6 +18,10 @@ export default defineCommandMenuItem({
   availabilityType: 'RECORD_SELECTION',
   conditionalAvailabilityExpression:
     !isSelectAll &&
-    someEquals(objectMetadataItem.readableFields, 'type', 'EMAILS'),
+    someEquals(
+      objectMetadataItem.readableFields,
+      'name',
+      'reacherStatus',
+    ),
   frontComponentUniversalIdentifier: UI_IDS.verifyCommandFrontComponent,
 });

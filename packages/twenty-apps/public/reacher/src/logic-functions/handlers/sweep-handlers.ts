@@ -30,8 +30,11 @@ import {
   getSweepCursor,
   setSweepCursor,
 } from 'src/utils/sweep-cursor';
-import { syncVerificationTargets } from 'src/utils/sync-verification-targets';
-import { getActiveTargets, getEmailFieldNames } from 'src/utils/target-registry';
+import {
+  getCustomTargets,
+  getEmailFieldNames,
+  getEnabledTargets,
+} from 'src/utils/target-registry';
 import {
   getRemainingDailyBudget,
   msUntilNextUtcDay,
@@ -92,7 +95,7 @@ export const handleReverifySweep = async ({
       ? Math.max(config.reverifyAfterDays, config.freshnessDays)
       : 0;
 
-  for (const target of await getActiveTargets()) {
+  for (const target of await getEnabledTargets()) {
     const limit = Math.min(MAX_JOBS_PER_ENQUEUE, allowance);
 
     if (limit <= 0) {
@@ -129,8 +132,8 @@ export const handleReverifySweep = async ({
   return { results };
 };
 
-// Event triggers can't watch objects or fields created after the build, so
-// changes are found by polling updatedAt instead.
+// Event triggers can't watch objects created after the build, so changes on
+// custom objects are found by polling updatedAt instead.
 export const selectChangedRecordCandidates = ({
   records,
   target,
@@ -166,7 +169,7 @@ export const selectChangedRecordCandidates = ({
     return config.verifyOnEmailChange ? [toCandidate(record, target)] : [];
   });
 
-const sweepChangedRecords = async ({
+const sweepCustomTarget = async ({
   target,
   config,
   now,
@@ -245,27 +248,23 @@ const sweepChangedRecords = async ({
   return { ...result, hasMore: true };
 };
 
-export const handleChangedRecordsSweep = async (
+export const handleCustomObjectSweep = async (
   payload: { objectNameSingular?: string } = {},
   {
     config = getReacherConfig(),
     now = Date.now(),
   }: { config?: ReacherConfig; now?: number } = {},
 ): Promise<{ results: TargetSweepResult[] }> => {
-  // Follow-up pages skip the sync; the first run of the cycle already did it.
-  if (!isNonEmptyString(payload?.objectNameSingular)) {
-    await syncVerificationTargets({ now });
-  }
-
-  const targets = (await getActiveTargets()).filter(
+  const targets = (await getCustomTargets()).filter(
     (target) =>
-      !isNonEmptyString(payload?.objectNameSingular) ||
-      target.objectNameSingular === payload.objectNameSingular,
+      target.isEnabled &&
+      (!isNonEmptyString(payload?.objectNameSingular) ||
+        target.objectNameSingular === payload.objectNameSingular),
   );
   const results: TargetSweepResult[] = [];
 
   for (const target of targets) {
-    const { hasMore, ...result } = await sweepChangedRecords({
+    const { hasMore, ...result } = await sweepCustomTarget({
       target,
       config,
       now,

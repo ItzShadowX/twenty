@@ -98,6 +98,7 @@ const buildCreateFieldInput = (
     icon: definition.icon,
     type: definition.type,
     isNullable: true,
+    isAuditLogged: false,
     // The generated client types JSON scalars as objects; options is an array.
     ...(definition.type === 'SELECT'
       ? {

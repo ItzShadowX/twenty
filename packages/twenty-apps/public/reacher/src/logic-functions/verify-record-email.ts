@@ -8,7 +8,7 @@ import {
 
 export default defineLogicFunction({
   universalIdentifier: LOGIC_FUNCTION_IDS.verifyRecordEmail,
-  name: 'reacher_verify_record_email',
+  name: 'reacher-verify-record-email',
   description:
     'Queued worker that verifies the email of one record with Reacher and saves the result on it.',
   timeoutSeconds: 90,

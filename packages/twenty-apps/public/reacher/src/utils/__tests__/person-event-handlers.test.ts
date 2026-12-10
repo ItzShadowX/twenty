@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type * as TargetRegistryModule from 'src/utils/target-registry';
 
 vi.mock('src/utils/enqueue-verifications', () => ({
   enqueueVerifications: vi.fn(async ({ candidates }) => ({
@@ -7,16 +6,6 @@ vi.mock('src/utils/enqueue-verifications', () => ({
     skipped: 0,
   })),
 }));
-
-vi.mock('src/utils/target-registry', async (importOriginal) => {
-  const original =
-    await importOriginal<typeof TargetRegistryModule>();
-
-  return {
-    ...original,
-    getPersonTarget: vi.fn().mockResolvedValue(original.PERSON_TARGET),
-  };
-});
 
 vi.mock('src/utils/record-client', () => ({
   updateRecords: vi.fn().mockResolvedValue(undefined),

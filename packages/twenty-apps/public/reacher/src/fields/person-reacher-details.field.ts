@@ -19,4 +19,5 @@ export default defineField({
   description: FIELD.description,
   icon: FIELD.icon,
   isNullable: true,
+  isAuditLogged: false,
 });

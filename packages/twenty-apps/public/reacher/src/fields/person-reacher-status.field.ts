@@ -25,6 +25,7 @@ export default defineField({
   description: FIELD.description,
   icon: FIELD.icon,
   isNullable: true,
+  isAuditLogged: false,
   options: VERIFICATION_STATUS_OPTIONS.map((option) => ({
     id: PERSON_STATUS_OPTION_IDS[option.value],
     ...option,

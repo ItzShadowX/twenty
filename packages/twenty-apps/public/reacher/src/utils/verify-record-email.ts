@@ -20,7 +20,7 @@ import { checkEmailWithReacher } from 'src/utils/reacher-client';
 import { ReacherRequestError } from 'src/utils/reacher-request-error';
 import { getRecord, updateRecord } from 'src/utils/record-client';
 import { DAY_MS, shouldVerify } from 'src/utils/should-verify';
-import { findActiveTarget, getEmailFieldNames } from 'src/utils/target-registry';
+import { findEnabledTarget, getEmailFieldNames } from 'src/utils/target-registry';
 import {
   getAuthPausedUntil,
   getCachedVerification,
@@ -140,10 +140,10 @@ export const verifyRecordEmail = async ({
   canRetry: boolean;
   now?: () => number;
 }): Promise<VerifyRecordOutcome> => {
-  const target = await findActiveTarget(payload.objectNameSingular);
+  const target = await findEnabledTarget(payload.objectNameSingular);
 
   if (target === null) {
-    return { outcome: 'skipped', reason: 'no-target' };
+    return { outcome: 'skipped', reason: 'target-disabled' };
   }
 
   const emailFieldNames = getEmailFieldNames(target);

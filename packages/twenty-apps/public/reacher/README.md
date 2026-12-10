@@ -1,6 +1,6 @@
 # Reacher for Twenty
 
-Verifies email addresses on People and on every custom object with an email field, using [Reacher](https://reacher.email). All addresses on a record are checked: the primary and additional emails of every email field. The record gets the worst status among them (Safe, Risky, Invalid, Unknown), a reason naming the problem addresses, the Reacher result per address and the time of the check.
+Verifies email addresses on People, and on other objects you turn on, using [Reacher](https://reacher.email). Each object has one verified email field. Its primary and additional addresses are all checked, and the record gets the worst status among them (Safe, Risky, Invalid, Unknown), a reason naming the problem addresses, the Reacher result per address and the time of the check.
 
 Results are informational. The app never edits, merges, deletes or unsubscribes anything based on a verdict. Use the "Emails needing attention" view, filters or your own workflows to act on them.
 
@@ -8,9 +8,9 @@ Results are informational. The app never edits, merges, deletes or unsubscribes 
 
 - **Fields on People**: `reacherStatus`, `reacherReason`, `reacherDetails`, `reacherCheckedEmail`, `reacherLastCheckedAt`, `reacherIsCatchAll`, `reacherIsDisposable`, `reacherIsRoleAccount`.
 - **"Emails needing attention" view** on People: Risky, Invalid and Error records, oldest checks first.
-- **"Verify email" command** on any selected records (up to 1000 at a time). Manual checks always call Reacher again.
+- **"Verify email" command** on selected records of objects that have the verification fields (up to 1000 at a time). Manual checks always call Reacher again.
 - **AI tool and workflow action** "Reacher: Verify email", for a single address or a record.
-- **Settings > Reacher > Connection**: Reacher URL and secret, a connection test, and the objects being verified with their email fields.
+- **Settings > Reacher > Connection**: Reacher URL and secret, a connection test, and a switch per object with an email field.
 - **Health check** against `GET /version`.
 
 Statuses `Pending` and `Error` are app states: queued, or Reacher could not be reached. Records in Error are retried after a day.
@@ -35,19 +35,23 @@ Set these under Settings > Applications > Reacher. The URL and secret can also b
 
 Automatic verification is off by default. Test the connection and try the command on a few records before turning it on.
 
-## Custom objects
+## Other objects
 
-Every non-system object with an email field is covered, with no per-object switch. The triggers above still decide when records are checked:
+People are always covered, through fields the app declares on the standard object. Any other object with an email field can be turned on under Settings > Reacher:
 
-- A sweep every five minutes creates the eight fields on objects that lack them, through the metadata API. This is why the app role has the Data model permission. Opening Settings or running "Verify email" on a new object sets it up right away.
-- The same sweep picks up created and changed records on all objects, including email fields added to People. Changes to the standard People emails are picked up immediately by event triggers.
-- Those fields belong to the workspace, not the app. The uninstall step tries to remove them, including on objects that have since lost their email fields.
+- Pick the email field to verify when the object has several. Only that field is checked.
+- Turning an object on creates the eight fields on it through the metadata API. Their identifiers are not known when the app is built, which is why the app role has the Data model permission. Fields that already exist are reused.
+- Changes on those objects are picked up by a sweep every five minutes, using the same triggers as People. People changes are picked up immediately by event triggers.
+- Turning an object off stops verification and keeps the fields and their values. "Remove fields" deletes them afterwards. The uninstall step also tries to remove them, but it is best effort and does not run in dev mode.
+- The fields are not audit logged, so automatic checks do not flood the record timeline.
+
+To verify an address that lives somewhere else, use the "Reacher: Verify email" workflow action and store the result yourself.
 
 ## Avoiding duplicate checks
 
 - A record is skipped when the same set of addresses was checked within `REACHER_FRESHNESS_DAYS`.
 - Results are cached per address, so the same email on several records is checked once.
-- Automatic jobs for the same record and address within ten minutes are merged.
+- Automatic jobs for the same record and addresses within ten minutes are merged.
 - The worker re-reads the record before saving and drops results for an address that has since changed.
 
 ## Self-hosting Reacher

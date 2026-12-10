@@ -62,13 +62,11 @@ export type VerificationTarget = {
   objectNamePlural: string;
   objectMetadataId?: string;
   labelPlural: string;
-  emailFields: EmailFieldSummary[];
+  emailFieldName: string;
   isBuiltIn: boolean;
+  isEnabled: boolean;
+  // Fields created at runtime on custom objects, removed again on uninstall.
   provisionedFieldIds: string[];
-  // Still set after the object loses its email fields, so uninstall can clean up.
-  isActive: boolean;
-  setupError?: string;
-  isSetupPending?: boolean;
 };
 
 export type VerificationRecord = {
@@ -96,7 +94,7 @@ export type VerifyRecordOutcome =
         | 'email-changed'
         | 'no-email'
         | 'fresh'
-        | 'no-target';
+        | 'target-disabled';
     }
   | { outcome: 'deferred'; reason: 'daily-limit'; delayMs: number }
   | { outcome: 'failed'; status: 'ERROR'; reason: string };
@@ -128,7 +126,8 @@ export type ObjectVerificationSummary = {
   objectNameSingular: string;
   labelPlural: string;
   emailFields: EmailFieldSummary[];
+  emailFieldName?: string;
   isBuiltIn: boolean;
-  setupError?: string;
-  isSetupPending?: boolean;
+  isEnabled: boolean;
+  hasProvisionedFields: boolean;
 };

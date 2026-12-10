@@ -5,7 +5,7 @@ import { handleReverifySweep } from 'src/logic-functions/handlers/sweep-handlers
 
 export default defineLogicFunction({
   universalIdentifier: LOGIC_FUNCTION_IDS.reverifySweep,
-  name: 'reacher_reverify_sweep',
+  name: 'reacher-reverify-sweep',
   description:
     'Hourly: retries stuck and failed verifications, re-verifies old results, and verifies never-checked records when backfill is on.',
   timeoutSeconds: 120,

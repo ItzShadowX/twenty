@@ -16,16 +16,24 @@ const StyledMessage = styled.div`
 type ReacherObjectsSectionProps = {
   objects: ObjectVerificationSummary[] | null;
   error: string | null;
+  busyObjectName: string | null;
+  onEnable: (object: ObjectVerificationSummary, emailFieldName: string) => void;
+  onDisable: (object: ObjectVerificationSummary) => void;
+  onRemoveFields: (object: ObjectVerificationSummary) => void;
 };
 
 export const ReacherObjectsSection = ({
   objects,
   error,
+  busyObjectName,
+  onEnable,
+  onDisable,
+  onRemoveFields,
 }: ReacherObjectsSectionProps) => (
   <Section.Root>
     <Section.Header
       title="Objects"
-      description="Every object with an email field is verified, across all of its email addresses. New objects get the verification fields within five minutes."
+      description="People are always covered. Turning on another object adds the verification fields to it and checks one email field. Turning it off keeps the fields and their values."
     />
     <Card.Root fullWidth>
       {objects === null && error === null && (
@@ -41,7 +49,11 @@ export const ReacherObjectsSection = ({
         <ReacherObjectRow
           key={object.objectNameSingular}
           object={object}
+          isBusy={busyObjectName === object.objectNameSingular}
           divider={index < objects.length - 1}
+          onEnable={(emailFieldName) => onEnable(object, emailFieldName)}
+          onDisable={() => onDisable(object)}
+          onRemoveFields={() => onRemoveFields(object)}
         />
       ))}
     </Card.Root>

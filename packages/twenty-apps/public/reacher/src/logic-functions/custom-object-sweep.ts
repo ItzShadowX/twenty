@@ -1,16 +1,16 @@
 import { defineLogicFunction } from 'twenty-sdk/define';
 
 import { LOGIC_FUNCTION_IDS } from 'src/constants/universal-identifiers';
-import { handleChangedRecordsSweep } from 'src/logic-functions/handlers/sweep-handlers';
+import { handleCustomObjectSweep } from 'src/logic-functions/handlers/sweep-handlers';
 
 export default defineLogicFunction({
   universalIdentifier: LOGIC_FUNCTION_IDS.customObjectSweep,
-  name: 'reacher_changed_records_sweep',
+  name: 'reacher-custom-object-sweep',
   description:
-    'Every 5 minutes: sets up verification on objects with email fields, then queues new and changed records.',
+    'Every 5 minutes: queues new and changed records on custom objects with email verification turned on.',
   timeoutSeconds: 300,
   retryLimit: 0,
   handler: (payload: { objectNameSingular?: string }) =>
-    handleChangedRecordsSweep(payload),
+    handleCustomObjectSweep(payload),
   cronTriggerSettings: { pattern: '*/5 * * * *', spreadMs: 2 * 60 * 1000 },
 });

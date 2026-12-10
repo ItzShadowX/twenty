@@ -29,7 +29,7 @@ const handler = async (event: RoutePayload): Promise<Response> => {
 
 export default defineLogicFunction({
   universalIdentifier: LOGIC_FUNCTION_IDS.settingsRoute,
-  name: 'reacher_settings_route',
+  name: 'reacher-settings-route',
   description:
     'Backs the Reacher settings page: connection check and turning verification on or off for custom objects.',
   timeoutSeconds: 120,

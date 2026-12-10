@@ -35,7 +35,7 @@ const verifyEmailInputSchema = {
 
 export default defineLogicFunction({
   universalIdentifier: LOGIC_FUNCTION_IDS.verifyEmailTool,
-  name: 'reacher_verify_email',
+  name: 'reacher-verify-email',
   description:
     'Verify an email address with Reacher. Pass an email to only get the verdict, or a recordId to verify and save the result on that record.',
   timeoutSeconds: 90,

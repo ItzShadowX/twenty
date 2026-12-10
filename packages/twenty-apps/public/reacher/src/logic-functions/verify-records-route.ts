@@ -30,7 +30,7 @@ const handler = async (event: RoutePayload): Promise<Response> => {
 
 export default defineLogicFunction({
   universalIdentifier: LOGIC_FUNCTION_IDS.verifyRecordsRoute,
-  name: 'reacher_verify_records_route',
+  name: 'reacher-verify-records-route',
   description:
     'Queues email verifications for the selected records. Used by the "Verify email" command.',
   timeoutSeconds: 60,

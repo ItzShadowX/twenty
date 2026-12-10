@@ -4,7 +4,7 @@ export const VERIFICATION_FIELDS = {
   status: {
     name: 'reacherStatus',
     label: 'Email Status',
-    description: 'Worst Reacher result across all email addresses on the record.',
+    description: 'Worst Reacher result across the addresses in the verified email field.',
     icon: 'IconMailCheck',
     type: 'SELECT',
   },
@@ -39,21 +39,21 @@ export const VERIFICATION_FIELDS = {
   isCatchAll: {
     name: 'reacherIsCatchAll',
     label: 'Catch-all Domain',
-    description: 'An email domain on the record accepts mail for any address.',
+    description: 'A verified email domain accepts mail for any address.',
     icon: 'IconInbox',
     type: 'BOOLEAN',
   },
   isDisposable: {
     name: 'reacherIsDisposable',
     label: 'Disposable Email',
-    description: 'An email address on the record belongs to a disposable email provider.',
+    description: 'A verified address belongs to a disposable email provider.',
     icon: 'IconTrash',
     type: 'BOOLEAN',
   },
   isRoleAccount: {
     name: 'reacherIsRoleAccount',
     label: 'Role Account',
-    description: 'An email address on the record is a role account, such as info@ or sales@.',
+    description: 'A verified address is a role account, such as info@ or sales@.',
     icon: 'IconUsersGroup',
     type: 'BOOLEAN',
   },

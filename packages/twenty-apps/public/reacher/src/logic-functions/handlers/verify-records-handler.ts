@@ -10,8 +10,7 @@ import {
 } from 'src/utils/enqueue-verifications';
 import { readEmailAddresses } from 'src/utils/normalize-email';
 import { buildIdInFilter, findRecords } from 'src/utils/record-client';
-import { syncVerificationTargets } from 'src/utils/sync-verification-targets';
-import { findActiveTarget, getEmailFieldNames } from 'src/utils/target-registry';
+import { findEnabledTarget, getEmailFieldNames } from 'src/utils/target-registry';
 
 export const MAX_RECORDS_PER_REQUEST = 1000;
 
@@ -24,22 +23,6 @@ export type VerifyRecordsInput = {
 export type VerifyRecordsResult =
   | { success: true; queued: number; skipped: number; message: string }
   | { success: false; status: number; message: string };
-
-// An object that got its email field in the last few minutes is not set up
-// until the next sweep, so the first request sets it up itself.
-const findOrSetUpTarget = async (
-  objectNameSingular: string,
-): Promise<VerificationTarget | null> => {
-  const target = await findActiveTarget(objectNameSingular);
-
-  if (target !== null) {
-    return target;
-  }
-
-  await syncVerificationTargets();
-
-  return findActiveTarget(objectNameSingular);
-};
 
 const describeResult = (queued: number, skipped: number): string => {
   if (queued === 0) {
@@ -57,7 +40,7 @@ const describeResult = (queued: number, skipped: number): string => {
 export const verifyRecords = async ({
   input,
   config,
-  findTarget = findOrSetUpTarget,
+  findTarget = findEnabledTarget,
 }: {
   input: VerifyRecordsInput;
   config: ReacherConfig;
@@ -91,7 +74,7 @@ export const verifyRecords = async ({
     return {
       success: false,
       status: 400,
-      message: `Email verification is not available for ${objectNameSingular}: it has no email field, or setting it up failed. See Settings > Reacher.`,
+      message: `Email verification is not turned on for ${objectNameSingular}. Turn it on in Settings > Reacher.`,
     };
   }
 

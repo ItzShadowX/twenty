@@ -14,7 +14,7 @@ import { buildErrorResult } from 'src/utils/map-reacher-response';
 import { readEmailAddresses, toEmailFingerprint } from 'src/utils/normalize-email';
 import { ReacherRequestError } from 'src/utils/reacher-request-error';
 import { getRecord, updateRecord } from 'src/utils/record-client';
-import { findActiveTarget, getEmailFieldNames } from 'src/utils/target-registry';
+import { findEnabledTarget, getEmailFieldNames } from 'src/utils/target-registry';
 import { verifyRecordEmail } from 'src/utils/verify-record-email';
 
 export const handleVerifyRecordJob = async (
@@ -42,7 +42,7 @@ export const handleVerifyRecordJobFailure = async ({
   payload,
   error,
 }: LogicFunctionJobFailure<VerifyRecordJobPayload>): Promise<void> => {
-  const target = await findActiveTarget(payload.objectNameSingular);
+  const target = await findEnabledTarget(payload.objectNameSingular);
 
   if (target === null) {
     return;

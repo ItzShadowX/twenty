@@ -10,7 +10,7 @@ const PERSON = STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS.person;
 
 export default defineLogicFunction({
   universalIdentifier: LOGIC_FUNCTION_IDS.onPersonEmailUpdated,
-  name: 'reacher_on_person_email_updated',
+  name: 'reacher-on-person-email-updated',
   description:
     'Queues an email verification when the primary email of a Person changes and "Verify changed emails" is on.',
   timeoutSeconds: 30,

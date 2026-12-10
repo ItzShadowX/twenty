@@ -17,7 +17,7 @@ import {
   toEmailFingerprint,
 } from 'src/utils/normalize-email';
 import { updateRecords } from 'src/utils/record-client';
-import { getEmailFieldNames, getPersonTarget } from 'src/utils/target-registry';
+import { getEmailFieldNames, PERSON_TARGET } from 'src/utils/target-registry';
 
 type PersonCreatedBatch = DatabaseEventBatchPayload<
   ObjectRecordCreateEvent<VerificationRecord>
@@ -38,7 +38,7 @@ export const handlePersonCreated = async (
     return NOTHING_QUEUED;
   }
 
-  const target = await getPersonTarget();
+  const target = PERSON_TARGET;
   const emailFieldNames = getEmailFieldNames(target);
 
   return enqueueVerifications({
@@ -61,7 +61,7 @@ export const handlePersonEmailUpdated = async (
     return { ...NOTHING_QUEUED, cleared: 0 };
   }
 
-  const target = await getPersonTarget();
+  const target = PERSON_TARGET;
   const emailFieldNames = getEmailFieldNames(target);
   const candidates: VerificationCandidate[] = [];
   const clearedRecordIds: string[] = [];

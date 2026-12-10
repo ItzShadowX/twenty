@@ -2,64 +2,56 @@ import { kv } from 'twenty-sdk/logic-function';
 
 import { type VerificationTarget } from 'src/types/verification.types';
 
-const TARGETS_KEY = 'targets';
+const CUSTOM_TARGETS_KEY = 'custom-targets';
 
+// People get their fields from the app's own field definitions.
 export const PERSON_TARGET: VerificationTarget = {
   objectNameSingular: 'person',
   objectNamePlural: 'people',
   labelPlural: 'People',
-  emailFields: [{ name: 'emails', label: 'Emails' }],
+  emailFieldName: 'emails',
   isBuiltIn: true,
+  isEnabled: true,
   provisionedFieldIds: [],
-  isActive: true,
 };
 
-export const getEmailFieldNames = (target: VerificationTarget): string[] =>
-  target.emailFields.map((field) => field.name);
+export const getEmailFieldNames = (target: VerificationTarget): string[] => [
+  target.emailFieldName,
+];
 
 const isStoredTarget = (value: unknown): value is VerificationTarget =>
   value !== null &&
   typeof value === 'object' &&
-  Array.isArray((value as VerificationTarget).emailFields) &&
+  typeof (value as VerificationTarget).emailFieldName === 'string' &&
   Array.isArray((value as VerificationTarget).provisionedFieldIds);
 
-export const getStoredTargets = async (): Promise<VerificationTarget[]> => {
-  const stored = await kv.get<unknown[]>(TARGETS_KEY);
+export const getCustomTargets = async (): Promise<VerificationTarget[]> => {
+  const stored = await kv.get<unknown[]>(CUSTOM_TARGETS_KEY);
 
-  return Array.isArray(stored) ? stored.filter(isStoredTarget) : [];
+  return Array.isArray(stored)
+    ? stored
+        .filter(isStoredTarget)
+        .map((target) => ({ ...target, isBuiltIn: false }))
+    : [];
 };
 
-export const saveTargets = async (
+export const saveCustomTargets = async (
   targets: VerificationTarget[],
 ): Promise<void> => {
-  await kv.set(TARGETS_KEY, targets);
+  await kv.set(
+    CUSTOM_TARGETS_KEY,
+    targets.filter((target) => !target.isBuiltIn),
+  );
 };
 
-// People are verified even before the first sync has stored anything.
-export const getActiveTargets = async (): Promise<VerificationTarget[]> => {
-  const stored = await getStoredTargets();
-  const person =
-    stored.find((target) => target.isBuiltIn && target.isActive) ??
-    PERSON_TARGET;
+export const getEnabledTargets = async (): Promise<VerificationTarget[]> => [
+  PERSON_TARGET,
+  ...(await getCustomTargets()).filter((target) => target.isEnabled),
+];
 
-  return [
-    person,
-    ...stored.filter(
-      (target) =>
-        !target.isBuiltIn &&
-        target.isActive &&
-        target.setupError === undefined &&
-        target.provisionedFieldIds.length > 0,
-    ),
-  ];
-};
-
-export const findActiveTarget = async (
+export const findEnabledTarget = async (
   objectNameSingular: string,
 ): Promise<VerificationTarget | null> =>
-  (await getActiveTargets()).find(
+  (await getEnabledTargets()).find(
     (target) => target.objectNameSingular === objectNameSingular,
   ) ?? null;
-
-export const getPersonTarget = async (): Promise<VerificationTarget> =>
-  (await findActiveTarget(PERSON_TARGET.objectNameSingular)) ?? PERSON_TARGET;
