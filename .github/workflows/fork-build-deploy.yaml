@@ -19,10 +19,6 @@ on:
         type: boolean
         default: true
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
-
 defaults:
   run:
     shell: bash --noprofile --norc -euo pipefail {0}
@@ -33,7 +29,7 @@ jobs:
     timeout-minutes: 45
     runs-on: ubuntu-latest
     outputs:
-      image_tags: ${{ steps.meta.outputs.tags }}
+      image: ${{ steps.image.outputs.image }}
       app_version: ${{ steps.version.outputs.app_version }}
     steps:
       - name: Checkout
@@ -66,6 +62,10 @@ jobs:
           echo "Resolved APP_VERSION=$APP_VERSION"
           printf 'app_version=%s\n' "$APP_VERSION" >> "$GITHUB_OUTPUT"
 
+      - name: Resolve immutable image reference
+        id: image
+        run: printf 'image=ghcr.io/%s:sha-%s\n' "${GITHUB_REPOSITORY,,}" "${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
       - name: Extract Docker metadata
         id: meta
         uses: docker/metadata-action@v5
@@ -90,94 +90,54 @@ jobs:
           cache-from: type=gha,scope=twenty-docker
           cache-to: type=gha,mode=max,scope=twenty-docker
 
-  deploy-vps:
+  rehearse-upgrade:
     needs: build-and-push
     if: github.repository == 'ItzShadowX/twenty' && (github.event_name != 'workflow_dispatch' || inputs.deploy)
-    timeout-minutes: 15
+    timeout-minutes: 30
     runs-on: ubuntu-latest
     steps:
-      - name: Deploy updated image to VPS
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          sparse-checkout: .github/scripts/fork-vps
+
+      - name: Rehearse upgrade on a copy of production
         env:
           SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
           SSH_KNOWN_HOSTS: ${{ secrets.VPS_SSH_KNOWN_HOSTS }}
           VPS_HOST: ${{ vars.VPS_HOST || '77.216.138.224' }}
           VPS_USER: ${{ vars.VPS_USER || 'root' }}
           VPS_PORT: ${{ vars.VPS_PORT || '22' }}
-          VPS_DEPLOY_DIR: ${{ vars.VPS_DEPLOY_DIR }}
+          VPS_DEPLOY_DIR: ${{ vars.VPS_DEPLOY_DIR || '/opt/twenty-crm' }}
           GHCR_USER: ${{ github.actor }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          if [[ -z "$SSH_KEY" ]]; then
-            echo "::notice::VPS_SSH_KEY secret is not configured; skipping SSH deployment. Image pushed to ghcr.io/itzshadowx/twenty:latest."
-            exit 0
-          fi
+          IMAGE: ${{ needs.build-and-push.outputs.image }}
+        run: bash .github/scripts/fork-vps/run-remote.sh rehearse "$IMAGE"
 
-          mkdir -p ~/.ssh
-          chmod 700 ~/.ssh
-          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-          trap 'rm -rf ~/.ssh/deploy_key ~/.ssh/known_hosts' EXIT
+  deploy-vps:
+    needs: [build-and-push, rehearse-upgrade]
+    if: github.repository == 'ItzShadowX/twenty' && (github.event_name != 'workflow_dispatch' || inputs.deploy)
+    environment: production
+    concurrency:
+      group: fork-vps-production
+      cancel-in-progress: false
+    timeout-minutes: 60
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          sparse-checkout: .github/scripts/fork-vps
 
-          SSH_OPTS=(-i ~/.ssh/deploy_key -p "$VPS_PORT" -o BatchMode=yes -o ConnectTimeout=15)
-          if [[ -n "$SSH_KNOWN_HOSTS" ]]; then
-            printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
-            chmod 600 ~/.ssh/known_hosts
-            SSH_OPTS+=(-o StrictHostKeyChecking=yes -o UserKnownHostsFile=~/.ssh/known_hosts)
-          else
-            SSH_OPTS+=(-o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=~/.ssh/known_hosts)
-          fi
-
-          printf '%s\n' "$GHCR_TOKEN" | ssh "${SSH_OPTS[@]}" "${VPS_USER}@${VPS_HOST}" \
-            "docker login ghcr.io -u '$GHCR_USER' --password-stdin"
-
-          ssh "${SSH_OPTS[@]}" "${VPS_USER}@${VPS_HOST}" bash -s -- "$VPS_DEPLOY_DIR" <<'EOF'
-          set -euo pipefail
-          DEPLOY_DIR="${1:-}"
-
-          if [[ -z "$DEPLOY_DIR" ]]; then
-            for candidate in "/opt/twenty-crm" "$HOME/twenty/packages/twenty-docker" "$HOME/twenty" "/opt/twenty" "/srv/twenty" "$HOME"; do
-              if [[ -f "$candidate/docker-compose.yml" || -f "$candidate/compose.yml" || -f "$candidate/compose.yaml" ]]; then
-                DEPLOY_DIR="$candidate"
-                break
-              fi
-            done
-          fi
-
-          if [[ -z "$DEPLOY_DIR" || ! -d "$DEPLOY_DIR" ]]; then
-            echo "Could not find docker-compose directory on VPS. Set repository variable VPS_DEPLOY_DIR." >&2
-            exit 1
-          fi
-
-          cd "$DEPLOY_DIR"
-          echo "Deploying in $DEPLOY_DIR..."
-
-          if docker compose config --services | grep -qx 'server' && docker compose config --services | grep -qx 'worker'; then
-            docker compose pull server worker
-          else
-            docker compose pull
-          fi
-
-          docker compose up -d
-
-          server_id="$(docker compose ps -q server || true)"
-          if [[ -n "$server_id" ]]; then
-            for i in $(seq 1 84); do
-              health="$(docker inspect --format='{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$server_id" 2>/dev/null || echo 'unknown')"
-              if [[ "$health" == "healthy" || "$health" == "running" ]]; then
-                echo "Server status: $health"
-                break
-              fi
-              if [[ "$health" == "exited" || "$health" == "dead" || "$i" -eq 84 ]]; then
-                echo "Server did not become healthy (status: $health)" >&2
-                docker compose logs --tail=80 server worker || true
-                exit 1
-              fi
-              sleep 5
-            done
-
-            docker compose exec -T server sh -c 'if [ -n "${CLICKHOUSE_URL:-}" ]; then yarn clickhouse:migrate:prod; fi'
-          fi
-
-          docker image prune -f >/dev/null 2>&1 || true
-          docker compose ps
-          EOF
+      - name: Back up, deploy, verify, roll back on failure
+        env:
+          SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.VPS_SSH_KNOWN_HOSTS }}
+          VPS_HOST: ${{ vars.VPS_HOST || '77.216.138.224' }}
+          VPS_USER: ${{ vars.VPS_USER || 'root' }}
+          VPS_PORT: ${{ vars.VPS_PORT || '22' }}
+          VPS_DEPLOY_DIR: ${{ vars.VPS_DEPLOY_DIR || '/opt/twenty-crm' }}
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE: ${{ needs.build-and-push.outputs.image }}
+        run: bash .github/scripts/fork-vps/run-remote.sh deploy "$IMAGE"
