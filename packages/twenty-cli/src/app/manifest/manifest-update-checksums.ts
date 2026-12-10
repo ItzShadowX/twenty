@@ -1,4 +1,4 @@
-import { relative } from 'path';
+import { relative, sep } from 'path';
 import {
   type Manifest,
   OUTPUT_DIR,
@@ -46,10 +46,10 @@ export const manifestUpdateChecksums = ({
     checksum,
     usesSdkClient,
   } of builtFileInfos.values()) {
-    const rootBuiltPath = relative(outputDir, builtPath);
+    const rootBuiltPath = relative(outputDir, builtPath).replaceAll(sep, '/');
     if (fileFolder === FileFolder.Source) {
       result.sourceFiles.push({
-        filePath: rootBuiltPath.replaceAll('\\', '/'),
+        filePath: rootBuiltPath,
         checksum,
       });
     }
