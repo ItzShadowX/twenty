@@ -35,7 +35,8 @@ describe('firecrawl-client URL helpers', () => {
 
 describe('format-helpers', () => {
   it('extracts plain-text summary from markdown when no description is given', () => {
-    const md = '# Acme Corp\n\nWe build **modern** [CRM tools](https://acme.com).';
+    const md =
+      '# Acme Corp\n\nWe build **modern** [CRM tools](https://acme.com).';
 
     expect(extractSummaryFromMarkdown(md)).toBe(
       'Acme Corp We build modern CRM tools.',
@@ -77,10 +78,7 @@ describe('format-helpers', () => {
 
   it('extracts LinkedIn, X, and non-image contact emails', () => {
     const extracted = extractSocialLinksAndEmails(
-      [
-        'https://www.linkedin.com/company/twentyhq',
-        'https://x.com/twentycrm',
-      ],
+      ['https://www.linkedin.com/company/twentyhq', 'https://x.com/twentycrm'],
       'Contact us at hello@twenty.com or logo@2x.png',
     );
 
@@ -89,6 +87,19 @@ describe('format-helpers', () => {
     );
     expect(extracted.xUrl).toBe('https://x.com/twentycrm');
     expect(extracted.emails).toEqual(['hello@twenty.com']);
+  });
+
+  it('ignores domains that only end in x.com and X share links', () => {
+    const extracted = extractSocialLinksAndEmails(
+      [
+        'https://www.dropbox.com/business',
+        'https://netflix.com/browse',
+        'https://x.com/intent/tweet?text=hi',
+      ],
+      '',
+    );
+
+    expect(extracted.xUrl).toBeUndefined();
   });
 
   it('combines multiple crawled documents into markdown sections', () => {

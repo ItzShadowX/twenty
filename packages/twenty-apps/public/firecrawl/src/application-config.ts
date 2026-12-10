@@ -61,5 +61,76 @@ export default defineApplication({
       isSecret: false,
       value: 45000,
     },
+    [FIRECRAWL_VARIABLE_NAMES.extractionEngine]: {
+      universalIdentifier: FIRECRAWL_VARIABLE_IDS.extractionEngine,
+      label: 'Extraction engine',
+      description:
+        'How structured company data is extracted: "firecrawl" uses Firecrawl JSON mode (self-hosted needs an LLM key), "twenty" uses the workspace AI model, "auto" tries Firecrawl first and falls back to Twenty.',
+      type: FieldType.TEXT,
+      isSecret: false,
+      value: 'auto',
+    },
+    [FIRECRAWL_VARIABLE_NAMES.autoEnrichOnCreate]: {
+      universalIdentifier: FIRECRAWL_VARIABLE_IDS.autoEnrichOnCreate,
+      label: 'Enrich new companies automatically',
+      description:
+        'Enrich a company as soon as it is created or its domain changes.',
+      type: FieldType.BOOLEAN,
+      isSecret: false,
+      value: true,
+    },
+    [FIRECRAWL_VARIABLE_NAMES.refreshIntervalDays]: {
+      universalIdentifier: FIRECRAWL_VARIABLE_IDS.refreshIntervalDays,
+      label: 'Refresh enrichment after (days)',
+      description:
+        'Re-enrich companies whose last enrichment is older than this. 0 turns scheduled refresh off.',
+      type: FieldType.NUMBER,
+      isSecret: false,
+      value: 90,
+    },
+    [FIRECRAWL_VARIABLE_NAMES.autoTrackPages]: {
+      universalIdentifier: FIRECRAWL_VARIABLE_IDS.autoTrackPages,
+      label: 'Watch key pages after enrichment',
+      description:
+        'Track the pricing, careers and news pages found during enrichment and check them weekly. Each check uses one Firecrawl credit per page.',
+      type: FieldType.BOOLEAN,
+      isSecret: false,
+      value: false,
+    },
+    [FIRECRAWL_VARIABLE_NAMES.newsMonitoring]: {
+      universalIdentifier: FIRECRAWL_VARIABLE_IDS.newsMonitoring,
+      label: 'Scan news for watched companies',
+      description:
+        'Search the web weekly for news about companies that have tracked pages.',
+      type: FieldType.BOOLEAN,
+      isSecret: false,
+      value: true,
+    },
+    [FIRECRAWL_VARIABLE_NAMES.signalTasks]: {
+      universalIdentifier: FIRECRAWL_VARIABLE_IDS.signalTasks,
+      label: 'Create tasks for important signals',
+      description:
+        'Create a task, assigned to the account owner, when a high-importance web signal is detected.',
+      type: FieldType.BOOLEAN,
+      isSecret: false,
+      value: false,
+    },
+    [FIRECRAWL_VARIABLE_NAMES.discoverPeople]: {
+      universalIdentifier: FIRECRAWL_VARIABLE_IDS.discoverPeople,
+      label: 'Find people during enrichment',
+      description:
+        'Read team and leadership pages during enrichment and add the people found to the company.',
+      type: FieldType.BOOLEAN,
+      isSecret: false,
+      value: false,
+    },
+    [FIRECRAWL_VARIABLE_NAMES.webhookBaseUrl]: {
+      universalIdentifier: FIRECRAWL_VARIABLE_IDS.webhookBaseUrl,
+      label: 'Webhook base URL',
+      description:
+        'Origin Firecrawl uses to call Twenty back when long jobs finish, for example http://server:3000 on a shared Docker network. Leave empty to use the internal server URL for self-hosted Firecrawl and the public URL for Firecrawl Cloud.',
+      type: FieldType.TEXT,
+      isSecret: false,
+    },
   },
 });

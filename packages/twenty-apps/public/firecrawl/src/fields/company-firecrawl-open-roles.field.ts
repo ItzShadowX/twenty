@@ -1,0 +1,18 @@
+import {
+  defineField,
+  FieldType,
+  STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS,
+} from 'twenty-sdk/define';
+
+import { COMPANY_FIELD_IDS } from 'src/constants/universal-identifiers';
+
+export default defineField({
+  universalIdentifier: COMPANY_FIELD_IDS.openRoles,
+  objectUniversalIdentifier:
+    STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS.company.universalIdentifier,
+  type: FieldType.NUMBER,
+  name: 'firecrawlOpenRoles',
+  label: 'Open roles',
+  description: 'Open positions listed on the company careers page.',
+  icon: 'IconBriefcase',
+});

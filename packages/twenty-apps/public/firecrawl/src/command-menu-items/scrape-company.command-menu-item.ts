@@ -8,7 +8,7 @@ import { UI_IDS } from 'src/constants/universal-identifiers';
 
 export default defineCommandMenuItem({
   universalIdentifier: UI_IDS.scrapeCompanyCommandMenuItem,
-  label: 'Scrape with Firecrawl',
+  label: 'Enrich with Firecrawl',
   shortLabel: 'Firecrawl',
   isPinned: false,
   availabilityType: 'RECORD_SELECTION',

@@ -6,9 +6,15 @@ import {
   type ScrapeInput,
   type SearchInput,
 } from 'src/types/firecrawl.types';
+import { enrichCompany } from 'src/enrichment/enrich-company';
+import { enqueueBackgroundJobs } from 'src/jobs/background-jobs';
+import {
+  buildFirecrawlWebhook,
+  registerFirecrawlJob,
+} from 'src/jobs/firecrawl-job-registry';
+import { FIRST_POLL_DELAY_MS } from 'src/monitoring/page-checks';
 import {
   createWebScrapeRecord,
-  getCompanyById,
   updateCompanyFirecrawlFields,
   updateWebScrapeRecord,
 } from 'src/utils/crm-client';
@@ -20,41 +26,23 @@ import {
   firecrawlScrape,
   firecrawlSearch,
   firecrawlStartCrawl,
-  MAX_REQUEST_TIMEOUT_MS,
   normalizeTargetUrl,
 } from 'src/utils/firecrawl-client';
 import {
   combineCrawledDocumentsMarkdown,
   extractHostnameLabel,
-  extractSocialLinksAndEmails,
   extractSummaryFromMarkdown,
   formatLinksForStorage,
   normalizeMapLinks,
   normalizeSearchResults,
   truncateText,
 } from 'src/utils/format-helpers';
+import { createRunBudget, sleep, toErrorMessage } from 'src/utils/run-budget';
 
 const MAX_RETURNED_MARKDOWN = 25_000;
 const CRAWL_POLL_INTERVAL_MS = 2_000;
 const CRAWL_START_TIMEOUT_MS = 15_000;
 const CRAWL_STATUS_TIMEOUT_MS = 10_000;
-const ENRICH_MAP_TIMEOUT_MS = 15_000;
-const MIN_SUBPAGE_BUDGET_MS = 8_000;
-
-// Remaining Firecrawl time for one run, leaving room to save the result before
-// the 60s logic function timeout.
-const createRunBudget = () => {
-  const endsAt = Date.now() + MAX_REQUEST_TIMEOUT_MS;
-
-  return (capMs: number = MAX_REQUEST_TIMEOUT_MS) =>
-    Math.min(Math.max(endsAt - Date.now(), 0), capMs);
-};
-
-const sleep = (ms: number): Promise<void> =>
-  new Promise((resolve) => setTimeout(resolve, ms));
-
-const toErrorMessage = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
 
 export const handleHealthCheck = async () => checkFirecrawlHealth();
 
@@ -221,11 +209,18 @@ export const handleMap = async (input: MapInput) => {
   }
 };
 
-export const handleCrawl = async (input: CrawlInput) => {
+export const handleCrawl = async (
+  input: CrawlInput,
+  context: { workspaceId?: string } = {},
+) => {
   try {
     const targetUrl = normalizeTargetUrl(input.url);
     const remainingMs = createRunBudget();
     const startResponse = await firecrawlStartCrawl({
+      webhook:
+        input.saveToCrm !== false
+          ? await buildFirecrawlWebhook(context.workspaceId)
+          : undefined,
       url: targetUrl,
       limit: input.limit,
       maxDiscoveryDepth: input.maxDiscoveryDepth,
@@ -239,8 +234,10 @@ export const handleCrawl = async (input: CrawlInput) => {
       return {
         success: false,
         status: 502,
-        message: startResponse.error ?? `Failed to start crawl for ${targetUrl}`,
-        error: startResponse.error ?? 'Firecrawl did not return a crawl job ID.',
+        message:
+          startResponse.error ?? `Failed to start crawl for ${targetUrl}`,
+        error:
+          startResponse.error ?? 'Firecrawl did not return a crawl job ID.',
       };
     }
 
@@ -331,6 +328,23 @@ export const handleCrawl = async (input: CrawlInput) => {
         await updateCompanyFirecrawlFields(input.companyId, {
           firecrawlLastScrapedAt: scrapedAt,
         }).catch(() => undefined);
+      }
+
+      // The record is finished in the background once Firecrawl completes the crawl.
+      if (crmStatus === 'RUNNING' && webScrapeId) {
+        await registerFirecrawlJob({
+          jobId,
+          kind: 'crawl',
+          apiType: 'crawl',
+          webScrapeId,
+          companyId: input.companyId,
+        })
+          .then(() =>
+            enqueueBackgroundJobs([{ action: 'poll', jobId, attempt: 1 }], {
+              delayMs: FIRST_POLL_DELAY_MS,
+            }),
+          )
+          .catch(() => undefined);
       }
     }
 
@@ -527,224 +541,5 @@ export const handleSearch = async (input: SearchInput) => {
   }
 };
 
-export const handleEnrichCompany = async (input: EnrichCompanyInput) => {
-  try {
-    const companyId = input.companyId.trim();
-
-    if (!companyId) {
-      return {
-        success: false,
-        status: 400,
-        message: 'companyId is required.',
-        error: 'companyId is required.',
-      };
-    }
-
-    const company = await getCompanyById(companyId);
-
-    if (!company) {
-      return {
-        success: false,
-        status: 404,
-        message: `Company ${companyId} was not found.`,
-        error: 'Company record not found.',
-      };
-    }
-
-    const rawDomain = company.domainName?.primaryLinkUrl?.trim();
-
-    if (!rawDomain) {
-      return {
-        success: false,
-        status: 400,
-        message: `Company "${company.name ?? companyId}" has no domain URL set.`,
-        error: 'Set a Domain Name on the company before enriching with Firecrawl.',
-      };
-    }
-
-    const homepageUrl = normalizeTargetUrl(rawDomain);
-    const remainingMs = createRunBudget();
-    const homeScrape = await firecrawlScrape({
-      url: homepageUrl,
-      onlyMainContent: true,
-      includeLinks: true,
-      timeoutMs: remainingMs(),
-    });
-
-    if (!homeScrape.success || !homeScrape.data) {
-      return {
-        success: false,
-        status: 502,
-        message: homeScrape.error ?? `Could not scrape ${homepageUrl}`,
-        error: homeScrape.error ?? 'Homepage scrape returned empty content.',
-      };
-    }
-
-    const scrapedPages: { url: string; title: string; markdown: string }[] = [
-      {
-        url: homepageUrl,
-        title:
-          homeScrape.data.metadata?.title ||
-          company.name ||
-          extractHostnameLabel(homepageUrl),
-        markdown: homeScrape.data.markdown ?? '',
-      },
-    ];
-
-    const allLinks = [...(homeScrape.data.links ?? [])];
-    const maxExtraPages =
-      input.includeSubpages === false
-        ? 0
-        : Math.min(Math.max(input.maxPages ?? 1, 0), 3);
-
-    if (maxExtraPages > 0 && remainingMs() > MIN_SUBPAGE_BUDGET_MS) {
-      const mapResp = await firecrawlMap({
-        url: homepageUrl,
-        search: 'about pricing product contact',
-        limit: 15,
-        timeoutMs: remainingMs(ENRICH_MAP_TIMEOUT_MS),
-      }).catch(() => null);
-
-      const candidateUrls = normalizeMapLinks(mapResp?.links)
-        .map((item) => item.url)
-        .filter((candidate) => {
-          if (candidate === homepageUrl) {
-            return false;
-          }
-
-          return /\/(about|company|pricing|product|services|contact)/i.test(
-            candidate,
-          );
-        })
-        .slice(0, maxExtraPages);
-
-      for (const candidateUrl of candidateUrls) {
-        if (remainingMs() < MIN_SUBPAGE_BUDGET_MS) {
-          break;
-        }
-
-        allLinks.push(candidateUrl);
-        const subScrape = await firecrawlScrape({
-          url: candidateUrl,
-          onlyMainContent: true,
-          includeLinks: true,
-          timeoutMs: remainingMs(),
-        }).catch(() => null);
-
-        if (subScrape?.success && subScrape.data?.markdown) {
-          scrapedPages.push({
-            url: candidateUrl,
-            title: subScrape.data.metadata?.title || candidateUrl,
-            markdown: subScrape.data.markdown,
-          });
-          allLinks.push(...(subScrape.data.links ?? []));
-        }
-      }
-    }
-
-    const combinedMarkdown = scrapedPages
-      .map(
-        (page) =>
-          `## ${page.title}\nSource: ${page.url}\n\n${page.markdown.trim()}`,
-      )
-      .join('\n\n---\n\n');
-
-    const summary = extractSummaryFromMarkdown(
-      homeScrape.data.markdown,
-      homeScrape.data.metadata?.description ||
-        homeScrape.data.metadata?.ogDescription,
-    );
-
-    const { linkedinUrl, xUrl, emails } = extractSocialLinksAndEmails(
-      allLinks,
-      combinedMarkdown,
-    );
-    const scrapedAt = new Date().toISOString();
-
-    const companyPatch: {
-      firecrawlSummary?: string;
-      firecrawlLastScrapedAt: string;
-      linkedinLink?: { primaryLinkUrl: string; primaryLinkLabel: string };
-      xLink?: { primaryLinkUrl: string; primaryLinkLabel: string };
-    } = {
-      firecrawlLastScrapedAt: scrapedAt,
-    };
-
-    if (summary) {
-      companyPatch.firecrawlSummary = summary;
-    }
-
-    if (
-      linkedinUrl &&
-      'linkedinLink' in company &&
-      !company.linkedinLink?.primaryLinkUrl
-    ) {
-      companyPatch.linkedinLink = {
-        primaryLinkUrl: linkedinUrl,
-        primaryLinkLabel: 'LinkedIn',
-      };
-    }
-
-    if (xUrl && 'xLink' in company && !company.xLink?.primaryLinkUrl) {
-      companyPatch.xLink = {
-        primaryLinkUrl: xUrl,
-        primaryLinkLabel: 'X',
-      };
-    }
-
-    await updateCompanyFirecrawlFields(companyId, companyPatch);
-
-    const webScrapeId = await createWebScrapeRecord({
-      name: truncateText(
-        `Enrichment: ${company.name ?? extractHostnameLabel(homepageUrl)}`,
-        200,
-      ),
-      url: homepageUrl,
-      operation: 'ENRICH',
-      status: 'COMPLETED',
-      summary,
-      markdown: truncateText(combinedMarkdown, 50_000),
-      discoveredLinks: formatLinksForStorage(allLinks),
-      pageCount: scrapedPages.length,
-      httpStatusCode:
-        typeof homeScrape.data.metadata?.statusCode === 'number'
-          ? homeScrape.data.metadata.statusCode
-          : 200,
-      metadataJson: truncateText(
-        JSON.stringify({
-          ...homeScrape.data.metadata,
-          discoveredEmails: emails,
-          discoveredLinkedin: linkedinUrl,
-          discoveredX: xUrl,
-        }),
-        10_000,
-      ),
-      scrapedAt,
-      companyId,
-    });
-
-    return {
-      success: true,
-      status: 200,
-      message: `Enriched ${company.name ?? homepageUrl} (${scrapedPages.length} page(s), ${emails.length} email(s) found)`,
-      companyId,
-      companyName: company.name ?? extractHostnameLabel(homepageUrl),
-      url: homepageUrl,
-      summary,
-      pagesScraped: scrapedPages.length,
-      linkedinUrl,
-      xUrl,
-      emails,
-      webScrapeId,
-    };
-  } catch (error) {
-    const message = toErrorMessage(error);
-
-    return {
-      success: false,
-      status: 500,
-      message: `Company enrichment failed: ${message}`,
-      error: message,
-    };
-  }
-};
+export const handleEnrichCompany = async (input: EnrichCompanyInput) =>
+  enrichCompany(input);

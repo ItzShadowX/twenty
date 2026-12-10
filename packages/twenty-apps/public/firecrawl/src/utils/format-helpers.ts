@@ -9,6 +9,10 @@ const MAX_STORED_MARKDOWN_LENGTH = 50_000;
 const MAX_SUMMARY_LENGTH = 600;
 const MAX_STORED_LINKS = 250;
 
+export const isValidEmail = (email: string | undefined): email is string =>
+  typeof email === 'string' &&
+  /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(email);
+
 export const truncateText = (text: string, maxLength: number): string => {
   if (text.length <= maxLength) {
     return text;
@@ -48,7 +52,8 @@ export const normalizeMapLinks = (
   }
 
   const seen = new Set<string>();
-  const normalized: { url: string; title?: string; description?: string }[] = [];
+  const normalized: { url: string; title?: string; description?: string }[] =
+    [];
 
   for (const item of links) {
     const entry = typeof item === 'string' ? { url: item } : item;
@@ -79,19 +84,19 @@ export const normalizeSearchResults = (
     return response.data;
   }
 
-  return [
-    ...(response.data.web ?? []),
-    ...(response.data.news ?? []),
-  ];
+  return [...(response.data.web ?? []), ...(response.data.news ?? [])];
 };
 
 export const combineCrawledDocumentsMarkdown = (
   documents: FirecrawlDocument[],
 ): string => {
   const sections = documents.map((doc, index) => {
-    const title = doc.metadata?.title || doc.metadata?.sourceURL || `Page ${index + 1}`;
+    const title =
+      doc.metadata?.title || doc.metadata?.sourceURL || `Page ${index + 1}`;
     const sourceUrl = doc.metadata?.sourceURL || doc.metadata?.url || '';
-    const header = sourceUrl ? `## ${title}\nSource: ${sourceUrl}\n\n` : `## ${title}\n\n`;
+    const header = sourceUrl
+      ? `## ${title}\nSource: ${sourceUrl}\n\n`
+      : `## ${title}\n\n`;
 
     return `${header}${(doc.markdown ?? '').trim()}`;
   });
@@ -131,9 +136,10 @@ export const extractSocialLinksAndEmails = (
 
     if (
       !xUrl &&
-      (lower.includes('twitter.com/') || lower.includes('x.com/')) &&
-      !lower.includes('/intent/') &&
-      !lower.includes('/share')
+      /^https?:\/\/(www\.)?(twitter|x)\.com\/[a-z0-9_]{1,15}\/?(\?|$)/i.test(
+        lower,
+      ) &&
+      !/\/(intent|share|home|search|hashtag|i)\b/.test(lower)
     ) {
       xUrl = url.replace(/[.,;]+$/, '');
     }

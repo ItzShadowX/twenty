@@ -218,6 +218,58 @@ jobs:
       - name: Front / Unit Tests (shard ${{ matrix.shard }}/3)
         run: npx nx run twenty-front:test:ci --shard=${{ matrix.shard }}/3
 
+  apps-discover:
+    if: github.repository == 'ItzShadowX/twenty'
+    uses: ./.github/workflows/discover-apps.yaml
+    with:
+      scope: internal-and-public
+      changed-only: true
+
+  apps:
+    needs: apps-discover
+    if: needs.apps-discover.outputs.has_apps == 'true'
+    name: apps (${{ matrix.app.name }})
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJSON(needs.apps-discover.outputs.matrix) }}
+    defaults:
+      run:
+        working-directory: ${{ matrix.app.path }}
+    env:
+      TWENTY_CLI_VERSION: '2.70.0'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - name: Enable Corepack
+        run: corepack enable
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: ${{ matrix.app.path }}/.nvmrc
+          cache: yarn
+          cache-dependency-path: ${{ matrix.app.path }}/yarn.lock
+      - name: Install dependencies
+        run: yarn install --immutable
+      - name: Lint
+        run: yarn lint
+      - name: Typecheck
+        if: matrix.app.hasTypecheck
+        run: yarn typecheck
+      - name: Unit tests
+        if: matrix.app.hasUnit
+        run: yarn test:unit
+      # Apps with a build script bundle their own manifest; the CLI is pinned like the publish workflow.
+      - name: Build
+        run: |
+          if jq -e '.scripts.build' package.json > /dev/null; then
+            npx --yes "twenty@$TWENTY_CLI_VERSION" app build
+          else
+            echo "No build script, skipping."
+          fi
+
   fork-pr-ci-status:
     if: always() && !cancelled() && github.repository == 'ItzShadowX/twenty'
     timeout-minutes: 5
@@ -230,6 +282,8 @@ jobs:
       - server-test
       - front-lint-typecheck
       - front-test
+      - apps-discover
+      - apps
     steps:
       - name: Verify all jobs succeeded
         if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')

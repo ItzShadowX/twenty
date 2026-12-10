@@ -5,31 +5,38 @@ export const firecrawlScrapeInputSchema = {
   properties: {
     url: {
       type: 'string',
-      description: 'The full URL of the web page to scrape (e.g., https://acme.com/pricing).',
+      description:
+        'The full URL of the web page to scrape (e.g., https://acme.com/pricing).',
     },
     onlyMainContent: {
       type: 'boolean',
-      description: 'When true, strips navbars, headers, and footers and returns main page content.',
+      description:
+        'When true, strips navbars, headers, and footers and returns main page content.',
     },
     includeLinks: {
       type: 'boolean',
-      description: 'When true (default), also returns all links discovered on the page.',
+      description:
+        'When true (default), also returns all links discovered on the page.',
     },
     waitFor: {
       type: 'number',
-      description: 'Optional delay in milliseconds to wait for client-side JavaScript rendering (0-15000).',
+      description:
+        'Optional delay in milliseconds to wait for client-side JavaScript rendering (0-15000).',
     },
     saveToCrm: {
       type: 'boolean',
-      description: 'When true (default), saves the scraped result into the Web Scrapes object.',
+      description:
+        'When true (default), saves the scraped result into the Web Scrapes object.',
     },
     companyId: {
       type: 'string',
-      description: 'Optional Twenty Company record ID to link the saved Web Scrape to.',
+      description:
+        'Optional Twenty Company record ID to link the saved Web Scrape to.',
     },
     personId: {
       type: 'string',
-      description: 'Optional Twenty Person record ID to link the saved Web Scrape to.',
+      description:
+        'Optional Twenty Person record ID to link the saved Web Scrape to.',
     },
   },
   required: ['url'],
@@ -40,11 +47,13 @@ export const firecrawlMapInputSchema = {
   properties: {
     url: {
       type: 'string',
-      description: 'Website root URL or domain to map (e.g., https://acme.com).',
+      description:
+        'Website root URL or domain to map (e.g., https://acme.com).',
     },
     search: {
       type: 'string',
-      description: 'Optional keyword to prioritize matching URLs (e.g., pricing, about, careers).',
+      description:
+        'Optional keyword to prioritize matching URLs (e.g., pricing, about, careers).',
     },
     limit: {
       type: 'number',
@@ -56,11 +65,13 @@ export const firecrawlMapInputSchema = {
     },
     saveToCrm: {
       type: 'boolean',
-      description: 'When true, saves the discovered URL map into the Web Scrapes object.',
+      description:
+        'When true, saves the discovered URL map into the Web Scrapes object.',
     },
     companyId: {
       type: 'string',
-      description: 'Optional Twenty Company record ID to link the saved site map to.',
+      description:
+        'Optional Twenty Company record ID to link the saved site map to.',
     },
   },
   required: ['url'],
@@ -84,7 +95,8 @@ export const firecrawlCrawlInputSchema = {
     includePaths: {
       type: 'array',
       items: { type: 'string' },
-      description: 'Optional regex path patterns to include (e.g., ["/docs.*", "/blog.*"]).',
+      description:
+        'Optional regex path patterns to include (e.g., ["/docs.*", "/blog.*"]).',
     },
     excludePaths: {
       type: 'array',
@@ -97,15 +109,18 @@ export const firecrawlCrawlInputSchema = {
     },
     waitForCompletion: {
       type: 'boolean',
-      description: 'When true (default), polls until the crawl finishes or the timeout is reached.',
+      description:
+        'When true (default), polls until the crawl finishes or the timeout is reached.',
     },
     saveToCrm: {
       type: 'boolean',
-      description: 'When true (default), stores the crawl job and content in Web Scrapes.',
+      description:
+        'When true (default), stores the crawl job and content in Web Scrapes.',
     },
     companyId: {
       type: 'string',
-      description: 'Optional Twenty Company record ID to link the crawl record to.',
+      description:
+        'Optional Twenty Company record ID to link the crawl record to.',
     },
   },
   required: ['url'],
@@ -120,11 +135,13 @@ export const firecrawlCrawlStatusInputSchema = {
     },
     cancel: {
       type: 'boolean',
-      description: 'Set true to cancel a running crawl job instead of polling it.',
+      description:
+        'Set true to cancel a running crawl job instead of polling it.',
     },
     webScrapeId: {
       type: 'string',
-      description: 'Optional Twenty Web Scrape record ID to update with the latest crawl results.',
+      description:
+        'Optional Twenty Web Scrape record ID to update with the latest crawl results.',
     },
   },
   required: ['jobId'],
@@ -139,23 +156,28 @@ export const firecrawlSearchInputSchema = {
     },
     limit: {
       type: 'number',
-      description: 'Maximum number of search results to return (1-20, default 5).',
+      description:
+        'Maximum number of search results to return (1-20, default 5).',
     },
     scrapeContent: {
       type: 'boolean',
-      description: 'When true, Firecrawl also scrapes clean Markdown from each search result.',
+      description:
+        'When true, Firecrawl also scrapes clean Markdown from each search result.',
     },
     saveToCrm: {
       type: 'boolean',
-      description: 'When true, saves the search digest into the Web Scrapes object.',
+      description:
+        'When true, saves the search digest into the Web Scrapes object.',
     },
     companyId: {
       type: 'string',
-      description: 'Optional Twenty Company record ID to link the saved search digest to.',
+      description:
+        'Optional Twenty Company record ID to link the saved search digest to.',
     },
     personId: {
       type: 'string',
-      description: 'Optional Twenty Person record ID to link the saved search digest to.',
+      description:
+        'Optional Twenty Person record ID to link the saved search digest to.',
     },
   },
   required: ['query'],
@@ -166,15 +188,130 @@ export const firecrawlEnrichCompanyInputSchema = {
   properties: {
     companyId: {
       type: 'string',
-      description: 'Twenty Company record ID to enrich using its domainName website.',
+      description:
+        'Twenty Company record ID to enrich using its domainName website.',
     },
     includeSubpages: {
       type: 'boolean',
-      description: 'When true (default), maps the domain to discover key pages like /about and /pricing.',
+      description:
+        'When true (default), maps the domain to discover key pages like /about and /pricing.',
     },
     maxPages: {
       type: 'number',
-      description: 'Maximum number of subpages to scrape in addition to the homepage (0-3, default 1).',
+      description:
+        'Maximum number of key subpages (about, pricing, contact, product) to read in addition to the homepage (0-4, default 3).',
+    },
+    discoverPeople: {
+      type: 'boolean',
+      description:
+        'When true, also reads team and leadership pages and adds the people found. Defaults to the app setting.',
+    },
+  },
+  required: ['companyId'],
+} as const satisfies InputJsonSchema;
+
+export const firecrawlFindPeopleInputSchema = {
+  type: 'object',
+  properties: {
+    companyId: {
+      type: 'string',
+      description:
+        'Twenty Company record ID whose website should be searched for team members.',
+    },
+    url: {
+      type: 'string',
+      description:
+        'Optional team or leadership page URL. When omitted, the page is found from the company website.',
+    },
+    maxPeople: {
+      type: 'number',
+      description: 'Maximum number of people to add (default 25, max 100).',
+    },
+  },
+  required: ['companyId'],
+} as const satisfies InputJsonSchema;
+
+export const firecrawlFindCompaniesInputSchema = {
+  type: 'object',
+  properties: {
+    query: {
+      type: 'string',
+      description:
+        'Description of the companies to find, for example "dental clinic software in Germany".',
+    },
+    similarToCompanyId: {
+      type: 'string',
+      description:
+        'Twenty Company record ID to find similar companies and competitors for, when no query is given.',
+    },
+    limit: {
+      type: 'number',
+      description:
+        'Maximum number of companies to return (default 10, max 20).',
+    },
+    createRecords: {
+      type: 'boolean',
+      description:
+        'When true, adds the companies that are not in the CRM yet. When false (default), only returns candidates.',
+    },
+    domains: {
+      type: 'array',
+      items: { type: 'string' },
+      description:
+        'With createRecords, only add the candidates whose domain is in this list.',
+    },
+  },
+} as const satisfies InputJsonSchema;
+
+export const firecrawlWatchCompanyInputSchema = {
+  type: 'object',
+  properties: {
+    companyId: {
+      type: 'string',
+      description: 'Twenty Company record ID to start or stop watching.',
+    },
+    watch: {
+      type: 'boolean',
+      description:
+        'True (default) tracks the company pricing, careers, news, blog and changelog pages. False pauses all its tracked pages.',
+    },
+    pageTypes: {
+      type: 'array',
+      items: {
+        type: 'string',
+        enum: [
+          'PRICING',
+          'CAREERS',
+          'NEWS',
+          'BLOG',
+          'CHANGELOG',
+          'PRODUCT',
+          'TEAM',
+          'HOMEPAGE',
+        ],
+      },
+      description:
+        'Page types to track: PRICING, CAREERS, NEWS, BLOG, CHANGELOG, PRODUCT, TEAM, HOMEPAGE.',
+    },
+    frequency: {
+      type: 'string',
+      enum: ['DAILY', 'WEEKLY', 'MONTHLY'],
+      description: 'How often to check: DAILY, WEEKLY (default) or MONTHLY.',
+    },
+  },
+  required: ['companyId'],
+} as const satisfies InputJsonSchema;
+
+export const firecrawlScanCompanyNewsInputSchema = {
+  type: 'object',
+  properties: {
+    companyId: {
+      type: 'string',
+      description: 'Twenty Company record ID to search news for.',
+    },
+    lookbackDays: {
+      type: 'number',
+      description: 'How far back to search, in days (default 7).',
     },
   },
   required: ['companyId'],
