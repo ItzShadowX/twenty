@@ -77,11 +77,10 @@ export class UpgradeVerificationService {
         ),
     );
 
-    const schemas = [
-      ...new Set(
-        entityMetadatas.map((metadata) => metadata.schema ?? 'public'),
-      ),
-    ];
+    const tablePaths = entityMetadatas.map((metadata) => ({
+      schema: metadata.schema ?? 'public',
+      tableName: metadata.tableName,
+    }));
 
     const existingColumns = await this.coreDataSource.query<
       Array<{ table_schema: string; table_name: string; column_name: string }>
@@ -90,8 +89,12 @@ export class UpgradeVerificationService {
         SELECT table_schema, table_name, column_name
         FROM information_schema.columns
         WHERE table_schema = ANY($1::text[])
+          AND table_name = ANY($2::text[])
       `,
-      [schemas],
+      [
+        [...new Set(tablePaths.map((tablePath) => tablePath.schema))],
+        [...new Set(tablePaths.map((tablePath) => tablePath.tableName))],
+      ],
     );
 
     const existingColumnKeys = new Set(
