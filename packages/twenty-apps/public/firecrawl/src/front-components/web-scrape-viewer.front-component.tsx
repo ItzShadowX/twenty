@@ -7,6 +7,7 @@ import {
 } from 'twenty-sdk/front-component';
 
 import { UI_IDS } from 'src/constants/universal-identifiers';
+import { FirecrawlMark } from 'src/front-components/components/firecrawl-mark';
 import {
   formatTimestamp,
   sharedStyles,
@@ -176,7 +177,8 @@ const WebScrapeViewer = () => {
             </div>
           </div>
 
-          <h2 style={{ margin: `0 0 ${theme.spacing1}`, fontSize: theme.sizeLg, fontWeight: theme.weightSemiBold }}>
+          <h2 style={{ ...sharedStyles.row, flexWrap: 'nowrap', margin: `0 0 ${theme.spacing1}`, fontSize: theme.sizeLg, fontWeight: theme.weightSemiBold }}>
+            <FirecrawlMark size={20} />
             {record.name ?? 'Web Scrape'}
           </h2>
           {record.url && (

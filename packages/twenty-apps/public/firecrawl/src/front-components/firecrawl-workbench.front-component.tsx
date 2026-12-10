@@ -4,6 +4,7 @@ import { defineFrontComponent } from 'twenty-sdk/define';
 import { enqueueSnackbar } from 'twenty-sdk/front-component';
 
 import { UI_IDS } from 'src/constants/universal-identifiers';
+import { FirecrawlMark } from 'src/front-components/components/firecrawl-mark';
 import {
   readCheckboxValue,
   readInputValue,
@@ -140,7 +141,8 @@ const FirecrawlWorkbench = () => {
       <div style={{ maxWidth: '920px', margin: '0 auto' }}>
         <div style={{ ...sharedStyles.rowBetween, marginBottom: theme.spacing4 }}>
           <div>
-            <h2 style={{ margin: 0, fontSize: theme.sizeLg, fontWeight: theme.weightSemiBold }}>
+            <h2 style={{ ...sharedStyles.row, flexWrap: 'nowrap', margin: 0, fontSize: theme.sizeLg, fontWeight: theme.weightSemiBold }}>
+              <FirecrawlMark size={24} />
               Firecrawl Workbench
             </h2>
             <p style={{ ...sharedStyles.mutedText, marginTop: theme.spacing1 }}>

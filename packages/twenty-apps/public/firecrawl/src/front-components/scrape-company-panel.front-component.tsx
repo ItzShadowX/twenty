@@ -9,6 +9,7 @@ import {
 } from 'twenty-sdk/front-component';
 
 import { UI_IDS } from 'src/constants/universal-identifiers';
+import { FirecrawlMark } from 'src/front-components/components/firecrawl-mark';
 import {
   readInputValue,
   sharedStyles,
@@ -147,11 +148,14 @@ const ScrapeCompanyPanel = () => {
       >
         <h2
           style={{
+            ...sharedStyles.row,
+            flexWrap: 'nowrap',
             margin: 0,
             fontSize: theme.sizeMd,
             fontWeight: theme.weightSemiBold,
           }}
         >
+          <FirecrawlMark size={18} />
           Scrape with Firecrawl
         </h2>
         <p style={{ ...sharedStyles.mutedText, marginTop: theme.spacing1 }}>

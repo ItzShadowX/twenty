@@ -31,7 +31,7 @@ import { type TimelineActivityTypeConfig } from '@/app/manifest/types/timeline-a
 import { type SettingsMenuItemConfig } from '@/app/manifest/types/settings-menu-item-config.type';
 import { type ViewConfig } from '@/app/manifest/types/view-config.type';
 import { readFile } from 'node:fs/promises';
-import { basename, extname, join, relative } from 'path';
+import { basename, extname, join, relative, sep } from 'path';
 import { glob } from 'tinyglobby';
 import {
   type AgentManifest,
@@ -184,7 +184,7 @@ export const buildManifest = async (
 
   for (const filePath of filePaths) {
     const fileContent = await readFile(filePath, 'utf-8');
-    const relativePath = relative(appPath, filePath);
+    const relativePath = relative(appPath, filePath).replaceAll(sep, '/');
 
     errors.push(
       ...validateConditionalAvailabilityUsage(fileContent, relativePath),
@@ -642,7 +642,7 @@ export const buildManifest = async (
   const assetFiles = await loadAssets(appPath);
 
   for (const assetFile of assetFiles) {
-    const relativePath = relative(appPath, assetFile);
+    const relativePath = relative(appPath, assetFile).replaceAll(sep, '/');
     publicAssets.push({
       filePath: relativePath,
       fileName: basename(assetFile),

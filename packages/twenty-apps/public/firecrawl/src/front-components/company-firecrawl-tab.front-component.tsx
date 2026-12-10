@@ -7,6 +7,7 @@ import {
 } from 'twenty-sdk/front-component';
 
 import { UI_IDS } from 'src/constants/universal-identifiers';
+import { FirecrawlMark } from 'src/front-components/components/firecrawl-mark';
 import {
   formatTimestamp,
   readInputValue,
@@ -181,7 +182,8 @@ const CompanyFirecrawlTab = () => {
       <div style={sharedStyles.card}>
         <div style={{ ...sharedStyles.rowBetween, marginBottom: theme.spacing3 }}>
           <div>
-            <h3 style={{ margin: 0, fontSize: theme.sizeMd, fontWeight: theme.weightSemiBold }}>
+            <h3 style={{ ...sharedStyles.row, flexWrap: 'nowrap', margin: 0, fontSize: theme.sizeMd, fontWeight: theme.weightSemiBold }}>
+              <FirecrawlMark size={18} />
               Firecrawl Web Intelligence
             </h3>
             <p style={{ ...sharedStyles.mutedText, marginTop: '2px' }}>
