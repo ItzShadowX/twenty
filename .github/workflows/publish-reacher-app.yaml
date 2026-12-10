@@ -1,0 +1,81 @@
+name: Publish Reacher app
+
+# Installed copies with Auto update on upgrade when a new npm version appears.
+on:
+  push:
+    branches: [main]
+    paths:
+      - packages/twenty-apps/public/reacher/package.json
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: publish-reacher-app
+  cancel-in-progress: false
+
+env:
+  APP_PATH: packages/twenty-apps/public/reacher
+  TWENTY_CLI_VERSION: '2.70.0'
+
+jobs:
+  publish:
+    timeout-minutes: 20
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+
+      - name: Read package version
+        id: package
+        run: |
+          name=$(jq -r .name "$APP_PATH/package.json")
+          version=$(jq -r .version "$APP_PATH/package.json")
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if npm view "$name@$version" version > /dev/null 2>&1; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+            echo "$name@$version is already on npm, nothing to publish." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "published=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Enable Corepack
+        if: steps.package.outputs.published == 'false'
+        run: corepack enable
+
+      - name: Setup Node.js
+        if: steps.package.outputs.published == 'false'
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: ${{ env.APP_PATH }}/.nvmrc
+          registry-url: https://registry.npmjs.org
+          cache: yarn
+          cache-dependency-path: ${{ env.APP_PATH }}/yarn.lock
+
+      - name: Install dependencies
+        if: steps.package.outputs.published == 'false'
+        working-directory: ${{ env.APP_PATH }}
+        run: yarn install --immutable
+
+      - name: Lint, typecheck and test
+        if: steps.package.outputs.published == 'false'
+        working-directory: ${{ env.APP_PATH }}
+        run: |
+          yarn lint
+          npx tsc --noEmit -p tsconfig.json
+          yarn test
+
+      # Trusted publishing (OIDC) needs npm 11.5.1 or later; no token secret is used.
+      - name: Update npm
+        if: steps.package.outputs.published == 'false'
+        run: npm install -g npm@latest
+
+      - name: Publish to npm
+        if: steps.package.outputs.published == 'false'
+        working-directory: ${{ env.APP_PATH }}
+        run: |
+          npx --yes "twenty@$TWENTY_CLI_VERSION" app publish --json
+          echo "Published ${{ steps.package.outputs.name }}@${{ steps.package.outputs.version }} to npm." >> "$GITHUB_STEP_SUMMARY"
