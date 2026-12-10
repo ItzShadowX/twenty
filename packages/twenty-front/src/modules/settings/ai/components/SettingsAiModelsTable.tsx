@@ -4,7 +4,7 @@ import { css } from '@linaria/core';
 import { styled } from '@linaria/react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { isDefined } from 'twenty-shared/utils';
-import { IconTrash } from 'twenty-ui/icon';
+import { IconEdit, IconTrash } from 'twenty-ui/icon';
 import { Tooltip } from 'twenty-ui/primitives/surfaces';
 import { Checkbox } from 'twenty-ui/primitives/input';
 import { IconButton } from 'twenty-ui/components/input';
@@ -19,10 +19,7 @@ import { TableCell } from '@/ui/layout/table/components/TableCell';
 import { TableHeader } from '@/ui/layout/table/components/TableHeader';
 import { TableRow } from '@/ui/layout/table/components/TableRow';
 
-const GRID_COLUMNS = '1fr 120px 40px';
-const GRID_COLUMNS_WITHOUT_PROVIDER = '1fr 40px';
-const GRID_COLUMNS_WITH_REMOVE = '1fr 120px 40px 32px';
-const GRID_COLUMNS_WITH_REMOVE_WITHOUT_PROVIDER = '1fr 40px 32px';
+const ACTION_COLUMN_WIDTH = '32px';
 
 const StyledModelNameCell = styled.div`
   align-items: center;
@@ -71,6 +68,7 @@ type SettingsAiModelsTableProps<TModel extends AiModelSummary> = {
   onToggle: (modelId: string, isCurrentlyChecked: boolean) => void;
   onToggleAll?: (shouldCheckAll: boolean) => void;
   onRemove?: (model: TModel) => void;
+  onEdit?: (model: TModel) => void;
   showProviderColumn?: boolean;
   anchorPrefix?: string;
 };
@@ -82,6 +80,7 @@ export const SettingsAiModelsTable = <TModel extends AiModelSummary>({
   onToggle,
   onToggleAll,
   onRemove,
+  onEdit,
   showProviderColumn = true,
   anchorPrefix,
 }: SettingsAiModelsTableProps<TModel>) => {
@@ -92,13 +91,14 @@ export const SettingsAiModelsTable = <TModel extends AiModelSummary>({
 
   const hoveredModel = models.find((model) => model.modelId === hoveredModelId);
   const hasRemove = isDefined(onRemove);
-  const gridColumns = hasRemove
-    ? showProviderColumn
-      ? GRID_COLUMNS_WITH_REMOVE
-      : GRID_COLUMNS_WITH_REMOVE_WITHOUT_PROVIDER
-    : showProviderColumn
-      ? GRID_COLUMNS
-      : GRID_COLUMNS_WITHOUT_PROVIDER;
+  const hasEdit = isDefined(onEdit);
+  const gridColumns = [
+    '1fr',
+    ...(showProviderColumn ? ['120px'] : []),
+    '40px',
+    ...(hasEdit ? [ACTION_COLUMN_WIDTH] : []),
+    ...(hasRemove ? [ACTION_COLUMN_WIDTH] : []),
+  ].join(' ');
 
   const toggleableModels = models.filter(
     (model) => !(isDisabled?.(model) ?? false),
@@ -131,6 +131,7 @@ export const SettingsAiModelsTable = <TModel extends AiModelSummary>({
               />
             )}
           </TableHeader>
+          {hasEdit && <TableHeader />}
           {hasRemove && <TableHeader />}
         </TableRow>
         <TableBody>
@@ -211,6 +212,21 @@ export const SettingsAiModelsTable = <TModel extends AiModelSummary>({
                     onCheckedChange={() => onToggle(model.modelId, checked)}
                   />
                 </TableCell>
+                {hasEdit && (
+                  <TableCell align="right">
+                    <IconButton
+                      aria-label={t`Edit model`}
+                      variant="ghost"
+                      size="sm"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onEdit(model);
+                      }}
+                    >
+                      <IconEdit />
+                    </IconButton>
+                  </TableCell>
+                )}
                 {hasRemove && (
                   <TableCell align="right">
                     <IconButton

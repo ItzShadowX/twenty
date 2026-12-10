@@ -775,6 +775,14 @@ const SettingsAdminNewAiModel = lazy(() =>
   ),
 );
 
+const SettingsAdminEditAiModel = lazy(() =>
+  import('~/pages/settings/admin-panel/SettingsAdminEditAiModel').then(
+    (module) => ({
+      default: module.SettingsAdminEditAiModel,
+    }),
+  ),
+);
+
 const SettingsAdminUserDetail = lazy(() =>
   import('~/pages/settings/admin-panel/SettingsAdminUserDetail').then(
     (module) => ({
@@ -1396,6 +1404,10 @@ const createSettingsRouteElements = ({
         <Route
           path={SettingsPath.AdminPanelNewAiModel}
           element={<SettingsAdminNewAiModel />}
+        />
+        <Route
+          path={SettingsPath.AdminPanelEditAiModel}
+          element={<SettingsAdminEditAiModel />}
         />
         <Route
           path={SettingsPath.AdminPanelAiProviderDetail}

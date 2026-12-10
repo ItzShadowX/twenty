@@ -206,6 +206,98 @@ export class AdminPanelAiProviderService {
     return true;
   }
 
+  getProviderModel({
+    providerName,
+    modelName,
+  }: {
+    providerName: string;
+    modelName: string;
+  }): AiProviderModelConfig {
+    const model = this.twentyConfigService
+      .get('AI_PROVIDERS')
+      [providerName]?.models?.find(
+        (providerModel: AiProviderModelConfig) =>
+          providerModel.name === modelName,
+      );
+
+    if (!isDefined(model)) {
+      throw new UserInputError(
+        `Model "${modelName}" not found on provider "${providerName}"`,
+      );
+    }
+
+    return model;
+  }
+
+  async updateModelInProvider({
+    providerName,
+    modelName,
+    modelConfig,
+  }: {
+    providerName: string;
+    modelName: string;
+    modelConfig: unknown;
+  }): Promise<boolean> {
+    await this.assertCustomAiProviderAccess();
+
+    const validatedModelConfig =
+      aiProviderModelConfigSchema.safeParse(modelConfig);
+
+    if (!validatedModelConfig.success) {
+      throw new UserInputError(
+        `Invalid model configuration: ${validatedModelConfig.error.issues
+          .map((issue) => `${issue.path.join('.')} ${issue.message}`)
+          .join(', ')}`,
+      );
+    }
+
+    // The name is part of the model id that agents and workspace defaults reference
+    if (validatedModelConfig.data.name !== modelName) {
+      throw new UserInputError('Model ID cannot be changed');
+    }
+
+    const customProviders = {
+      ...this.twentyConfigService.get('AI_PROVIDERS'),
+    };
+
+    const existing = customProviders[providerName];
+
+    if (!existing) {
+      throw new UserInputError(
+        `Provider "${providerName}" not found in custom providers`,
+      );
+    }
+
+    const existingModels = existing.models ?? [];
+    const existingModel = existingModels.find(
+      (model: AiProviderModelConfig) => model.name === modelName,
+    );
+
+    if (!isDefined(existingModel)) {
+      throw new UserInputError(
+        `Model "${modelName}" not found on provider "${providerName}"`,
+      );
+    }
+
+    customProviders[providerName] = {
+      ...existing,
+      models: existingModels.map((model: AiProviderModelConfig) =>
+        model.name === modelName
+          ? {
+              ...validatedModelConfig.data,
+              ...(isDefined(existingModel.source) && {
+                source: existingModel.source,
+              }),
+            }
+          : model,
+      ),
+    };
+
+    await this.twentyConfigService.set('AI_PROVIDERS', customProviders);
+
+    return true;
+  }
+
   async removeModelFromProvider({
     providerName,
     modelName,
