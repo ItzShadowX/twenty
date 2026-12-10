@@ -13,7 +13,7 @@ export default defineApplication({
   universalIdentifier: APPLICATION_UNIVERSAL_IDENTIFIER,
   displayName: APP_DISPLAY_NAME,
   description: APP_DESCRIPTION,
-  logo: 'public/reacher-logo.svg',
+  logo: 'public/reacher.svg',
   author: 'ItzShadowX',
   category: 'Data',
   websiteUrl: 'https://reacher.email',
