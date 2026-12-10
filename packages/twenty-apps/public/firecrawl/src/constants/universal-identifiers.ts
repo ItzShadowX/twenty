@@ -140,7 +140,6 @@ export const LOGIC_FUNCTION_IDS = {
   search: '32922eff-0cee-47bd-bfd0-2ae884bce06a',
   enrichCompany: '96a8c617-076a-435e-bf3e-261a8b298483',
   apiRoute: '7d9367cc-03dd-4ad8-93fa-2089c18ad519',
-  healthCheck: 'f6a4a7f7-7b17-48e6-9859-b79040712543',
 } as const;
 
 export const UI_IDS = {
