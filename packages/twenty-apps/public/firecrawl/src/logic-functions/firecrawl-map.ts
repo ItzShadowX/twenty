@@ -10,7 +10,7 @@ export default defineLogicFunction({
   name: 'firecrawl_map',
   description:
     'Discover all URLs on a website using Firecrawl Map, with optional keyword filtering (e.g., pricing, about, docs).',
-  timeoutSeconds: 45,
+  timeoutSeconds: 60,
   toolTriggerSettings: {
     inputSchema: firecrawlMapInputSchema,
   },

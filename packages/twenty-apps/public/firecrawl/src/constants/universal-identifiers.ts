@@ -122,6 +122,7 @@ export const RELATION_AND_STANDARD_FIELD_IDS = {
 
 export const VIEW_AND_NAV_IDS = {
   webScrapesView: 'e12e6990-8c68-4676-bc95-b1a33fe448dd',
+  webScrapesNavItem: 'c3073a75-c33d-4d3d-8b63-a8e26380e0a8',
   viewFieldName: '626d8ffc-e57b-45b4-9ad7-724a4b397c2d',
   viewFieldOperation: '4eb0232a-fa99-4416-85d9-41018a4fa5b0',
   viewFieldStatus: 'ce9f9622-4b20-4d3c-9a9a-cf8ae0d7b6ed',
@@ -129,7 +130,6 @@ export const VIEW_AND_NAV_IDS = {
   viewFieldCompany: 'c07545a7-a854-4ed0-8f89-e849f6c83c8e',
   viewFieldPageCount: 'e98abf7e-db98-4e14-82e1-a86553963b01',
   viewFieldScrapedAt: '52d99526-9332-4846-8e5a-19943b55daf2',
-  webScrapesNavItem: '0f2b4a37-cff7-4d0b-b3d6-7381cf505779',
 } as const;
 
 export const LOGIC_FUNCTION_IDS = {

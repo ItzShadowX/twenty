@@ -12,6 +12,7 @@ vi.mock('src/utils/crm-client', () => ({
 }));
 
 import {
+  handleCrawl,
   handleEnrichCompany,
   handleMap,
   handleScrape,
@@ -21,7 +22,39 @@ import * as crmClient from 'src/utils/crm-client';
 
 describe('firecrawl-handlers', () => {
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
+  });
+
+  it('saves a crawl that outlives the run budget as RUNNING with its job ID', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_input: string, init?: { method?: string }) => ({
+        ok: true,
+        status: 200,
+        statusText: 'OK',
+        text: async () =>
+          JSON.stringify(
+            init?.method === 'GET'
+              ? { success: true, status: 'scraping', total: 40, completed: 3 }
+              : { success: true, id: 'crawl-job-1' },
+          ),
+      })),
+    );
+
+    const pendingResult = handleCrawl({ url: 'acme.com', companyId: 'company-1' });
+
+    await vi.advanceTimersByTimeAsync(60_000);
+    const result = await pendingResult;
+
+    expect(result).toMatchObject({ success: true, jobId: 'crawl-job-1' });
+    expect(crmClient.createWebScrapeRecord).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: 'RUNNING',
+        externalJobId: 'crawl-job-1',
+      }),
+    );
   });
 
   it('scrapes a URL and saves a WebScrape record', async () => {

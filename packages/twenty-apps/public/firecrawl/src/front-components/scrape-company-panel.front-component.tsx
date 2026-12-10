@@ -15,6 +15,7 @@ import {
   sharedStyles,
   theme,
 } from 'src/front-components/styles/firecrawl-theme';
+import { executeFirecrawlAction } from 'src/front-components/utils/execute-firecrawl-action.util';
 
 type Mode = 'enrich' | 'scrape' | 'map' | 'crawl';
 
@@ -53,10 +54,10 @@ const ScrapeCompanyPanel = () => {
           let result: ExecuteResult;
 
           if (mode === 'enrich') {
-            result = await client.post<ExecuteResult>('/s/firecrawl/execute', {
-              action: 'enrich-company',
-              params: { companyId, includeSubpages: true, maxPages: 1 },
-            });
+            result = await executeFirecrawlAction<ExecuteResult>(
+              'enrich-company',
+              { companyId, includeSubpages: true, maxPages: 1 },
+            );
           } else {
             const companyResp = await client.get<{
               data?: {
@@ -75,20 +76,17 @@ const ScrapeCompanyPanel = () => {
               continue;
             }
 
-            result = await client.post<ExecuteResult>('/s/firecrawl/execute', {
-              action: mode,
-              params: {
-                url: domainUrl,
-                saveToCrm: true,
-                companyId,
-                ...(mode === 'crawl'
-                  ? {
-                      limit: Number(crawlLimit) || 5,
-                      waitForCompletion: true,
-                    }
-                  : {}),
-                ...(mode === 'map' ? { limit: 30 } : {}),
-              },
+            result = await executeFirecrawlAction<ExecuteResult>(mode, {
+              url: domainUrl,
+              saveToCrm: true,
+              companyId,
+              ...(mode === 'crawl'
+                ? {
+                    limit: Number(crawlLimit) || 5,
+                    waitForCompletion: true,
+                  }
+                : {}),
+              ...(mode === 'map' ? { limit: 30 } : {}),
             });
           }
 

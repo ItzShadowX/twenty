@@ -17,8 +17,8 @@ const setConnection = ({
 };
 
 const mockFetch = (responses: Record<string, Response>) => {
-  const fetchMock = vi.fn(async (input: string | URL) => {
-    const url = String(input);
+  const fetchMock = vi.fn<typeof fetch>(async (input) => {
+    const url = input instanceof Request ? input.url : String(input);
     const match = Object.keys(responses).find((path) => url.endsWith(path));
 
     if (!match) {
