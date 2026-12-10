@@ -1,6 +1,6 @@
 {
   "name": "twenty-firecrawl",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Firecrawl web scraping, site mapping, crawling, and search integrated directly into Twenty.",
   "author": "ItzShadowX",
   "license": "MIT",
@@ -44,6 +44,7 @@
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "oxlint": "^0.16.0",
+    "sharp": "^0.35.5",
     "twenty-client-sdk": "2.71.0",
     "twenty-sdk": "2.71.0",
     "twenty-ui": "^2.71.0",
