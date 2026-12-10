@@ -8,9 +8,10 @@ import {
   enqueueVerifications,
   MAX_JOBS_PER_ENQUEUE,
 } from 'src/utils/enqueue-verifications';
-import { readPrimaryEmail } from 'src/utils/normalize-email';
+import { readEmailAddresses } from 'src/utils/normalize-email';
 import { buildIdInFilter, findRecords } from 'src/utils/record-client';
-import { findEnabledTarget } from 'src/utils/target-registry';
+import { syncVerificationTargets } from 'src/utils/sync-verification-targets';
+import { findActiveTarget, getEmailFieldNames } from 'src/utils/target-registry';
 
 export const MAX_RECORDS_PER_REQUEST = 1000;
 
@@ -24,6 +25,22 @@ export type VerifyRecordsResult =
   | { success: true; queued: number; skipped: number; message: string }
   | { success: false; status: number; message: string };
 
+// An object that got its email field in the last few minutes is not set up
+// until the next sweep, so the first request sets it up itself.
+const findOrSetUpTarget = async (
+  objectNameSingular: string,
+): Promise<VerificationTarget | null> => {
+  const target = await findActiveTarget(objectNameSingular);
+
+  if (target !== null) {
+    return target;
+  }
+
+  await syncVerificationTargets();
+
+  return findActiveTarget(objectNameSingular);
+};
+
 const describeResult = (queued: number, skipped: number): string => {
   if (queued === 0) {
     return skipped === 1
@@ -31,16 +48,16 @@ const describeResult = (queued: number, skipped: number): string => {
       : 'Nothing to verify: the selected records have no email.';
   }
 
-  const queuedText = queued === 1 ? '1 email' : `${queued} emails`;
+  const queuedText = queued === 1 ? '1 record' : `${queued} records`;
   const skippedText = skipped > 0 ? ` ${skipped} skipped.` : '';
 
-  return `Verifying ${queuedText}.${skippedText}`;
+  return `Verifying emails on ${queuedText}.${skippedText}`;
 };
 
 export const verifyRecords = async ({
   input,
   config,
-  findTarget = findEnabledTarget,
+  findTarget = findOrSetUpTarget,
 }: {
   input: VerifyRecordsInput;
   config: ReacherConfig;
@@ -74,7 +91,7 @@ export const verifyRecords = async ({
     return {
       success: false,
       status: 400,
-      message: `Email verification is not turned on for ${objectNameSingular}. Turn it on in Settings > Reacher.`,
+      message: `Email verification is not available for ${objectNameSingular}: it has no email field, or setting it up failed. See Settings > Reacher.`,
     };
   }
 
@@ -103,7 +120,7 @@ export const verifyRecords = async ({
       force: force !== false,
       candidates: records.map((record) => ({
         recordId: record.id,
-        email: readPrimaryEmail(record, target.emailFieldName),
+        emails: readEmailAddresses(record, getEmailFieldNames(target)),
         record,
       })),
     });

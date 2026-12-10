@@ -13,7 +13,11 @@ import {
   type VerificationCandidate,
 } from 'src/utils/enqueue-verifications';
 import { getReacherConfig } from 'src/utils/get-reacher-config';
-import { normalizeEmail, readPrimaryEmail } from 'src/utils/normalize-email';
+import {
+  normalizeEmail,
+  readEmailAddresses,
+  toEmailFingerprint,
+} from 'src/utils/normalize-email';
 import { findRecords, findRecordsPage } from 'src/utils/record-client';
 import {
   buildChangedSinceFilter,
@@ -26,7 +30,8 @@ import {
   getSweepCursor,
   setSweepCursor,
 } from 'src/utils/sweep-cursor';
-import { getCustomTargets, getEnabledTargets } from 'src/utils/target-registry';
+import { syncVerificationTargets } from 'src/utils/sync-verification-targets';
+import { getActiveTargets, getEmailFieldNames } from 'src/utils/target-registry';
 import {
   getRemainingDailyBudget,
   msUntilNextUtcDay,
@@ -47,7 +52,7 @@ const toCandidate = (
   target: VerificationTarget,
 ): VerificationCandidate => ({
   recordId: record.id,
-  email: readPrimaryEmail(record, target.emailFieldName),
+  emails: readEmailAddresses(record, getEmailFieldNames(target)),
   record,
 });
 
@@ -87,7 +92,7 @@ export const handleReverifySweep = async ({
       ? Math.max(config.reverifyAfterDays, config.freshnessDays)
       : 0;
 
-  for (const target of await getEnabledTargets()) {
+  for (const target of await getActiveTargets()) {
     const limit = Math.min(MAX_JOBS_PER_ENQUEUE, allowance);
 
     if (limit <= 0) {
@@ -124,8 +129,8 @@ export const handleReverifySweep = async ({
   return { results };
 };
 
-// Event triggers can't watch objects created after the build, so changes on
-// custom objects are found by polling updatedAt instead.
+// Event triggers can't watch objects or fields created after the build, so
+// changes are found by polling updatedAt instead.
 export const selectChangedRecordCandidates = ({
   records,
   target,
@@ -138,28 +143,30 @@ export const selectChangedRecordCandidates = ({
   since: string;
 }): VerificationCandidate[] =>
   records.flatMap((record) => {
-    const email = readPrimaryEmail(record, target.emailFieldName);
-    const checkedEmail = normalizeEmail(record.reacherCheckedEmail);
+    const emails = toEmailFingerprint(
+      readEmailAddresses(record, getEmailFieldNames(target)),
+    );
+    const checkedEmails = normalizeEmail(record.reacherCheckedEmail);
     const createdAt = Date.parse(String(record.createdAt ?? ''));
     const isNew = !Number.isNaN(createdAt) && createdAt >= Date.parse(since);
 
-    if (email === '' || record.reacherStatus === 'PENDING') {
+    if (emails === '' || record.reacherStatus === 'PENDING') {
       return [];
     }
 
-    if (isNew && checkedEmail === '') {
+    if (isNew && checkedEmails === '') {
       return config.verifyOnCreate ? [toCandidate(record, target)] : [];
     }
 
     // An existing record with no previous check is left to the backfill.
-    if (checkedEmail === '' || checkedEmail === email) {
+    if (checkedEmails === '' || checkedEmails === emails) {
       return [];
     }
 
     return config.verifyOnEmailChange ? [toCandidate(record, target)] : [];
   });
 
-const sweepCustomTarget = async ({
+const sweepChangedRecords = async ({
   target,
   config,
   now,
@@ -238,23 +245,27 @@ const sweepCustomTarget = async ({
   return { ...result, hasMore: true };
 };
 
-export const handleCustomObjectSweep = async (
+export const handleChangedRecordsSweep = async (
   payload: { objectNameSingular?: string } = {},
   {
     config = getReacherConfig(),
     now = Date.now(),
   }: { config?: ReacherConfig; now?: number } = {},
 ): Promise<{ results: TargetSweepResult[] }> => {
-  const targets = (await getCustomTargets()).filter(
+  // Follow-up pages skip the sync; the first run of the cycle already did it.
+  if (!isNonEmptyString(payload?.objectNameSingular)) {
+    await syncVerificationTargets({ now });
+  }
+
+  const targets = (await getActiveTargets()).filter(
     (target) =>
-      target.isEnabled &&
-      (!isNonEmptyString(payload?.objectNameSingular) ||
-        target.objectNameSingular === payload.objectNameSingular),
+      !isNonEmptyString(payload?.objectNameSingular) ||
+      target.objectNameSingular === payload.objectNameSingular,
   );
   const results: TargetSweepResult[] = [];
 
   for (const target of targets) {
-    const { hasMore, ...result } = await sweepCustomTarget({
+    const { hasMore, ...result } = await sweepChangedRecords({
       target,
       config,
       now,

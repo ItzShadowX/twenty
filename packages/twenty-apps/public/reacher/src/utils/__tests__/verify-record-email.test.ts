@@ -12,7 +12,7 @@ vi.mock('src/utils/target-registry', async (importOriginal) => {
 
   return {
     ...original,
-    findEnabledTarget: vi.fn().mockResolvedValue(original.PERSON_TARGET),
+    findActiveTarget: vi.fn().mockResolvedValue(original.PERSON_TARGET),
   };
 });
 
@@ -30,12 +30,15 @@ vi.mock('src/utils/reacher-client', () => ({
 }));
 
 import { type VerificationRecord } from 'src/types/verification.types';
-import { SAFE_RESPONSE } from 'src/utils/__tests__/reacher-fixtures';
+import {
+  DISABLED_MAILBOX_RESPONSE,
+  SAFE_RESPONSE,
+} from 'src/utils/__tests__/reacher-fixtures';
 import { DEFAULT_REACHER_CONFIG } from 'src/utils/get-reacher-config';
 import { checkEmailWithReacher } from 'src/utils/reacher-client';
 import { ReacherRequestError } from 'src/utils/reacher-request-error';
 import { getRecord, updateRecord } from 'src/utils/record-client';
-import { findEnabledTarget } from 'src/utils/target-registry';
+import { findActiveTarget } from 'src/utils/target-registry';
 import {
   getAuthPausedUntil,
   getCachedVerification,
@@ -58,7 +61,7 @@ const person = (overrides: Partial<VerificationRecord> = {}): VerificationRecord
 
 const run = (canRetry = true) =>
   verifyRecordEmail({
-    payload: { objectNameSingular: 'person', recordId: 'p1', email: 'jane@acme.com' },
+    payload: { objectNameSingular: 'person', recordId: 'p1', emails: ['jane@acme.com'] },
     config: DEFAULT_REACHER_CONFIG,
     canRetry,
     now: () => NOW,
@@ -88,6 +91,31 @@ describe('verifyRecordEmail', () => {
       reacherStatus: 'SAFE',
       reacherCheckedEmail: 'jane@acme.com',
       reacherLastCheckedAt: '2026-12-10T12:00:00.000Z',
+    });
+  });
+
+  it('checks every address and saves the worst result', async () => {
+    vi.mocked(getRecord).mockResolvedValue(
+      person({
+        emails: { primaryEmail: 'jane@acme.com', additionalEmails: ['old@acme.com'] },
+      }),
+    );
+    vi.mocked(checkEmailWithReacher)
+      .mockResolvedValueOnce(SAFE_RESPONSE)
+      .mockResolvedValueOnce(DISABLED_MAILBOX_RESPONSE);
+
+    await expect(run()).resolves.toMatchObject({
+      outcome: 'verified',
+      status: 'INVALID',
+    });
+    expect(vi.mocked(checkEmailWithReacher).mock.calls.map(([input]) => input.email)).toEqual([
+      'jane@acme.com',
+      'old@acme.com',
+    ]);
+    expect(lastPatch()).toMatchObject({
+      reacherStatus: 'INVALID',
+      reacherReason: expect.stringMatching(/^old@acme\.com: /),
+      reacherCheckedEmail: 'jane@acme.com, old@acme.com',
     });
   });
 
@@ -211,11 +239,11 @@ describe('verifyRecordEmail', () => {
   });
 
   it('skips objects whose verification was turned off', async () => {
-    vi.mocked(findEnabledTarget).mockResolvedValueOnce(null);
+    vi.mocked(findActiveTarget).mockResolvedValueOnce(null);
 
     await expect(run()).resolves.toEqual({
       outcome: 'skipped',
-      reason: 'target-disabled',
+      reason: 'no-target',
     });
     expect(getRecord).not.toHaveBeenCalled();
   });

@@ -29,9 +29,3 @@ export const initializeSweepCursor = async (
     });
   }
 };
-
-export const deleteSweepCursor = async (
-  objectNameSingular: string,
-): Promise<void> => {
-  await kv.delete(getCursorKey(objectNameSingular));
-};

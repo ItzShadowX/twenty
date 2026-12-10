@@ -13,10 +13,13 @@ const LEAD_TARGET: VerificationTarget = {
   objectNamePlural: 'leads',
   objectMetadataId: 'object-1',
   labelPlural: 'Leads',
-  emailFieldName: 'workEmail',
+  emailFields: [
+    { name: 'workEmail', label: 'Work email' },
+    { name: 'personalEmail', label: 'Personal email' },
+  ],
   isBuiltIn: false,
   provisionedFieldIds: [],
-  isEnabled: true,
+  isActive: true,
 };
 
 const SINCE = '2026-12-10T12:00:00.000Z';
@@ -64,6 +67,20 @@ describe('selectChangedRecordCandidates', () => {
     expect(select(changedEmail, { verifyOnEmailChange: false })).toEqual([]);
   });
 
+  it('queues a record when an address is added in another email field', () => {
+    expect(
+      select(lead({ personalEmail: { primaryEmail: 'jane@home.com' } })),
+    ).toEqual(['l1']);
+    expect(
+      select(
+        lead({
+          personalEmail: { primaryEmail: 'jane@home.com' },
+          reacherCheckedEmail: 'jane@acme.com, jane@home.com',
+        }),
+      ),
+    ).toEqual([]);
+  });
+
   it('ignores edits that did not touch the email', () => {
     expect(select(lead({ workEmail: { primaryEmail: 'JANE@acme.com ' } }))).toEqual([]);
   });
@@ -93,7 +110,7 @@ describe('buildSweepFilter', () => {
         includeNeverChecked: false,
       }),
     ).toBe(
-      'and(workEmail.primaryEmail[neq]:"",or(' +
+      'and(or(workEmail.primaryEmail[neq]:"",personalEmail.primaryEmail[neq]:""),or(' +
         'and(reacherStatus[eq]:PENDING,updatedAt[lt]:"2026-12-10T11:00:00.000Z"),' +
         'and(reacherStatus[eq]:ERROR,reacherLastCheckedAt[lt]:"2026-12-09T12:00:00.000Z"),' +
         'and(reacherStatus[in]:["SAFE","RISKY","INVALID","UNKNOWN"],reacherLastCheckedAt[lt]:"2026-09-11T12:00:00.000Z")))',

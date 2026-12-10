@@ -32,9 +32,9 @@ describe('enqueueVerifications', () => {
       config: { ...DEFAULT_REACHER_CONFIG, requestsPerMinute: 30 },
       now: NOW,
       candidates: [
-        { recordId: 'p1', email: ' Jane@Acme.com ' },
-        { recordId: 'p1', email: 'jane@acme.com' },
-        { recordId: 'p2', email: '' },
+        { recordId: 'p1', emails: [' Jane@Acme.com ', 'jane@acme.com'] },
+        { recordId: 'p1', emails: ['jane@acme.com'] },
+        { recordId: 'p2', emails: [''] },
       ],
     });
 
@@ -53,7 +53,7 @@ describe('enqueueVerifications', () => {
           payload: {
             objectNameSingular: 'person',
             recordId: 'p1',
-            email: 'jane@acme.com',
+            emails: ['jane@acme.com'],
             force: false,
           },
         },
@@ -72,7 +72,7 @@ describe('enqueueVerifications', () => {
       candidates: [
         {
           recordId: 'p1',
-          email: 'jane@acme.com',
+          emails: ['jane@acme.com'],
           record: {
             id: 'p1',
             reacherStatus: 'SAFE',
@@ -95,7 +95,7 @@ describe('enqueueVerifications', () => {
       now: NOW,
       candidates: Array.from({ length: 450 }, (_, index) => ({
         recordId: `p${index}`,
-        email: `person${index}@acme.com`,
+        emails: [`person${index}@acme.com`],
       })),
     });
 
@@ -110,7 +110,7 @@ describe('buildVerificationJobId', () => {
     buildVerificationJobId({
       objectNameSingular: 'person',
       recordId: 'p1',
-      email: 'jane@acme.com',
+      emails: ['jane@acme.com'],
       force: false,
       now: NOW,
       ...overrides,

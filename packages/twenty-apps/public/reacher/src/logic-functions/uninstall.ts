@@ -1,7 +1,7 @@
 import { defineUninstallLogicFunction } from 'twenty-sdk/define';
 
 import { LOGIC_FUNCTION_IDS } from 'src/constants/universal-identifiers';
-import { getCustomTargets } from 'src/utils/target-registry';
+import { getStoredTargets } from 'src/utils/target-registry';
 import { removeVerificationFields } from 'src/utils/verification-fields-metadata';
 
 export default defineUninstallLogicFunction({
@@ -11,7 +11,7 @@ export default defineUninstallLogicFunction({
     'Removes the email verification fields the app created on custom objects.',
   timeoutSeconds: 120,
   handler: async () => {
-    const fieldIds = (await getCustomTargets()).flatMap(
+    const fieldIds = (await getStoredTargets()).flatMap(
       (target) => target.provisionedFieldIds,
     );
 

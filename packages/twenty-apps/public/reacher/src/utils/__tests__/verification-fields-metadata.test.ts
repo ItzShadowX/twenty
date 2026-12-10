@@ -29,10 +29,10 @@ describe('toEligibleObjects', () => {
     ]);
 
     expect(
-      eligible.map(({ objectNameSingular, isBuiltIn, emailFieldNames }) => ({
-        objectNameSingular,
+      eligible.map(({ object, isBuiltIn, emailFields }) => ({
+        objectNameSingular: object.nameSingular,
         isBuiltIn,
-        emailFields: emailFieldNames.map((field) => field.name),
+        emailFields: emailFields.map((field) => field.name),
       })),
     ).toEqual([
       { objectNameSingular: 'person', isBuiltIn: true, emailFields: ['emails'] },

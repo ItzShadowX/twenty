@@ -12,9 +12,12 @@ import {
   type VerificationCandidate,
 } from 'src/utils/enqueue-verifications';
 import { getReacherConfig } from 'src/utils/get-reacher-config';
-import { readPrimaryEmail } from 'src/utils/normalize-email';
+import {
+  readEmailAddresses,
+  toEmailFingerprint,
+} from 'src/utils/normalize-email';
 import { updateRecords } from 'src/utils/record-client';
-import { PERSON_TARGET } from 'src/utils/target-registry';
+import { getEmailFieldNames, getPersonTarget } from 'src/utils/target-registry';
 
 type PersonCreatedBatch = DatabaseEventBatchPayload<
   ObjectRecordCreateEvent<VerificationRecord>
@@ -35,12 +38,15 @@ export const handlePersonCreated = async (
     return NOTHING_QUEUED;
   }
 
+  const target = await getPersonTarget();
+  const emailFieldNames = getEmailFieldNames(target);
+
   return enqueueVerifications({
-    target: PERSON_TARGET,
+    target,
     config,
     candidates: batch.events.map((event) => ({
       recordId: event.recordId,
-      email: readPrimaryEmail(event.properties.after, PERSON_TARGET.emailFieldName),
+      emails: readEmailAddresses(event.properties.after, emailFieldNames),
       record: event.properties.after,
     })),
   });
@@ -55,43 +61,42 @@ export const handlePersonEmailUpdated = async (
     return { ...NOTHING_QUEUED, cleared: 0 };
   }
 
+  const target = await getPersonTarget();
+  const emailFieldNames = getEmailFieldNames(target);
   const candidates: VerificationCandidate[] = [];
   const clearedRecordIds: string[] = [];
 
   for (const event of batch.events) {
-    const previousEmail = readPrimaryEmail(
+    const previousEmails = readEmailAddresses(
       event.properties.before,
-      PERSON_TARGET.emailFieldName,
+      emailFieldNames,
     );
-    const email = readPrimaryEmail(
-      event.properties.after,
-      PERSON_TARGET.emailFieldName,
-    );
+    const emails = readEmailAddresses(event.properties.after, emailFieldNames);
 
-    if (email === previousEmail) {
+    if (toEmailFingerprint(emails) === toEmailFingerprint(previousEmails)) {
       continue;
     }
 
-    if (email === '') {
+    if (emails.length === 0) {
       clearedRecordIds.push(event.recordId);
       continue;
     }
 
     candidates.push({
       recordId: event.recordId,
-      email,
+      emails,
       record: event.properties.after,
     });
   }
 
   await updateRecords({
-    objectNamePlural: PERSON_TARGET.objectNamePlural,
+    objectNamePlural: target.objectNamePlural,
     recordIds: clearedRecordIds,
     data: CLEARED_VERIFICATION_PATCH,
   });
 
   const result = await enqueueVerifications({
-    target: PERSON_TARGET,
+    target,
     config,
     candidates,
   });

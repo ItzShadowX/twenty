@@ -11,10 +11,10 @@ import {
 import { buildVerificationPatch } from 'src/utils/build-verification-patch';
 import { getReacherConfig } from 'src/utils/get-reacher-config';
 import { buildErrorResult } from 'src/utils/map-reacher-response';
-import { readPrimaryEmail } from 'src/utils/normalize-email';
+import { readEmailAddresses, toEmailFingerprint } from 'src/utils/normalize-email';
 import { ReacherRequestError } from 'src/utils/reacher-request-error';
 import { getRecord, updateRecord } from 'src/utils/record-client';
-import { findEnabledTarget } from 'src/utils/target-registry';
+import { findActiveTarget, getEmailFieldNames } from 'src/utils/target-registry';
 import { verifyRecordEmail } from 'src/utils/verify-record-email';
 
 export const handleVerifyRecordJob = async (
@@ -42,7 +42,7 @@ export const handleVerifyRecordJobFailure = async ({
   payload,
   error,
 }: LogicFunctionJobFailure<VerifyRecordJobPayload>): Promise<void> => {
-  const target = await findEnabledTarget(payload.objectNameSingular);
+  const target = await findActiveTarget(payload.objectNameSingular);
 
   if (target === null) {
     return;
@@ -55,7 +55,8 @@ export const handleVerifyRecordJobFailure = async ({
 
   if (
     record === null ||
-    readPrimaryEmail(record, target.emailFieldName) !== payload.email
+    toEmailFingerprint(readEmailAddresses(record, getEmailFieldNames(target))) !==
+      toEmailFingerprint(payload.emails)
   ) {
     return;
   }
@@ -65,7 +66,7 @@ export const handleVerifyRecordJobFailure = async ({
     recordId: record.id,
     data: buildVerificationPatch(
       buildErrorResult({
-        email: payload.email,
+        email: toEmailFingerprint(payload.emails),
         reason: `Verification did not finish: ${error.message}`.slice(0, 500),
         checkedAt: new Date().toISOString(),
       }),

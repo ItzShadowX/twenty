@@ -27,10 +27,6 @@ export const ReacherSettings = () => {
     checkHealth,
     objects,
     objectsError,
-    busyObjectName,
-    enableObject,
-    disableObject,
-    removeFields,
   } = useReacherSettings();
 
   return (
@@ -44,12 +40,6 @@ export const ReacherSettings = () => {
         <ReacherObjectsSection
           objects={objects}
           error={objectsError}
-          busyObjectName={busyObjectName}
-          onEnable={(object, emailFieldName) =>
-            void enableObject(object, emailFieldName)
-          }
-          onDisable={(object) => void disableObject(object)}
-          onRemoveFields={(object) => void removeFields(object)}
         />
       </StyledContainer>
     </FrontComponentThemeProvider>

@@ -10,7 +10,7 @@ import { mapReacherResponse } from 'src/utils/map-reacher-response';
 import { normalizeEmail } from 'src/utils/normalize-email';
 import { checkEmailWithReacher } from 'src/utils/reacher-client';
 import { getRecord } from 'src/utils/record-client';
-import { findEnabledTarget, PERSON_TARGET } from 'src/utils/target-registry';
+import { findActiveTarget, PERSON_TARGET } from 'src/utils/target-registry';
 import {
   getCachedVerification,
   reserveDailyBudget,
@@ -102,18 +102,18 @@ const verifyStoredRecord = async ({
   force: boolean;
   config: ReacherConfig;
 }): Promise<VerifyEmailToolResult> => {
-  const target = await findEnabledTarget(objectNameSingular);
+  const target = await findActiveTarget(objectNameSingular);
 
   if (target === null) {
     return {
       success: false,
       recordId,
-      message: `Email verification is not turned on for ${objectNameSingular}.`,
+      message: `Email verification is not available for ${objectNameSingular}.`,
     };
   }
 
   const outcome = await verifyRecordEmail({
-    payload: { objectNameSingular, recordId, email: '', force },
+    payload: { objectNameSingular, recordId, emails: [], force },
     config,
     canRetry: false,
   });

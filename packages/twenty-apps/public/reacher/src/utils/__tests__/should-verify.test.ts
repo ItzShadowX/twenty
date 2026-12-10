@@ -14,7 +14,7 @@ const verified = {
 const decide = (overrides: Partial<Parameters<typeof shouldVerify>[0]>) =>
   shouldVerify({
     record: verified,
-    email: 'jane@acme.com',
+    emails: ['jane@acme.com'],
     freshnessDays: 30,
     now: NOW,
     ...overrides,
@@ -22,7 +22,7 @@ const decide = (overrides: Partial<Parameters<typeof shouldVerify>[0]>) =>
 
 describe('shouldVerify', () => {
   it('skips records without an email', () => {
-    expect(decide({ email: '' })).toEqual({ shouldVerify: false, reason: 'no-email' });
+    expect(decide({ emails: [] })).toEqual({ shouldVerify: false, reason: 'no-email' });
   });
 
   it('skips a fresh result for the same address, ignoring case', () => {
@@ -30,7 +30,17 @@ describe('shouldVerify', () => {
   });
 
   it('verifies when the address changed', () => {
-    expect(decide({ email: 'john@acme.com' })).toEqual({ shouldVerify: true });
+    expect(decide({ emails: ['john@acme.com'] })).toEqual({ shouldVerify: true });
+  });
+
+  it('treats the address list as a whole', () => {
+    const record = { ...verified, reacherCheckedEmail: 'jane@acme.com, jane@home.com' };
+
+    expect(decide({ record, emails: ['jane@acme.com', 'jane@home.com'] })).toEqual({
+      shouldVerify: false,
+      reason: 'fresh',
+    });
+    expect(decide({ record, emails: ['jane@acme.com'] })).toEqual({ shouldVerify: true });
   });
 
   it('verifies once the result is older than the freshness window', () => {

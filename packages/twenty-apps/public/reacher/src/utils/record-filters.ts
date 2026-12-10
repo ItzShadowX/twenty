@@ -6,8 +6,13 @@ const LAST_CHECKED_AT = VERIFICATION_FIELDS.lastCheckedAt.name;
 
 const quote = (value: string) => JSON.stringify(value);
 
-export const hasEmailFilter = (target: VerificationTarget) =>
-  `${target.emailFieldName}.primaryEmail[neq]:""`;
+export const hasEmailFilter = (target: VerificationTarget): string => {
+  const conditions = target.emailFields.map(
+    (field) => `${field.name}.primaryEmail[neq]:""`,
+  );
+
+  return conditions.length === 1 ? conditions[0] : `or(${conditions.join(',')})`;
+};
 
 export const buildChangedSinceFilter = ({
   target,

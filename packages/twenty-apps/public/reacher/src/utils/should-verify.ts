@@ -1,7 +1,7 @@
 import { isNonEmptyString } from '@sniptt/guards';
 
 import { type VerificationRecord } from 'src/types/verification.types';
-import { normalizeEmail } from 'src/utils/normalize-email';
+import { normalizeEmail, toEmailFingerprint } from 'src/utils/normalize-email';
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -29,7 +29,7 @@ export const isWithinDays = ({
 
 export const shouldVerify = ({
   record,
-  email,
+  emails,
   force = false,
   freshnessDays,
   now = Date.now(),
@@ -38,12 +38,12 @@ export const shouldVerify = ({
     VerificationRecord,
     'reacherStatus' | 'reacherCheckedEmail' | 'reacherLastCheckedAt'
   > | null;
-  email: string;
+  emails: string[];
   force?: boolean;
   freshnessDays: number;
   now?: number;
 }): ShouldVerifyDecision => {
-  if (!isNonEmptyString(email)) {
+  if (emails.length === 0) {
     return { shouldVerify: false, reason: 'no-email' };
   }
 
@@ -51,7 +51,8 @@ export const shouldVerify = ({
     return { shouldVerify: true };
   }
 
-  const isSameEmail = normalizeEmail(record.reacherCheckedEmail) === email;
+  const isSameEmail =
+    normalizeEmail(record.reacherCheckedEmail) === toEmailFingerprint(emails);
   const hasVerdict =
     record.reacherStatus !== 'ERROR' &&
     record.reacherStatus !== 'PENDING' &&

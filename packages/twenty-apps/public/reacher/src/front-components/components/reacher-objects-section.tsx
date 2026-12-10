@@ -5,7 +5,7 @@ import { Card } from 'twenty-ui/primitives/surfaces';
 import { themeCssVariables } from 'twenty-ui/theme';
 
 import { ReacherObjectRow } from 'src/front-components/components/reacher-object-row';
-import { type EligibleObject } from 'src/types/verification.types';
+import { type ObjectVerificationSummary } from 'src/types/verification.types';
 
 const StyledMessage = styled.div`
   color: ${() => themeCssVariables.font.color.secondary};
@@ -14,26 +14,18 @@ const StyledMessage = styled.div`
 `;
 
 type ReacherObjectsSectionProps = {
-  objects: EligibleObject[] | null;
+  objects: ObjectVerificationSummary[] | null;
   error: string | null;
-  busyObjectName: string | null;
-  onEnable: (object: EligibleObject, emailFieldName: string) => void;
-  onDisable: (object: EligibleObject) => void;
-  onRemoveFields: (object: EligibleObject) => void;
 };
 
 export const ReacherObjectsSection = ({
   objects,
   error,
-  busyObjectName,
-  onEnable,
-  onDisable,
-  onRemoveFields,
 }: ReacherObjectsSectionProps) => (
   <Section.Root>
     <Section.Header
       title="Objects"
-      description="Turning on an object adds the email verification fields to it. Turning it off keeps the fields and their values."
+      description="Every object with an email field is verified, across all of its email addresses. New objects get the verification fields within five minutes."
     />
     <Card.Root fullWidth>
       {objects === null && error === null && (
@@ -49,11 +41,7 @@ export const ReacherObjectsSection = ({
         <ReacherObjectRow
           key={object.objectNameSingular}
           object={object}
-          isBusy={busyObjectName === object.objectNameSingular}
           divider={index < objects.length - 1}
-          onEnable={(emailFieldName) => onEnable(object, emailFieldName)}
-          onDisable={() => onDisable(object)}
-          onRemoveFields={() => onRemoveFields(object)}
         />
       ))}
     </Card.Root>

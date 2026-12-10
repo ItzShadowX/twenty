@@ -55,15 +55,20 @@ export type VerificationResult = {
   isRoleAccount: boolean | null;
 };
 
+export type EmailFieldSummary = { name: string; label: string };
+
 export type VerificationTarget = {
   objectNameSingular: string;
   objectNamePlural: string;
   objectMetadataId?: string;
   labelPlural: string;
-  emailFieldName: string;
+  emailFields: EmailFieldSummary[];
   isBuiltIn: boolean;
   provisionedFieldIds: string[];
-  isEnabled: boolean;
+  // Still set after the object loses its email fields, so uninstall can clean up.
+  isActive: boolean;
+  setupError?: string;
+  isSetupPending?: boolean;
 };
 
 export type VerificationRecord = {
@@ -78,7 +83,7 @@ export type VerificationRecord = {
 export type VerifyRecordJobPayload = {
   objectNameSingular: string;
   recordId: string;
-  email: string;
+  emails: string[];
   force?: boolean;
 };
 
@@ -91,7 +96,7 @@ export type VerifyRecordOutcome =
         | 'email-changed'
         | 'no-email'
         | 'fresh'
-        | 'target-disabled';
+        | 'no-target';
     }
   | { outcome: 'deferred'; reason: 'daily-limit'; delayMs: number }
   | { outcome: 'failed'; status: 'ERROR'; reason: string };
@@ -119,14 +124,11 @@ export type ConnectionHealth = {
   error?: string;
 };
 
-export type EligibleObject = {
+export type ObjectVerificationSummary = {
   objectNameSingular: string;
-  objectNamePlural: string;
-  objectMetadataId: string;
   labelPlural: string;
-  emailFieldNames: { name: string; label: string }[];
+  emailFields: EmailFieldSummary[];
   isBuiltIn: boolean;
-  isEnabled: boolean;
-  emailFieldName?: string;
-  hasProvisionedFields: boolean;
+  setupError?: string;
+  isSetupPending?: boolean;
 };

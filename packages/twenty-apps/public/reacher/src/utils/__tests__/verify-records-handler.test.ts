@@ -5,8 +5,8 @@ import type * as RecordClientModule from 'src/utils/record-client';
 vi.mock('src/utils/enqueue-verifications', async (importOriginal) => ({
   ...(await importOriginal<typeof EnqueueVerificationsModule>()),
   enqueueVerifications: vi.fn(async ({ candidates }) => ({
-    queued: candidates.filter((candidate: { email: string }) => candidate.email !== '').length,
-    skipped: candidates.filter((candidate: { email: string }) => candidate.email === '').length,
+    queued: candidates.filter((candidate: { emails: string[] }) => candidate.emails.length > 0).length,
+    skipped: candidates.filter((candidate: { emails: string[] }) => candidate.emails.length === 0).length,
   })),
 }));
 
@@ -59,13 +59,13 @@ describe('verifyRecords', () => {
     });
   });
 
-  it('explains how to turn verification on for a disabled object', async () => {
+  it('explains why an object cannot be verified', async () => {
     await expect(
       run({ objectNameSingular: 'lead', recordIds: ['l1'] }, false),
     ).resolves.toMatchObject({
       success: false,
       message:
-        'Email verification is not turned on for lead. Turn it on in Settings > Reacher.',
+        'Email verification is not available for lead: it has no email field, or setting it up failed. See Settings > Reacher.',
     });
   });
 
@@ -80,7 +80,7 @@ describe('verifyRecords', () => {
       success: true,
       queued: 1,
       skipped: 2,
-      message: 'Verifying 1 email. 2 skipped.',
+      message: 'Verifying emails on 1 record. 2 skipped.',
     });
   });
 

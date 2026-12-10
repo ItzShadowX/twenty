@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type * as TargetRegistryModule from 'src/utils/target-registry';
 
 vi.mock('src/utils/enqueue-verifications', () => ({
   enqueueVerifications: vi.fn(async ({ candidates }) => ({
@@ -6,6 +7,16 @@ vi.mock('src/utils/enqueue-verifications', () => ({
     skipped: 0,
   })),
 }));
+
+vi.mock('src/utils/target-registry', async (importOriginal) => {
+  const original =
+    await importOriginal<typeof TargetRegistryModule>();
+
+  return {
+    ...original,
+    getPersonTarget: vi.fn().mockResolvedValue(original.PERSON_TARGET),
+  };
+});
 
 vi.mock('src/utils/record-client', () => ({
   updateRecords: vi.fn().mockResolvedValue(undefined),
@@ -22,10 +33,14 @@ import { updateRecords } from 'src/utils/record-client';
 
 type Batch = Parameters<typeof handlePersonEmailUpdated>[0];
 
-const withEmail = (primaryEmail: string) => ({
-  id: 'ignored',
-  emails: { primaryEmail },
-});
+// "a@x.com, b@x.com" is a primary address followed by additional ones.
+const withEmail = (addresses: string) => {
+  const [primaryEmail = '', ...additionalEmails] = addresses
+    .split(',')
+    .map((address) => address.trim());
+
+  return { id: 'ignored', emails: { primaryEmail, additionalEmails } };
+};
 
 const updateBatch = (
   changes: { recordId: string; before: string; after: string }[],
@@ -71,16 +86,21 @@ describe('person event handlers', () => {
         { recordId: 'changed', before: 'old@acme.com', after: 'new@acme.com' },
         { recordId: 'case-only', before: 'jane@acme.com', after: 'Jane@Acme.com' },
         { recordId: 'removed', before: 'gone@acme.com', after: '' },
+        {
+          recordId: 'added-additional',
+          before: 'jane@acme.com',
+          after: 'jane@acme.com, jane@home.com',
+        },
       ]),
     );
 
-    expect(queuedRecordIds()).toEqual(['changed']);
+    expect(queuedRecordIds()).toEqual(['changed', 'added-additional']);
     expect(updateRecords).toHaveBeenCalledWith({
       objectNamePlural: 'people',
       recordIds: ['removed'],
       data: CLEARED_VERIFICATION_PATCH,
     });
-    expect(result).toEqual({ queued: 1, skipped: 0, cleared: 1 });
+    expect(result).toEqual({ queued: 2, skipped: 0, cleared: 1 });
   });
 
   it('ignores email changes while the toggle is off', async () => {

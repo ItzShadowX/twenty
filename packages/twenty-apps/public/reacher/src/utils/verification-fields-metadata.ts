@@ -7,7 +7,7 @@ import {
   VERIFICATION_FIELDS,
   VERIFICATION_STATUS_OPTIONS,
 } from 'src/constants/verification-fields';
-import { type EligibleObject } from 'src/types/verification.types';
+import { type EmailFieldSummary } from 'src/types/verification.types';
 import { PERSON_TARGET } from 'src/utils/target-registry';
 
 type ObjectFieldMetadata = {
@@ -64,22 +64,25 @@ export const listActiveObjects = async (): Promise<ObjectMetadataSummary[]> => {
   }));
 };
 
+export type EligibleObject = {
+  object: ObjectMetadataSummary;
+  emailFields: EmailFieldSummary[];
+  isBuiltIn: boolean;
+};
+
 export const toEligibleObjects = (
   objects: ObjectMetadataSummary[],
-): Omit<EligibleObject, 'isEnabled' | 'emailFieldName' | 'hasProvisionedFields'>[] =>
+): EligibleObject[] =>
   objects
     .filter((object) => !object.isSystem)
     .map((object) => ({
-      objectNameSingular: object.nameSingular,
-      objectNamePlural: object.namePlural,
-      objectMetadataId: object.id,
-      labelPlural: object.labelPlural,
+      object,
       isBuiltIn: object.nameSingular === PERSON_TARGET.objectNameSingular,
-      emailFieldNames: object.fields
+      emailFields: object.fields
         .filter((field) => field.type === 'EMAILS' && field.isActive !== false)
         .map((field) => ({ name: field.name, label: field.label })),
     }))
-    .filter((object) => object.emailFieldNames.length > 0);
+    .filter((eligible) => eligible.emailFields.length > 0);
 
 const buildCreateFieldInput = (
   key: (typeof VERIFICATION_FIELD_KEYS)[number],

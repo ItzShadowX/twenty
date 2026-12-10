@@ -1,6 +1,6 @@
 # Reacher for Twenty
 
-Verifies email addresses on People and on custom objects with [Reacher](https://reacher.email). Each record gets a status (Safe, Risky, Invalid, Unknown), a short reason, the full Reacher result and the time of the last check.
+Verifies email addresses on People and on every custom object with an email field, using [Reacher](https://reacher.email). All addresses on a record are checked: the primary and additional emails of every email field. The record gets the worst status among them (Safe, Risky, Invalid, Unknown), a reason naming the problem addresses, the Reacher result per address and the time of the check.
 
 Results are informational. The app never edits, merges, deletes or unsubscribes anything based on a verdict. Use the "Emails needing attention" view, filters or your own workflows to act on them.
 
@@ -10,7 +10,7 @@ Results are informational. The app never edits, merges, deletes or unsubscribes 
 - **"Emails needing attention" view** on People: Risky, Invalid and Error records, oldest checks first.
 - **"Verify email" command** on any selected records (up to 1000 at a time). Manual checks always call Reacher again.
 - **AI tool and workflow action** "Reacher: Verify email", for a single address or a record.
-- **Settings > Reacher > Connection**: Reacher URL and secret, a connection test, and the list of objects to verify.
+- **Settings > Reacher > Connection**: Reacher URL and secret, a connection test, and the objects being verified with their email fields.
 - **Health check** against `GET /version`.
 
 Statuses `Pending` and `Error` are app states: queued, or Reacher could not be reached. Records in Error are retried after a day.
@@ -37,15 +37,15 @@ Automatic verification is off by default. Test the connection and try the comman
 
 ## Custom objects
 
-Event triggers are fixed at build time, so custom objects work differently from People:
+Every non-system object with an email field is covered, with no per-object switch. The triggers above still decide when records are checked:
 
-- Turning an object on in Settings creates the eight fields on it through the metadata API. This is why the app role has the Data model permission.
-- A sweep every five minutes picks up created and changed records on enabled objects.
-- Those fields belong to the workspace, not the app, so uninstalling cannot drop them automatically. The uninstall step tries to remove them, and Settings has a "Remove fields" action per object. Turning an object off keeps its fields and data.
+- A sweep every five minutes creates the eight fields on objects that lack them, through the metadata API. This is why the app role has the Data model permission. Opening Settings or running "Verify email" on a new object sets it up right away.
+- The same sweep picks up created and changed records on all objects, including email fields added to People. Changes to the standard People emails are picked up immediately by event triggers.
+- Those fields belong to the workspace, not the app. The uninstall step tries to remove them, including on objects that have since lost their email fields.
 
 ## Avoiding duplicate checks
 
-- A record is skipped when the same address was checked within `REACHER_FRESHNESS_DAYS`.
+- A record is skipped when the same set of addresses was checked within `REACHER_FRESHNESS_DAYS`.
 - Results are cached per address, so the same email on several records is checked once.
 - Automatic jobs for the same record and address within ten minutes are merged.
 - The worker re-reads the record before saving and drops results for an address that has since changed.

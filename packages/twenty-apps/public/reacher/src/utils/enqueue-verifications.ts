@@ -9,7 +9,7 @@ import {
 } from 'src/types/verification.types';
 import { PENDING_VERIFICATION_PATCH } from 'src/utils/build-verification-patch';
 import { hashText } from 'src/utils/hash-text';
-import { normalizeEmail } from 'src/utils/normalize-email';
+import { normalizeEmail, toEmailFingerprint } from 'src/utils/normalize-email';
 import { updateRecords } from 'src/utils/record-client';
 import { shouldVerify } from 'src/utils/should-verify';
 
@@ -18,7 +18,7 @@ const DEDUPE_WINDOW_MS = 10 * 60 * 1000;
 
 export type VerificationCandidate = {
   recordId: string;
-  email: string;
+  emails: string[];
   record?: VerificationRecord | null;
 };
 
@@ -28,23 +28,23 @@ export type EnqueueVerificationsResult = {
 };
 
 // A held job id is never run twice, so automatic triggers share one id per
-// record, address and 10-minute window, while each manual request gets its own.
+// record, address set and 10-minute window, while each manual request gets its own.
 export const buildVerificationJobId = ({
   objectNameSingular,
   recordId,
-  email,
+  emails,
   force,
   now,
 }: {
   objectNameSingular: string;
   recordId: string;
-  email: string;
+  emails: string[];
   force: boolean;
   now: number;
 }): string => {
   const window = force ? now : Math.floor(now / DEDUPE_WINDOW_MS);
 
-  return `reacher-${objectNameSingular}-${recordId}-${hashText(email, 12)}-${window}`.slice(
+  return `reacher-${objectNameSingular}-${recordId}-${hashText(toEmailFingerprint(emails), 12)}-${window}`.slice(
     0,
     128,
   );
@@ -84,10 +84,12 @@ export const enqueueVerifications = async ({
 
     seenRecordIds.add(candidate.recordId);
 
-    const email = normalizeEmail(candidate.email);
+    const emails = [
+      ...new Set(candidate.emails.map(normalizeEmail).filter((email) => email !== '')),
+    ];
     const decision = shouldVerify({
       record: candidate.record ?? null,
-      email,
+      emails,
       force,
       freshnessDays: config.freshnessDays,
       now,
@@ -102,14 +104,14 @@ export const enqueueVerifications = async ({
       jobId: buildVerificationJobId({
         objectNameSingular: target.objectNameSingular,
         recordId: candidate.recordId,
-        email,
+        emails,
         force,
         now,
       }),
       payload: {
         objectNameSingular: target.objectNameSingular,
         recordId: candidate.recordId,
-        email,
+        emails,
         force,
       },
     });
