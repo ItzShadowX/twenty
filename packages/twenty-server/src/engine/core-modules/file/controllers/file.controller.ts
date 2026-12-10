@@ -12,7 +12,7 @@ import {
 
 import { Request, Response } from 'express';
 import { pipeline } from 'node:stream/promises';
-import { join } from 'path';
+import { posix } from 'path';
 import { type Readable } from 'stream';
 import { ApiPath, FileFolder, ServerFileFolder } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
@@ -69,7 +69,7 @@ export class FileController {
     @Req() req: Request,
     @Param('applicationRegistrationId') applicationRegistrationId: string,
   ) {
-    const filepath = join(...req.params.path);
+    const filepath = posix.join(...req.params.path);
 
     let fileResponse: { stream: Readable; mimeType: string };
 
@@ -131,7 +131,7 @@ export class FileController {
     @Param('applicationId')
     applicationId: string,
   ) {
-    const filepath = join(...req.params.path);
+    const filepath = posix.join(...req.params.path);
 
     const filePathValidationResult = validateFilePath({
       resourcePath: filepath,
