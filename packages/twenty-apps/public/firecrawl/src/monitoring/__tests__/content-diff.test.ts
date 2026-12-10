@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import {
   diffContent,
   hashContent,
+  limitSnapshot,
+  MAX_SNAPSHOT_LENGTH,
   normalizeForComparison,
 } from 'src/monitoring/content-diff';
 import { judgeChangeByRules } from 'src/monitoring/judge-change';
@@ -67,5 +69,25 @@ describe('judgeChangeByRules', () => {
       title: 'Acme: pricing page changed',
       judgedBy: 'rules',
     });
+  });
+});
+
+describe('limitSnapshot', () => {
+  it('keeps short text and cuts long text at a line break', () => {
+    expect(limitSnapshot('a\nb')).toBe('a\nb');
+
+    const line = `${'x'.repeat(99)}\n`;
+    const limited = limitSnapshot(line.repeat(MAX_SNAPSHOT_LENGTH / 50));
+
+    expect(limited.length).toBeLessThanOrEqual(MAX_SNAPSHOT_LENGTH);
+    expect(limited.endsWith('x')).toBe(true);
+  });
+
+  it('gives a stable hash for long pages that only changed past the limit', async () => {
+    const base = 'line\n'.repeat(MAX_SNAPSHOT_LENGTH / 4);
+
+    expect(await hashContent(limitSnapshot(`${base}old`))).toBe(
+      await hashContent(limitSnapshot(`${base}new`)),
+    );
   });
 });

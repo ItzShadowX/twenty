@@ -6,6 +6,18 @@ const VOLATILE_LINE_PATTERNS = [
 ];
 
 export const MAX_SNAPSHOT_LENGTH = 50_000;
+
+// Hashes and diffs must use the same text the snapshot stores, or long pages always look changed.
+export const limitSnapshot = (normalized: string): string => {
+  if (normalized.length <= MAX_SNAPSHOT_LENGTH) {
+    return normalized;
+  }
+
+  const cut = normalized.slice(0, MAX_SNAPSHOT_LENGTH);
+  const lastLineBreak = cut.lastIndexOf('\n');
+
+  return lastLineBreak > 0 ? cut.slice(0, lastLineBreak) : cut;
+};
 const TRIVIAL_CHANGE_CHARACTERS = 40;
 
 // Strips what changes on every load (image URLs, tracking links, relative dates) so only content counts.

@@ -3,6 +3,7 @@ import {
   type KeyPageType,
   type TrackedPageType,
 } from 'src/types/firecrawl.types';
+import { normalizeTargetUrl } from 'src/utils/firecrawl-client';
 
 const KEY_PAGE_PATTERNS: { type: KeyPageType; pattern: RegExp }[] = [
   { type: 'PRICING', pattern: /\/(pricing|plans|prices|price)(\/|$|\?|#|\.)/i },
@@ -102,13 +103,30 @@ const stripTracking = (url: string): string => {
   }
 };
 
+// Patterns only look at the path so hosts like people.ai are not classified by their name.
+const getPathAndQuery = (url: string): string | null => {
+  try {
+    const parsed = new URL(url);
+
+    return `${parsed.pathname}${parsed.search}`;
+  } catch {
+    return null;
+  }
+};
+
 export const classifyKeyPageUrl = (
   url: string,
   siteHost: string,
 ): KeyPageType | null => {
   const host = getSiteHost(url);
+  const location = getPathAndQuery(url);
 
-  if (!host || NON_CONTENT_EXTENSIONS.test(url) || ASSET_PATHS.test(url)) {
+  if (
+    !host ||
+    location === null ||
+    NON_CONTENT_EXTENSIONS.test(location) ||
+    ASSET_PATHS.test(location)
+  ) {
     return null;
   }
 
@@ -129,7 +147,7 @@ export const classifyKeyPageUrl = (
   }
 
   for (const { type, pattern } of KEY_PAGE_PATTERNS) {
-    if (pattern.test(url)) {
+    if (pattern.test(location)) {
       return type;
     }
   }
@@ -225,4 +243,15 @@ export const TRACKED_PAGE_TYPE_LABELS: Record<TrackedPageType, string> = {
   PRODUCT: 'Product',
   TEAM: 'Team',
   OTHER: 'Page',
+};
+
+// One rule for matching tracked pages to scrape results and to each other.
+export const comparableUrl = (url: string): string => {
+  try {
+    const parsed = new URL(normalizeTargetUrl(url));
+
+    return `${parsed.hostname.replace(/^www\./, '')}${parsed.pathname.replace(/\/+$/, '')}${parsed.search}`.toLowerCase();
+  } catch {
+    return url.toLowerCase();
+  }
 };

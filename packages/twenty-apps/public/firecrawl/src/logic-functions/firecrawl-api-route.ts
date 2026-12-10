@@ -9,6 +9,7 @@ import {
 } from 'src/enrichment/find-companies';
 import { handleFindPeople } from 'src/enrichment/find-people';
 import { testExtraction } from 'src/extraction/test-extraction';
+import { enqueueBackgroundJobs } from 'src/jobs/background-jobs';
 import { queueBackfill } from 'src/jobs/daily-maintenance';
 import { queueCompanyEnrichment } from 'src/jobs/queue-enrichment';
 import {
@@ -94,33 +95,37 @@ const enqueueEnrichment = async (params: Record<string, unknown>) => {
   });
 };
 
+const WATCH_STAGGER_MS = 5_000;
+
+// Setting up pages can take most of a minute per company, longer than one route call may run.
 const watchCompanies = async (params: Record<string, unknown>) => {
-  const companyIds = readStringArray(params.companyIds).slice(0, 50);
+  const companyIds = [...new Set(readStringArray(params.companyIds))].slice(
+    0,
+    MAX_BULK_COMPANIES,
+  );
 
   if (companyIds.length === 0) {
     return badRequest('companyIds is required.');
   }
 
-  let watched = 0;
-
-  for (const companyId of companyIds) {
-    const result = await handleWatchCompany({
+  const watch = params.watch !== false;
+  const queued = await enqueueBackgroundJobs(
+    companyIds.map((companyId) => ({
+      action: 'watch' as const,
       companyId,
-      watch: params.watch !== false,
-    });
-
-    if (result.success) {
-      watched++;
-    }
-  }
+      watch,
+    })),
+    { staggerMs: watch ? WATCH_STAGGER_MS : 0 },
+  );
+  const companies = `${queued} compan${queued === 1 ? 'y' : 'ies'}`;
 
   return resultResponse({
-    success: watched > 0,
-    status: watched > 0 ? 200 : 500,
-    message:
-      params.watch === false
-        ? `Stopped watching ${watched} compan${watched === 1 ? 'y' : 'ies'}.`
-        : `Watching ${watched} of ${companyIds.length} compan${companyIds.length === 1 ? 'y' : 'ies'}.`,
+    success: true,
+    status: 200,
+    message: watch
+      ? `Setting up page tracking for ${companies} in the background.`
+      : `Stopping page tracking for ${companies} in the background.`,
+    queued,
   });
 };
 

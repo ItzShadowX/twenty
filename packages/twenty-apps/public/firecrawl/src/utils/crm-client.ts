@@ -9,6 +9,7 @@ import {
   type WebSignalImportance,
   type WebSignalType,
 } from 'src/types/firecrawl.types';
+import { getSiteHost } from 'src/utils/key-pages';
 
 type LinksValue = {
   primaryLinkUrl?: string | null;
@@ -267,18 +268,6 @@ export const createCompany = async (
   ])?.id;
 };
 
-const extractHost = (url: string): string | null => {
-  try {
-    const withProtocol = /^[a-z][a-z0-9+.-]*:\/\//i.test(url)
-      ? url
-      : `https://${url}`;
-
-    return new URL(withProtocol).hostname.replace(/^www\./, '').toLowerCase();
-  } catch {
-    return null;
-  }
-};
-
 export const findCompaniesByHosts = async (
   hosts: string[],
 ): Promise<Map<string, TwentyCompanyRecord>> => {
@@ -300,7 +289,7 @@ export const findCompaniesByHosts = async (
 
     for (const company of companies) {
       const host = company.domainName?.primaryLinkUrl
-        ? extractHost(company.domainName.primaryLinkUrl)
+        ? getSiteHost(company.domainName.primaryLinkUrl)
         : null;
 
       if (host && chunk.includes(host)) {

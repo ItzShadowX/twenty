@@ -20,7 +20,7 @@ import {
   diffContent,
   formatDiffForReview,
   hashContent,
-  MAX_SNAPSHOT_LENGTH,
+  limitSnapshot,
   normalizeForComparison,
 } from 'src/monitoring/content-diff';
 import { type ChangeJudgement, judgeChange } from 'src/monitoring/judge-change';
@@ -41,9 +41,9 @@ import {
 } from 'src/utils/crm-client';
 import {
   firecrawlStartBatchScrape,
-  normalizeTargetUrl,
 } from 'src/utils/firecrawl-client';
 import { truncateText } from 'src/utils/format-helpers';
+import { comparableUrl } from 'src/utils/key-pages';
 import { toErrorMessage } from 'src/utils/run-budget';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -56,16 +56,6 @@ const IN_FLIGHT_GRACE_MS = 6 * 60 * 60 * 1000;
 const RETRY_AFTER_ERROR_MS = DAY_MS;
 const BATCH_SIZE = 100;
 export const FIRST_POLL_DELAY_MS = 20_000;
-
-const comparableUrl = (url: string): string => {
-  try {
-    const parsed = new URL(normalizeTargetUrl(url));
-
-    return `${parsed.hostname.replace(/^www\./, '')}${parsed.pathname.replace(/\/+$/, '')}${parsed.search}`.toLowerCase();
-  } catch {
-    return url.toLowerCase();
-  }
-};
 
 const nextCheckAt = (
   frequency: CheckFrequency | null | undefined,
@@ -309,7 +299,8 @@ export const processPageCheck = async ({
   }
 
   const normalized = normalizeForComparison(document.markdown);
-  const contentHash = await hashContent(normalized);
+  const comparable = limitSnapshot(normalized);
+  const contentHash = await hashContent(comparable);
   const patch: Record<string, unknown> = {
     checkStatus: 'OK',
     lastError: '',
@@ -328,9 +319,9 @@ export const processPageCheck = async ({
   }
 
   patch.contentHash = contentHash;
-  patch.snapshot = normalized.slice(0, MAX_SNAPSHOT_LENGTH);
+  patch.snapshot = comparable;
 
-  const diff = isBaseline ? null : diffContent(page.snapshot ?? '', normalized);
+  const diff = isBaseline ? null : diffContent(page.snapshot ?? '', comparable);
 
   if (diff?.isTrivial) {
     await updateTrackedPage(page.id, patch);

@@ -1,4 +1,5 @@
 import { isNonEmptyString } from '@sniptt/guards';
+import { isDefined } from 'twenty-sdk/utils';
 
 import { enrichCompany } from 'src/enrichment/enrich-company';
 import {
@@ -20,6 +21,7 @@ import {
   processPageCheckResults,
   startPageChecks,
 } from 'src/monitoring/page-checks';
+import { handleWatchCompany } from 'src/monitoring/watch-company';
 import { type FirecrawlCrawlStatusResponse } from 'src/types/firecrawl.types';
 import { updateWebScrapeRecord } from 'src/utils/crm-client';
 import {
@@ -141,7 +143,16 @@ const handlePoll = async (jobId: string, attempt: number) => {
     error: toErrorMessage(error),
   }));
 
-  if (result.outcome !== 'still-running' && result.outcome !== 'poll-error') {
+  // A webhook holding the claim may still fail and release it, so keep polling until the record is gone.
+  const isClaimedElsewhere =
+    result.outcome === 'already-handled' &&
+    isDefined(await getFirecrawlJob(jobId));
+
+  if (
+    !isClaimedElsewhere &&
+    result.outcome !== 'still-running' &&
+    result.outcome !== 'poll-error'
+  ) {
     return result;
   }
 
@@ -224,6 +235,17 @@ export const processBackgroundJob = async (
 
       return {
         outcome: result.success ? 'news-scanned' : 'news-failed',
+        message: result.message,
+      };
+    }
+    case 'watch': {
+      const result = await handleWatchCompany({
+        companyId: payload.companyId,
+        watch: payload.watch,
+      });
+
+      return {
+        outcome: result.success ? 'watch-updated' : 'watch-failed',
         message: result.message,
       };
     }

@@ -6,6 +6,7 @@ export type BackgroundJobPayload =
   | { action: 'enrich'; companyId: string }
   | { action: 'check-pages'; trackedPageIds: string[] }
   | { action: 'scan-news'; companyId: string }
+  | { action: 'watch'; companyId: string; watch: boolean }
   | { action: 'poll'; jobId: string; attempt: number }
   | { action: 'webhook'; jobId: string; eventType?: string; token?: string };
 

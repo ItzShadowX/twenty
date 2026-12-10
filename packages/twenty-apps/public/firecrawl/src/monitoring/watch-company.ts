@@ -19,6 +19,7 @@ import {
 import { normalizeTargetUrl } from 'src/utils/firecrawl-client';
 import { truncateText } from 'src/utils/format-helpers';
 import {
+  comparableUrl,
   guessTrackedPageType,
   TRACKABLE_PAGE_TYPES,
   TRACKED_PAGE_TYPE_LABELS,
@@ -36,16 +37,6 @@ export type WatchCompanyResult = {
   watching?: boolean;
   activePages?: number;
   pages?: { id: string; url: string; pageType: string; isActive: boolean }[];
-};
-
-const comparableUrl = (url: string): string => {
-  try {
-    const parsed = new URL(normalizeTargetUrl(url));
-
-    return `${parsed.hostname.replace(/^www\./, '')}${parsed.pathname.replace(/\/+$/, '')}`.toLowerCase();
-  } catch {
-    return url.toLowerCase();
-  }
 };
 
 const requestBaselineChecks = async (trackedPageIds: string[]) => {
@@ -66,7 +57,7 @@ const summarizePages = (pages: TrackedPageRecord[]) =>
 
 export const watchCompany = async (
   input: WatchCompanyInput,
-  options: { keyPages?: KeyPage[] } = {},
+  options: { keyPages?: KeyPage[]; isAutomatic?: boolean } = {},
 ): Promise<WatchCompanyResult> => {
   const company = await getCompanyById(input.companyId);
 
@@ -80,6 +71,21 @@ export const watchCompany = async (
   }
 
   const existingPages = await listTrackedPagesByCompany(company.id);
+
+  // Once pages exist the user owns them: automatic runs never undo a pause or a stop.
+  if (options.isAutomatic === true && existingPages.length > 0) {
+    const activePages = existingPages.filter((page) => page.isActive).length;
+
+    return {
+      success: true,
+      status: 200,
+      message: 'Tracked pages already set up.',
+      companyId: company.id,
+      watching: activePages > 0,
+      activePages,
+      pages: summarizePages(existingPages),
+    };
+  }
 
   if (input.watch === false) {
     for (const page of existingPages.filter((page) => page.isActive)) {

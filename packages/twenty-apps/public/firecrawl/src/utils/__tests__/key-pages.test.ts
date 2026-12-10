@@ -42,6 +42,13 @@ describe('findKeyPages', () => {
     );
   });
 
+  it('classifies by path, not by a hostname that looks like a key page', () => {
+    expect(classifyKeyPageUrl('https://people.ai/', 'people.ai')).toBeNull();
+    expect(classifyKeyPageUrl('https://people.ai/pricing', 'people.ai')).toBe(
+      'PRICING',
+    );
+  });
+
   it('guesses a tracked page type from a URL', () => {
     expect(
       guessTrackedPageType('https://acme.com/changelog', 'https://acme.com'),

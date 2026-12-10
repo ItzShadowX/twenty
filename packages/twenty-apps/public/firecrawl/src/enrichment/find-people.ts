@@ -18,7 +18,7 @@ import {
   upsertCompanyWebScrape,
 } from 'src/utils/crm-client';
 import { normalizeTargetUrl } from 'src/utils/firecrawl-client';
-import { truncateText } from 'src/utils/format-helpers';
+import { isValidEmail, truncateText } from 'src/utils/format-helpers';
 import { getSiteHost } from 'src/utils/key-pages';
 import { createRunBudget, toErrorMessage } from 'src/utils/run-budget';
 
@@ -51,13 +51,14 @@ export type FindPeopleResult = {
   people?: DiscoveredPerson[];
 };
 
-const normalizeName = (name: string) =>
+// Keeps letters from every script so names written in Cyrillic, Arabic or CJK do not all collapse to "".
+export const normalizeName = (name: string) =>
   name
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
     .toLowerCase()
-    .replace(/[^a-z ]/g, '')
     .replace(/\s+/g, ' ')
+    .replace(/[^\p{L}\p{N} ]/gu, '')
     .trim();
 
 const normalizeLinkedin = (url: string | undefined): string | undefined => {
@@ -69,10 +70,6 @@ const normalizeLinkedin = (url: string | undefined): string | undefined => {
 
   return match ? `https://www.linkedin.com/in/${match[1]}` : undefined;
 };
-
-const isValidEmail = (email: string | undefined): email is string =>
-  isNonEmptyString(email) &&
-  /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(email);
 
 const isPlausiblePersonName = (name: string): boolean => {
   const words = name.trim().split(/\s+/);

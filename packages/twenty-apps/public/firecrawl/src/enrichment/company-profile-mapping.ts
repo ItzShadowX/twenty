@@ -7,7 +7,7 @@ import {
 } from 'src/extraction/extraction-schema';
 import { type KeyPageType } from 'src/types/firecrawl.types';
 import { type TwentyCompanyRecord } from 'src/utils/crm-client';
-import { truncateText } from 'src/utils/format-helpers';
+import { isValidEmail, truncateText } from 'src/utils/format-helpers';
 
 type ProfileSource = KeyPageType;
 
@@ -83,9 +83,6 @@ const splitList = (value: string | undefined): string[] =>
     .split(/[,;\n]/)
     .map((item) => item.trim())
     .filter(Boolean);
-
-const isValidEmail = (email: string): boolean =>
-  /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(email);
 
 export const collectContactEmails = (
   profile: ExtractedRecord,

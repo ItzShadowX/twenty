@@ -47,7 +47,12 @@ import {
 import { findKeyPages, isEmailOnSite } from 'src/utils/key-pages';
 import { createRunBudget, toErrorMessage } from 'src/utils/run-budget';
 
-const ENRICHMENT_BUDGET_MS = 230_000;
+// The function times out at 300s; scraping stops early so AI extraction and saving still fit.
+const RUN_BUDGET_MS = 270_000;
+const SCRAPE_BUDGET_MS = 170_000;
+const AI_TIMEOUT_MS = 60_000;
+const MIN_PEOPLE_BUDGET_MS = 40_000;
+const WATCH_RESERVE_MS = 15_000;
 const MIN_PAGE_BUDGET_MS = 8_000;
 const MAP_TIMEOUT_MS = 15_000;
 const DEFAULT_EXTRA_PAGES = 3;
@@ -174,9 +179,11 @@ const scrapeProfilePages = async ({
 const countOpenRoles = async ({
   careersUrl,
   remainingMs,
+  aiTimeoutMs,
 }: {
   careersUrl: string;
   remainingMs: ReturnType<typeof createRunBudget>;
+  aiTimeoutMs: number;
 }): Promise<number | undefined> => {
   if (remainingMs() < MIN_PAGE_BUDGET_MS) {
     return undefined;
@@ -188,6 +195,7 @@ const countOpenRoles = async ({
     includeLinks: false,
     onlyMainContent: true,
     timeoutMs: remainingMs(),
+    aiTimeoutMs,
   });
 
   return result.success
@@ -277,7 +285,8 @@ const runEnrichment = async ({
   const companyId = company.id;
   const settings = getAutomationSettings();
   const homepageUrl = normalizeTargetUrl(rawDomain);
-  const remainingMs = createRunBudget(ENRICHMENT_BUDGET_MS);
+  const runRemainingMs = createRunBudget(RUN_BUDGET_MS);
+  const remainingMs = createRunBudget(SCRAPE_BUDGET_MS);
 
   // Navigation and footer links are where pricing, careers and contact pages live.
   const homepage = await scrapeWithExtraction({
@@ -361,6 +370,7 @@ const runEnrichment = async ({
       text: combinedMarkdown,
       schema: COMPANY_PROFILE_SCHEMA,
       context: `Company: ${company.name ?? ''}\nWebsite: ${homepageUrl}`,
+      timeoutMs: runRemainingMs(AI_TIMEOUT_MS),
     });
 
     profile = extracted ?? {};
@@ -369,9 +379,11 @@ const runEnrichment = async ({
 
   const careersPage = keyPages.find((page) => page.type === 'CAREERS');
   const openRoles = careersPage
-    ? await countOpenRoles({ careersUrl: careersPage.url, remainingMs }).catch(
-        () => undefined,
-      )
+    ? await countOpenRoles({
+        careersUrl: careersPage.url,
+        remainingMs,
+        aiTimeoutMs: runRemainingMs(AI_TIMEOUT_MS / 2),
+      }).catch(() => undefined)
     : undefined;
 
   const allLinks = [
@@ -443,12 +455,16 @@ const runEnrichment = async ({
 
   let peopleCreated: number | undefined;
 
-  if (input.discoverPeople ?? settings.discoverPeople) {
+  if (
+    (input.discoverPeople ?? settings.discoverPeople) &&
+    runRemainingMs() > MIN_PEOPLE_BUDGET_MS
+  ) {
     const people = await findPeopleForCompany({
       companyId,
       keyPages,
       knownEmails: facts.contactEmails,
-      timeoutMs: Math.max(remainingMs(60_000), 20_000),
+      timeoutMs:
+        runRemainingMs(AI_TIMEOUT_MS + WATCH_RESERVE_MS) - WATCH_RESERVE_MS,
     }).catch(() => null);
 
     peopleCreated = people?.created;
@@ -459,7 +475,7 @@ const runEnrichment = async ({
   if (settings.autoTrackPages) {
     const watched = await watchCompany(
       { companyId, watch: true },
-      { keyPages },
+      { keyPages, isAutomatic: true },
     ).catch(() => null);
 
     trackedPages = watched?.activePages;

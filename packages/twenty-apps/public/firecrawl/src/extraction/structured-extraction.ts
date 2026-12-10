@@ -1,5 +1,6 @@
 import { isNonEmptyString } from '@sniptt/guards';
 import { kv } from 'twenty-sdk/logic-function';
+import { isDefined } from 'twenty-sdk/utils';
 
 import {
   type ExtractedRecord,
@@ -15,6 +16,7 @@ import {
 import { getAutomationSettings } from 'src/utils/automation-settings';
 import { firecrawlScrape } from 'src/utils/firecrawl-client';
 import { generateWithTimeout } from 'src/utils/generate-with-timeout';
+import { toErrorMessage } from 'src/utils/run-budget';
 
 export type ResolvedExtractionEngine = 'firecrawl' | 'twenty';
 
@@ -31,11 +33,10 @@ export type ScrapeWithExtractionResult =
 const FIRECRAWL_JSON_UNAVAILABLE_KEY = 'firecrawl-json-unavailable-until';
 const FIRECRAWL_JSON_RETRY_AFTER_MS = 6 * 60 * 60 * 1000;
 const MAX_TEXT_FOR_AI = 40_000;
+const MIN_STEP_TIMEOUT_MS = 5_000;
+const DEFAULT_AI_TIMEOUT_MS = 60_000;
 const JSON_MODE_ERROR_PATTERN =
   /openai|llm|model|api[ _-]?key|json|extract|schema|unauthorized|not configured/i;
-
-const toErrorMessage = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
 
 export const buildJsonFormat = (
   schema: ExtractionSchema,
@@ -90,21 +91,29 @@ export const extractFromText = async ({
   text,
   schema,
   context,
+  timeoutMs,
 }: {
   text: string;
   schema: ExtractionSchema;
   context?: string;
+  timeoutMs?: number;
 }): Promise<{ extracted: ExtractedRecord | null; error?: string }> => {
   if (!text.trim()) {
     return { extracted: null, error: 'Nothing to extract from.' };
   }
 
   try {
-    const result = await generateWithTimeout({
-      input: `${context ? `${context}\n\n` : ''}${text.slice(0, MAX_TEXT_FOR_AI)}`,
-      instructions: `${schema.prompt}\nAnswer only from the content provided.`,
-      responseFormat: { type: 'json', schema: toTwentyResponseSchema(schema) },
-    });
+    const result = await generateWithTimeout(
+      {
+        input: `${context ? `${context}\n\n` : ''}${text.slice(0, MAX_TEXT_FOR_AI)}`,
+        instructions: `${schema.prompt}\nAnswer only from the content provided.`,
+        responseFormat: {
+          type: 'json',
+          schema: toTwentyResponseSchema(schema),
+        },
+      },
+      timeoutMs,
+    );
 
     if (!result.success || !result.object) {
       return {
@@ -126,6 +135,7 @@ type ScrapeOptions = {
   includeRawHtml?: boolean;
   onlyMainContent?: boolean;
   timeoutMs?: number;
+  aiTimeoutMs?: number;
   // Scrape only and leave extraction to the caller, for example to extract once over several pages.
   skipTwentyExtraction?: boolean;
 };
@@ -142,6 +152,7 @@ const extractWithTwenty = async (
     text: document.markdown ?? '',
     schema: options.schema,
     context: `Source: ${options.url}`,
+    timeoutMs: options.aiTimeoutMs,
   });
 
   return {
@@ -178,13 +189,32 @@ export const scrapeWithExtraction = async (
 ): Promise<ScrapeWithExtractionResult> => {
   const { extractionEngine } = getAutomationSettings();
   const preferredEngine = await resolvePreferredEngine();
+  const deadline = isDefined(options.timeoutMs)
+    ? Date.now() + options.timeoutMs
+    : undefined;
+
+  // A fallback scrape and the AI step share the caller's timeout instead of each getting a fresh one.
+  const withRemainingTime = (): ScrapeOptions => {
+    if (deadline === undefined) {
+      return options;
+    }
+
+    const leftMs = Math.max(deadline - Date.now(), MIN_STEP_TIMEOUT_MS);
+
+    return {
+      ...options,
+      timeoutMs: leftMs,
+      aiTimeoutMs:
+        options.aiTimeoutMs ?? Math.min(leftMs, DEFAULT_AI_TIMEOUT_MS),
+    };
+  };
 
   if (preferredEngine === 'twenty') {
     const document = await scrapePlain(options);
 
     return typeof document === 'string'
       ? { success: false, error: document }
-      : extractWithTwenty(document, options);
+      : extractWithTwenty(document, withRemainingTime());
   }
 
   let jsonError: string;
@@ -216,7 +246,7 @@ export const scrapeWithExtraction = async (
 
       await markFirecrawlJsonUnavailable();
 
-      return extractWithTwenty(response.data, options);
+      return extractWithTwenty(response.data, withRemainingTime());
     }
 
     jsonError = response.error ?? `Could not scrape ${options.url}`;
@@ -228,7 +258,7 @@ export const scrapeWithExtraction = async (
     return { success: false, error: jsonError };
   }
 
-  const document = await scrapePlain(options);
+  const document = await scrapePlain(withRemainingTime());
 
   if (typeof document === 'string') {
     return { success: false, error: jsonError };
@@ -239,5 +269,5 @@ export const scrapeWithExtraction = async (
     await markFirecrawlJsonUnavailable();
   }
 
-  return extractWithTwenty(document, options);
+  return extractWithTwenty(document, withRemainingTime());
 };

@@ -36,7 +36,8 @@ const refreshStaleCompanies = async (now: Date): Promise<number> => {
     now.getTime() - refreshIntervalDays * DAY_MS,
   ).toISOString();
   const companies = await listRecords<TwentyCompanyRecord>('companies', {
-    filter: `and(firecrawlLastScrapedAt[lt]:${quoteFilterValue(cutoff)},domainName.primaryLinkUrl[neq]:"")`,
+    // A company that failed recently waits a full interval, so broken sites cannot take every daily slot.
+    filter: `and(firecrawlLastScrapedAt[lt]:${quoteFilterValue(cutoff)},domainName.primaryLinkUrl[neq]:"",or(firecrawlEnrichmentStatus[is]:NULL,firecrawlEnrichmentStatus[neq]:"FAILED",updatedAt[lt]:${quoteFilterValue(cutoff)}))`,
     orderBy: 'firecrawlLastScrapedAt[AscNullsLast]',
     maxRecords: MAX_REFRESHES_PER_DAY,
   });

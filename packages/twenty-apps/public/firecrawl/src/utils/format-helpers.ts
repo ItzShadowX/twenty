@@ -9,6 +9,10 @@ const MAX_STORED_MARKDOWN_LENGTH = 50_000;
 const MAX_SUMMARY_LENGTH = 600;
 const MAX_STORED_LINKS = 250;
 
+export const isValidEmail = (email: string | undefined): email is string =>
+  typeof email === 'string' &&
+  /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(email);
+
 export const truncateText = (text: string, maxLength: number): string => {
   if (text.length <= maxLength) {
     return text;

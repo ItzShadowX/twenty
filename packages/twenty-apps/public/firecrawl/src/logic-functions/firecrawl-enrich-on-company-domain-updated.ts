@@ -35,7 +35,7 @@ const handler = async (event: CompanyUpdatedEvent) => {
 
   const companyId = event.properties.after?.id ?? event.recordId;
 
-  await queueCompanyEnrichment([companyId]);
+  await queueCompanyEnrichment([companyId], { isAutomatic: true });
 
   return { queued: true, companyId };
 };
