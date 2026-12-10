@@ -12,6 +12,7 @@ on:
       - '**.md'
       - 'packages/twenty-docs/**'
       - 'packages/twenty-website/**'
+      - '.github/workflows/fork-upstream-release-watch.yaml'
   workflow_dispatch:
     inputs:
       deploy:
