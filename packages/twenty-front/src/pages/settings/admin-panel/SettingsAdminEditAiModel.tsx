@@ -52,7 +52,11 @@ export const SettingsAdminEditAiModel = () => {
     { client: apolloAdminClient },
   );
 
-  const { data: modelData, loading: isLoadingModel } = useQuery<{
+  const {
+    data: modelData,
+    loading: isLoadingModel,
+    error: modelError,
+  } = useQuery<{
     getAiProviderModel: StoredAiModelConfig;
   }>(GET_AI_PROVIDER_MODEL, {
     client: apolloAdminClient,
@@ -93,7 +97,13 @@ export const SettingsAdminEditAiModel = () => {
     : getSettingsPath(SettingsPath.AdminPanel);
 
   const handleSave = async () => {
-    if (!providerName || !modelName || !isDefined(storedConfig)) {
+    if (
+      !providerName ||
+      !modelName ||
+      !isDefined(storedConfig) ||
+      isSubmitting ||
+      !hasCustomAiProviderAccess
+    ) {
       return;
     }
 
@@ -123,18 +133,22 @@ export const SettingsAdminEditAiModel = () => {
           { query: GET_ADMIN_AI_MODELS },
         ],
       });
-      await refetchClientConfig();
-
-      enqueueToast({
-        status: 'success',
-        children: t`Model "${values.label.trim()}" updated`,
-      });
-      navigate(providerDetailPath);
     } catch {
       enqueueToast({ status: 'error', children: t`Failed to update model` });
-    } finally {
       setIsSubmitting(false);
+
+      return;
     }
+
+    // The model is already saved; a stale client config only lasts until the next load
+    await refetchClientConfig().catch(() => undefined);
+
+    setIsSubmitting(false);
+    enqueueToast({
+      status: 'success',
+      children: t`Model "${values.label.trim()}" updated`,
+    });
+    navigate(providerDetailPath);
   };
 
   if (isLoadingModel) {
@@ -166,7 +180,6 @@ export const SettingsAdminEditAiModel = () => {
               !hasCustomAiProviderAccess ||
               !isDefined(storedConfig)
             }
-            onSave={handleSave}
           />
         }
       >
@@ -192,7 +205,11 @@ export const SettingsAdminEditAiModel = () => {
             </InlineBanner>
           )}
 
-          {!isDefined(storedConfig) ? (
+          {isDefined(modelError) ? (
+            <InlineBanner layout="compact" status="error">
+              {t`Could not load this model: ${modelError.message}`}
+            </InlineBanner>
+          ) : !isDefined(storedConfig) ? (
             <InlineBanner layout="compact" status="error">
               {t`This model could not be found on the provider.`}
             </InlineBanner>

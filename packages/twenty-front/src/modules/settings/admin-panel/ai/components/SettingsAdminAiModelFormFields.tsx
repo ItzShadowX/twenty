@@ -1,7 +1,7 @@
 import { type AiModelFormValues } from '@/settings/admin-panel/ai/types/AiModelFormValues';
 import { TextInput } from '@/ui/input/components/TextInput';
 import { styled } from '@linaria/react';
-import { t } from '@lingui/core/macro';
+import { msg } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react/macro';
 import { type Control, Controller } from 'react-hook-form';
 import { Section } from 'twenty-ui/components/layout';
@@ -15,10 +15,10 @@ const StyledComboInputContainer = styled.div`
 `;
 
 const MODALITY_OPTIONS = [
-  { value: 'image', label: t`Image` },
-  { value: 'pdf', label: t`PDF` },
-  { value: 'audio', label: t`Audio` },
-  { value: 'video', label: t`Video` },
+  { value: 'image', label: msg`Image` },
+  { value: 'pdf', label: msg`PDF` },
+  { value: 'audio', label: msg`Audio` },
+  { value: 'video', label: msg`Video` },
 ];
 
 const StyledCheckboxRow = styled.div`
@@ -74,12 +74,13 @@ export const SettingsAdminAiModelFormFields = ({
           <Controller
             name="inputCostPerMillionTokens"
             control={control}
-            render={({ field: { onChange, value } }) => (
+            render={({ field: { onChange, value }, fieldState: { error } }) => (
               <TextInput
                 label={t`Input`}
                 value={value}
                 onChange={onChange}
                 placeholder={t`e.g. 2.50`}
+                error={error?.message}
                 fullWidth
               />
             )}
@@ -87,12 +88,13 @@ export const SettingsAdminAiModelFormFields = ({
           <Controller
             name="outputCostPerMillionTokens"
             control={control}
-            render={({ field: { onChange, value } }) => (
+            render={({ field: { onChange, value }, fieldState: { error } }) => (
               <TextInput
                 label={t`Output`}
                 value={value}
                 onChange={onChange}
                 placeholder={t`e.g. 10.00`}
+                error={error?.message}
                 fullWidth
               />
             )}
@@ -109,12 +111,13 @@ export const SettingsAdminAiModelFormFields = ({
           <Controller
             name="cachedInputCostPerMillionTokens"
             control={control}
-            render={({ field: { onChange, value } }) => (
+            render={({ field: { onChange, value }, fieldState: { error } }) => (
               <TextInput
                 label={t`Cache read`}
                 value={value}
                 onChange={onChange}
                 placeholder={t`e.g. 1.25`}
+                error={error?.message}
                 fullWidth
               />
             )}
@@ -122,12 +125,13 @@ export const SettingsAdminAiModelFormFields = ({
           <Controller
             name="cacheCreationCostPerMillionTokens"
             control={control}
-            render={({ field: { onChange, value } }) => (
+            render={({ field: { onChange, value }, fieldState: { error } }) => (
               <TextInput
                 label={t`Cache write`}
                 value={value}
                 onChange={onChange}
                 placeholder={t`e.g. 3.75`}
+                error={error?.message}
                 fullWidth
               />
             )}
@@ -184,6 +188,7 @@ export const SettingsAdminAiModelFormFields = ({
             <StyledModalitiesContainer>
               {MODALITY_OPTIONS.map((option) => {
                 const isChecked = value.includes(option.value);
+                const label = t(option.label);
 
                 return (
                   <StyledCheckboxRow
@@ -197,7 +202,7 @@ export const SettingsAdminAiModelFormFields = ({
                     }}
                   >
                     <Checkbox
-                      aria-label={option.label}
+                      aria-label={label}
                       checked={isChecked}
                       onCheckedChange={(isChecked) => {
                         const updated = isChecked
@@ -210,7 +215,7 @@ export const SettingsAdminAiModelFormFields = ({
                       }}
                       onClick={(event) => event.stopPropagation()}
                     />
-                    <span>{option.label}</span>
+                    <span>{label}</span>
                   </StyledCheckboxRow>
                 );
               })}

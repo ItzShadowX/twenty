@@ -156,7 +156,7 @@ export const SettingsAdminNewAiModel = () => {
   };
 
   const handleSave = async () => {
-    if (!providerName) {
+    if (!providerName || isSubmitting || !hasCustomAiProviderAccess) {
       return;
     }
 
@@ -222,7 +222,6 @@ export const SettingsAdminNewAiModel = () => {
           <SaveAndCancelButtons
             onCancel={() => navigate(providerDetailPath)}
             isSaveDisabled={isSubmitting || !hasCustomAiProviderAccess}
-            onSave={handleSave}
           />
         }
       >

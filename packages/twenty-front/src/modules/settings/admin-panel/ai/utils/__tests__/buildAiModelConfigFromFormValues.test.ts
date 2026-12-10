@@ -53,4 +53,29 @@ describe('buildAiModelConfigFromFormValues', () => {
       dataResidency: 'eu',
     });
   });
+
+  it('should not add token prices that were blank and unset when editing', () => {
+    const storedConfig = {
+      name: 'whisper',
+      label: 'Whisper',
+      kind: 'transcription',
+      costPerMinute: 0.006,
+    };
+
+    expect(
+      buildAiModelConfigFromFormValues(
+        {
+          ...getAiModelFormValuesFromConfig(storedConfig),
+          label: 'Whisper v3',
+        },
+        storedConfig,
+      ),
+    ).toEqual({
+      name: 'whisper',
+      label: 'Whisper v3',
+      kind: 'transcription',
+      costPerMinute: 0.006,
+      supportsReasoning: false,
+    });
+  });
 });
