@@ -4,6 +4,7 @@ import { addFlatEntityToFlatEntityMapsOrThrow } from 'src/engine/metadata-module
 import { type FlatViewFilter } from 'src/engine/metadata-modules/flat-view-filter/types/flat-view-filter.type';
 import { type AllStandardObjectName } from 'src/engine/workspace-manager/twenty-standard-application/types/all-standard-object-name.type';
 import { computeStandardAgentChatThreadViewFilters } from 'src/engine/workspace-manager/twenty-standard-application/utils/view-filter/compute-standard-agent-chat-thread-view-filters.util';
+import { computeStandardMessageListMemberViewFilters } from 'src/engine/workspace-manager/twenty-standard-application/utils/view-filter/compute-standard-message-list-member-view-filters.util';
 import { computeStandardPersonViewFilters } from 'src/engine/workspace-manager/twenty-standard-application/utils/view-filter/compute-standard-person-view-filters.util';
 import { computeStandardTaskViewFilters } from 'src/engine/workspace-manager/twenty-standard-application/utils/view-filter/compute-standard-task-view-filters.util';
 import { type CreateStandardViewFilterArgs } from 'src/engine/workspace-manager/twenty-standard-application/utils/view-filter/create-standard-view-filter-flat-metadata.util';
@@ -14,6 +15,7 @@ type StandardViewFilterBuilder<P extends AllStandardObjectName> = (
 
 const STANDARD_FLAT_VIEW_FILTER_METADATA_BUILDERS_BY_OBJECT_NAME = {
   agentChatThread: computeStandardAgentChatThreadViewFilters,
+  messageListMember: computeStandardMessageListMemberViewFilters,
   person: computeStandardPersonViewFilters,
   task: computeStandardTaskViewFilters,
 } as const satisfies {

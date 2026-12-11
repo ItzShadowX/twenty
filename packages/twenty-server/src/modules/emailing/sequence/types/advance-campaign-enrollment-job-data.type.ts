@@ -8,7 +8,14 @@ export type AdvanceCampaignEnrollmentJobData = {
 export type MaterializeCampaignEnrollmentsJobData = {
   workspaceId: string;
   campaignId: string;
-  userWorkspaceId: string;
+  userWorkspaceId?: string;
+  // Missing on jobs queued before list syncing existed, which were all launches.
+  reason?: 'LAUNCH' | 'LIST_SYNC';
+};
+
+export type StopRemovedListMemberEnrollmentsJobData = {
+  workspaceId: string;
+  removedMembers: { listId: string; personId: string }[];
 };
 
 export type DetectCampaignRepliesJobData = {

@@ -18,6 +18,7 @@ import {
   IconPlayerStop,
   IconSend,
   IconSitemap,
+  IconUserPlus,
   IconUsersGroup,
 } from 'twenty-ui/icon';
 import { Button } from 'twenty-ui/primitives/input';
@@ -35,6 +36,7 @@ import { useFindOneRecord } from '@/object-record/hooks/useFindOneRecord';
 import { FormDateTimeFieldInput } from '@/object-record/record-field/ui/form-types/components/FormDateTimeFieldInput';
 import { FieldDateDisplayFormat } from '@/object-record/record-field/ui/types/FieldMetadata';
 import { SettingsListItemCardContent } from '@/settings/components/SettingsListItemCardContent';
+import { SettingsOptionCardContentSwitch } from '@/settings/components/SettingsOptions/SettingsOptionCardContentSwitch';
 import { DateTimeDisplay } from '@/ui/field/display/components/DateTimeDisplay';
 
 const StyledContainer = styled.div`
@@ -78,12 +80,21 @@ export const CampaignLaunchTab = ({
   const { t, i18n } = useLingui();
   const { formatNumber } = useNumberFormat();
   const { openScheduleSettings } = useOpenCampaignSequenceSidePanels();
-  const { launchSequence, isLaunching } = useCampaignSequenceActions();
+  const {
+    launchSequence,
+    isLaunching,
+    setEnrollmentMode,
+    isSettingEnrollmentMode,
+  } = useCampaignSequenceActions();
   const [launchTime, setLaunchTime] = useState<'now' | 'later'>('now');
   const [scheduledAt, setScheduledAt] = useState<string | null>(null);
 
   const isDraft = campaign.status === MessageCampaignStatus.DRAFT;
   const isScheduled = campaign.status === MessageCampaignStatus.SCHEDULED;
+  const isRunning =
+    campaign.status === MessageCampaignStatus.ACTIVE ||
+    campaign.status === MessageCampaignStatus.PAUSED;
+  const isContinuous = campaign.enrollmentMode === 'CONTINUOUS';
 
   const { data } = useQuery<{
     messageCampaignLaunchCheck: CampaignLaunchCheck;
@@ -217,6 +228,27 @@ export const CampaignLaunchTab = ({
           ))}
         </Card.Root>
       </Section.Root>
+
+      {(isDraft || isScheduled || isRunning) && (
+        <Section.Root>
+          <Section.Header title={t`Enrollment`} />
+          <Card.Root fullWidth>
+            <SettingsOptionCardContentSwitch
+              Icon={IconUserPlus}
+              title={t`Enroll people added later`}
+              description={t`New list members join the sequence after launch.`}
+              checked={isContinuous}
+              disabled={isSettingEnrollmentMode}
+              onChange={(checked) => {
+                void setEnrollmentMode({
+                  campaignId: campaign.id,
+                  enrollmentMode: checked ? 'CONTINUOUS' : 'AT_LAUNCH',
+                });
+              }}
+            />
+          </Card.Root>
+        </Section.Root>
+      )}
 
       {isDraft && (
         <Section.Root>

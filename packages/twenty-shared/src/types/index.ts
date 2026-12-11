@@ -33,6 +33,8 @@ export type {
 } from './CallRecordingTranscript';
 export type {
   CampaignMode,
+  CampaignEnrollmentMode,
+  MessageListMemberCampaignStatus,
   CampaignDayOfWeek,
   CampaignSendingWindow,
   CampaignPacingMode,

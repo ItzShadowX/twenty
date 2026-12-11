@@ -54,6 +54,7 @@ import { EmailingDomainSenderService } from 'src/modules/emailing/services/email
 import { MessageCampaignDraftService } from 'src/modules/emailing/services/message-campaign-draft.service';
 import { MessageCampaignRecoveryService } from 'src/modules/emailing/services/message-campaign-recovery.service';
 import { MessageCampaignStatisticsService } from 'src/modules/emailing/services/message-campaign-statistics.service';
+import { MessageListMemberCampaignStatusService } from 'src/modules/emailing/services/message-list-member-campaign-status.service';
 import { MessageCampaignAudienceService } from 'src/modules/emailing/services/message-campaign-audience.service';
 import { MessageCampaignDeliveryFeedbackService } from 'src/modules/emailing/services/message-campaign-delivery-feedback.service';
 import { MessageCampaignBatchDeliveryService } from 'src/modules/emailing/services/message-campaign-batch-delivery.service';
@@ -82,6 +83,8 @@ import { SendCampaignTool } from 'src/modules/emailing/tools/send-campaign.tool'
 import { AdvanceCampaignEnrollmentJob } from 'src/modules/emailing/sequence/jobs/advance-campaign-enrollment.job';
 import { DetectCampaignRepliesJob } from 'src/modules/emailing/sequence/jobs/detect-campaign-replies.job';
 import { MaterializeCampaignEnrollmentsJob } from 'src/modules/emailing/sequence/jobs/materialize-campaign-enrollments.job';
+import { StopRemovedListMemberEnrollmentsJob } from 'src/modules/emailing/sequence/jobs/stop-removed-list-member-enrollments.job';
+import { CampaignListMembershipListener } from 'src/modules/emailing/sequence/listeners/campaign-list-membership.listener';
 import { CampaignSequenceResolver } from 'src/modules/emailing/sequence/resolvers/campaign-sequence.resolver';
 import { CampaignConditionEvaluatorService } from 'src/modules/emailing/sequence/services/campaign-condition-evaluator.service';
 import { CampaignEngagementSignalService } from 'src/modules/emailing/sequence/services/campaign-engagement-signal.service';
@@ -155,6 +158,7 @@ import { WorkflowRunModule } from 'src/modules/workflow/workflow-runner/workflow
     MessageCampaignDraftService,
     MessageCampaignRecoveryService,
     MessageCampaignStatisticsService,
+    MessageListMemberCampaignStatusService,
     MessageSuppressionService,
     UnsubscribePreferencesService,
     UnsubscribeTopicService,
@@ -214,6 +218,8 @@ import { WorkflowRunModule } from 'src/modules/workflow/workflow-runner/workflow
     CampaignLinkedInAcceptanceService,
     AdvanceCampaignEnrollmentJob,
     MaterializeCampaignEnrollmentsJob,
+    StopRemovedListMemberEnrollmentsJob,
+    CampaignListMembershipListener,
     DetectCampaignRepliesJob,
     CampaignSequenceResolver,
   ],
@@ -226,6 +232,7 @@ import { WorkflowRunModule } from 'src/modules/workflow/workflow-runner/workflow
     MessageCampaignDeliveryFeedbackService,
     MessageCampaignMaterializationService,
     MessageCampaignStatisticsService,
+    MessageListMemberCampaignStatusService,
     MessageSuppressionService,
     CampaignSequenceLifecycleService,
     CampaignSequenceExecutionService,

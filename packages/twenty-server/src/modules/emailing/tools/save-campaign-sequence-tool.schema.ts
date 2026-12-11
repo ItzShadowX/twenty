@@ -312,6 +312,12 @@ export const saveCampaignSequenceInputSchema = z.object({
     .nullable()
     .optional()
     .describe('UUID of the audience messageList record to enroll on launch.'),
+  enrollmentMode: z
+    .enum(['AT_LAUNCH', 'CONTINUOUS'])
+    .optional()
+    .describe(
+      'AT_LAUNCH enrolls the list once at launch. CONTINUOUS also enrolls people added to the list while the campaign is active, and keeps the campaign open until switched back.',
+    ),
   sendingSchedule: sendingScheduleInputSchema
     .optional()
     .describe(

@@ -5,6 +5,7 @@ import {
   IconPlayerPause,
   IconPlayerPlay,
   IconPlayerStop,
+  IconUserOff,
 } from 'twenty-ui/icon';
 import { Status } from 'twenty-ui/primitives/data-display';
 import { Button } from 'twenty-ui/primitives/input';
@@ -46,14 +47,18 @@ export const CampaignHeaderActions = ({
     pauseSequence,
     resumeSequence,
     cancelSequence,
+    setEnrollmentMode,
     isPausing,
     isResuming,
     isCanceling,
+    isSettingEnrollmentMode,
   } = useCampaignSequenceActions();
 
   const isActive = campaign.status === MessageCampaignStatus.ACTIVE;
   const isPaused = campaign.status === MessageCampaignStatus.PAUSED;
   const isScheduled = campaign.status === MessageCampaignStatus.SCHEDULED;
+  const isEnrollingNewPeople =
+    (isActive || isPaused) && campaign.enrollmentMode === 'CONTINUOUS';
 
   const statusLabels: Record<MessageCampaignStatus, string> = {
     [MessageCampaignStatus.DRAFT]: t`Draft`,
@@ -72,6 +77,25 @@ export const CampaignHeaderActions = ({
       <Status color={STATUS_COLORS[campaign.status] ?? 'gray'}>
         {statusLabels[campaign.status]}
       </Status>
+      {isEnrollingNewPeople && (
+        <Status color="blue">{t`Enrolling new people`}</Status>
+      )}
+      {isEnrollingNewPeople && (
+        <Button
+          size="sm"
+          variant="outline"
+          startIcon={<IconUserOff size={14} />}
+          disabled={isSettingEnrollmentMode}
+          onClick={() => {
+            void setEnrollmentMode({
+              campaignId: campaign.id,
+              enrollmentMode: 'AT_LAUNCH',
+            });
+          }}
+        >
+          {t`Stop enrolling`}
+        </Button>
+      )}
       {isActive && (
         <Button
           size="sm"

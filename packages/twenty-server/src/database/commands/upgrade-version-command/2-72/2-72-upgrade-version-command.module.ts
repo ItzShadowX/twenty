@@ -7,6 +7,8 @@ import { SyncCampaignSequenceMetadataCommand } from 'src/database/commands/upgra
 import { ConvertDraftCampaignsToSequencesCommand } from 'src/database/commands/upgrade-version-command/2-72/2-72-workspace-command-1796756801000-convert-draft-campaigns-to-sequences.command';
 import { ListEveryCallParticipantCommand } from 'src/database/commands/upgrade-version-command/2-72/2-72-workspace-command-1796797686864-list-every-call-participant.command';
 import { SyncCallViewsAndRecordPagesCommand } from 'src/database/commands/upgrade-version-command/2-72/2-72-workspace-command-1796797695120-sync-call-views-and-record-pages.command';
+import { SyncListMemberCampaignStatusMetadataCommand } from 'src/database/commands/upgrade-version-command/2-72/2-72-workspace-command-1796900000000-sync-list-member-campaign-status-metadata.command';
+import { BackfillListMemberCampaignStatusCommand } from 'src/database/commands/upgrade-version-command/2-72/2-72-workspace-command-1796900001000-backfill-list-member-campaign-status.command';
 import { BackfillCampaignBuildingSkillCommand } from 'src/database/commands/upgrade-version-command/2-72/2-72-workspace-command-1796841592120-backfill-campaign-building-skill.command';
 import { ApplicationModule } from 'src/engine/core-modules/application/application.module';
 import { WorkspaceCacheModule } from 'src/engine/workspace-cache/workspace-cache.module';
@@ -27,6 +29,8 @@ import { WorkspaceMigrationModule } from 'src/engine/workspace-manager/workspace
     ListEveryCallParticipantCommand,
     SyncCallViewsAndRecordPagesCommand,
     BackfillCampaignBuildingSkillCommand,
+    SyncListMemberCampaignStatusMetadataCommand,
+    BackfillListMemberCampaignStatusCommand,
   ],
 })
 export class V2_72_UpgradeVersionCommandModule {}

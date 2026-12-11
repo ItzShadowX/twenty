@@ -940,6 +940,71 @@ export const buildMessageCampaignStandardFlatFieldMetadatas = ({
         defaultValue: 0,
       },
     }),
+    enrollmentMode: createStandardFieldFlatMetadata({
+      ...base,
+      context: {
+        fieldName: 'enrollmentMode',
+        type: FieldMetadataType.SELECT,
+        label: i18nLabel(
+          msg({ message: `Enrollment`, context: 'fieldMetadata.label' }),
+        ),
+        description: i18nLabel(
+          msg({
+            message: `Whether people added to the list after launch join the sequence`,
+            context: 'fieldMetadata.description',
+          }),
+        ),
+        icon: 'IconUserPlus',
+        isNullable: false,
+        isUIEditable: false,
+        defaultValue: "'AT_LAUNCH'",
+        options: [
+          {
+            id: '8abe3216-94b0-4e05-ad1b-99212066ca2c',
+            value: 'AT_LAUNCH',
+            label: i18nLabel(
+              msg({ message: `At launch`, context: 'fieldMetadata.label' }),
+            ),
+            position: 0,
+            color: 'gray',
+          },
+          {
+            id: '5175789e-4696-424a-8347-e03cdae59ca9',
+            value: 'CONTINUOUS',
+            label: i18nLabel(
+              msg({ message: `Continuous`, context: 'fieldMetadata.label' }),
+            ),
+            position: 1,
+            color: 'green',
+          },
+        ],
+      },
+    }),
+    listMembers: createStandardRelationFieldFlatMetadata({
+      ...base,
+      context: {
+        type: FieldMetadataType.RELATION,
+        morphId: null,
+        fieldName: 'listMembers',
+        label: i18nLabel(
+          msg({ message: `List members`, context: 'fieldMetadata.label' }),
+        ),
+        description: i18nLabel(
+          msg({
+            message: `List members whose latest campaign is this one`,
+            context: 'fieldMetadata.description',
+          }),
+        ),
+        icon: 'IconUsersGroup',
+        isNullable: true,
+        isUIEditable: false,
+        targetObjectName: 'messageListMember',
+        targetFieldName: 'lastCampaign',
+        settings: {
+          relationType: RelationType.ONE_TO_MANY,
+        },
+      },
+    }),
     list: createStandardRelationFieldFlatMetadata({
       ...base,
       context: {

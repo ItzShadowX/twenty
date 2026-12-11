@@ -208,7 +208,7 @@ const toSendingSchedulePatch = (
   accessPolicy: MESSAGE_CAMPAIGN_WRITE_ACCESS_POLICY,
   description:
     'Create a new draft sequence campaign or update an existing DRAFT/PAUSED sequence campaign: ' +
-    'name, audience listId, sendingSchedule, and multi-step sequenceDefinition (SEND_EMAIL, SEND_LINKEDIN_CONNECTION, SEND_LINKEDIN_DM, CONDITION). ' +
+    'name, audience listId, enrollmentMode, sendingSchedule, and multi-step sequenceDefinition (SEND_EMAIL, SEND_LINKEDIN_CONNECTION, SEND_LINKEDIN_DM, CONDITION). ' +
     'Automatically validates all steps, rotation groups, and {{variables}}, and syncs the backing coreWorkflow canvas so the UI shows your edits immediately. ' +
     'Never use update_record on messageCampaign.sequenceDefinition; always use this tool. Never launches or sends anything.',
 })
@@ -247,8 +247,8 @@ export class SaveCampaignSequenceTool extends BaseTool<
         ? toCampaignSequenceDefinition(input.sequenceDefinition)
         : undefined;
 
-      const result = await this.lifecycleService.createOrUpdateSequenceCampaign(
-        {
+      const savedCampaign =
+        await this.lifecycleService.createOrUpdateSequenceCampaign({
           workspaceId,
           authContext,
           campaignId: input.campaignId,
@@ -256,8 +256,25 @@ export class SaveCampaignSequenceTool extends BaseTool<
           listId: input.listId,
           sendingSchedule: sendingSchedulePatch,
           sequenceDefinition,
-        },
-      );
+        });
+
+      if (isDefined(input.enrollmentMode)) {
+        await this.lifecycleService.setEnrollmentMode({
+          workspaceId,
+          campaignId: savedCampaign.campaignId,
+          enrollmentMode: input.enrollmentMode,
+        });
+      }
+
+      const result = isDefined(input.enrollmentMode)
+        ? {
+            ...savedCampaign,
+            launchCheck: await this.lifecycleService.getLaunchCheck({
+              workspaceId,
+              campaignId: savedCampaign.campaignId,
+            }),
+          }
+        : savedCampaign;
 
       const issueSummary =
         result.launchCheck.issues.length > 0

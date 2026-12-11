@@ -33,6 +33,8 @@ import {
   MessageCampaignSequenceActionInput,
   SaveMessageCampaignSequenceInput,
   StopCampaignEnrollmentInput,
+  SetMessageCampaignEnrollmentModeInput,
+  SetMessageCampaignEnrollmentModeOutputDTO,
 } from 'src/modules/emailing/sequence/dtos/campaign-sequence.dto';
 import { CampaignSequenceLifecycleService } from 'src/modules/emailing/sequence/services/campaign-sequence-lifecycle.service';
 import { CampaignSequenceReportService } from 'src/modules/emailing/sequence/services/campaign-sequence-report.service';
@@ -112,6 +114,19 @@ export class CampaignSequenceResolver {
     return this.lifecycleService.pauseSequence({
       workspaceId: currentWorkspace.id,
       campaignId: input.campaignId,
+    });
+  }
+
+  @Mutation(() => SetMessageCampaignEnrollmentModeOutputDTO)
+  @UseGuards(AccessPolicyGuard(MESSAGE_CAMPAIGN_SEND_ACCESS_POLICY))
+  async setMessageCampaignEnrollmentMode(
+    @Args('input') input: SetMessageCampaignEnrollmentModeInput,
+    @AuthWorkspace() currentWorkspace: WorkspaceEntity,
+  ): Promise<SetMessageCampaignEnrollmentModeOutputDTO> {
+    return this.lifecycleService.setEnrollmentMode({
+      workspaceId: currentWorkspace.id,
+      campaignId: input.campaignId,
+      enrollmentMode: input.enrollmentMode,
     });
   }
 

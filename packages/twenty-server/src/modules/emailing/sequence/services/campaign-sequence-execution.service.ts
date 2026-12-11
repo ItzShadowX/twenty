@@ -1070,6 +1070,7 @@ export class CampaignSequenceExecutionService {
           MessageCampaignWorkspaceEntity,
         );
 
+      // A continuous campaign stays open for people who join the list later.
       await completionRepo.update(
         {
           id: campaignId,
@@ -1077,6 +1078,7 @@ export class CampaignSequenceExecutionService {
             MessageCampaignStatus.ACTIVE,
             MessageCampaignStatus.PAUSED,
           ]),
+          enrollmentMode: 'AT_LAUNCH',
         },
         { status: MessageCampaignStatus.COMPLETED, sentAt: new Date() },
       );

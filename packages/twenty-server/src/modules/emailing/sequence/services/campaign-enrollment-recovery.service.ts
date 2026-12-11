@@ -40,7 +40,7 @@ export class CampaignEnrollmentRecoveryService {
         })
         .find({
           where: { status: MessageCampaignStatus.ACTIVE },
-          select: ['id'],
+          select: ['id', 'enrollmentMode'],
         });
 
       if (activeCampaigns.length === 0) {
@@ -51,6 +51,16 @@ export class CampaignEnrollmentRecoveryService {
 
       await this.requeueStrandedEnrollments({ workspaceId, campaignIds });
       await this.closeFinishedCampaigns({ workspaceId, campaignIds });
+
+      // Catches list members whose add event was missed.
+      for (const { id, enrollmentMode } of activeCampaigns) {
+        if (enrollmentMode === 'CONTINUOUS') {
+          await this.enrollmentQueueService.queueListEnrollmentSync({
+            workspaceId,
+            campaignId: id,
+          });
+        }
+      }
     }, buildSystemAuthContext(workspaceId));
   }
 

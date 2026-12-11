@@ -1,4 +1,5 @@
 import {
+  type CampaignEnrollmentMode,
   type CampaignMode,
   type CampaignSendingSchedule,
   type CampaignSequenceDefinition,
@@ -16,6 +17,7 @@ export type MessageCampaign = {
   listId: string | null;
   status: MessageCampaignStatus;
   mode?: CampaignMode | null;
+  enrollmentMode?: CampaignEnrollmentMode | null;
   coreWorkflowId?: string | null;
   sequenceDefinition?: CampaignSequenceDefinition | null;
   publishedSequenceDefinition?: CampaignSequenceDefinition | null;

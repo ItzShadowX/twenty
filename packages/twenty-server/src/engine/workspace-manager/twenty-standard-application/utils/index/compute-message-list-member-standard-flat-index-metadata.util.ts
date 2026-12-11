@@ -28,6 +28,18 @@ export const buildMessageListMemberStandardFlatIndexMetadatas = ({
     twentyStandardApplicationId,
     now,
   }),
+  lastCampaignIdIndex: createStandardIndexFlatMetadata({
+    objectName,
+    workspaceId,
+    context: {
+      indexName: 'lastCampaignIdIndex',
+      relatedFieldNames: ['lastCampaign'],
+    },
+    standardObjectMetadataRelatedEntityIds,
+    dependencyFlatEntityMaps,
+    twentyStandardApplicationId,
+    now,
+  }),
   personListUniqueIndex: createStandardIndexFlatMetadata({
     objectName,
     workspaceId,

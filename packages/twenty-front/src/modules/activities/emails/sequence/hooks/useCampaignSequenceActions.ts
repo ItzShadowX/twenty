@@ -2,6 +2,7 @@ import { useMutation } from '@apollo/client/react';
 import { useLingui } from '@lingui/react/macro';
 import { useCallback } from 'react';
 import {
+  type CampaignEnrollmentMode,
   type CampaignSendingSchedule,
   type CampaignSequenceDefinition,
   MessageCampaignStatus,
@@ -15,6 +16,7 @@ import {
   PAUSE_MESSAGE_CAMPAIGN_SEQUENCE,
   RESUME_MESSAGE_CAMPAIGN_SEQUENCE,
   SAVE_MESSAGE_CAMPAIGN_SEQUENCE,
+  SET_MESSAGE_CAMPAIGN_ENROLLMENT_MODE,
 } from '@/activities/emails/sequence/graphql/campaignSequenceOperations';
 import { getToastOptionsFromError } from '@/error-handler/utils/getToastOptionsFromError';
 import { useUpsertRecordsInStore } from '@/object-record/record-store/hooks/useUpsertRecordsInStore';
@@ -54,6 +56,15 @@ export const useCampaignSequenceActions = () => {
   const [cancelMutation, { loading: isCanceling }] = useMutation<{
     cancelMessageCampaignSequence: ActionOutput;
   }>(CANCEL_MESSAGE_CAMPAIGN_SEQUENCE);
+  const [setEnrollmentModeMutation, { loading: isSettingEnrollmentMode }] =
+    useMutation<{
+      setMessageCampaignEnrollmentMode: {
+        campaignId: string;
+        enrollmentMode: CampaignEnrollmentMode;
+      };
+    }>(SET_MESSAGE_CAMPAIGN_ENROLLMENT_MODE, {
+      refetchQueries: ['MessageCampaignLaunchCheck'],
+    });
 
   const ensureCampaignWorkflow = useCallback(
     async (
@@ -263,8 +274,40 @@ export const useCampaignSequenceActions = () => {
     }
   };
 
+  const setEnrollmentMode = async ({
+    campaignId,
+    enrollmentMode,
+  }: {
+    campaignId: string;
+    enrollmentMode: CampaignEnrollmentMode;
+  }): Promise<boolean> => {
+    try {
+      await setEnrollmentModeMutation({
+        variables: { input: { campaignId, enrollmentMode } },
+      });
+
+      upsertRecordsInStore({
+        partialRecords: [
+          {
+            __typename: 'MessageCampaign',
+            id: campaignId,
+            enrollmentMode,
+          },
+        ],
+      });
+
+      return true;
+    } catch (error) {
+      enqueueToast(getToastOptionsFromError({ error }));
+
+      return false;
+    }
+  };
+
   return {
     ensureCampaignWorkflow,
+    setEnrollmentMode,
+    isSettingEnrollmentMode,
     saveSequence,
     launchSequence,
     pauseSequence,

@@ -67,6 +67,17 @@ export const CANCEL_MESSAGE_CAMPAIGN_SEQUENCE = gql`
   }
 `;
 
+export const SET_MESSAGE_CAMPAIGN_ENROLLMENT_MODE = gql`
+  mutation SetMessageCampaignEnrollmentMode(
+    $input: SetMessageCampaignEnrollmentModeInput!
+  ) {
+    setMessageCampaignEnrollmentMode(input: $input) {
+      campaignId
+      enrollmentMode
+    }
+  }
+`;
+
 export const STOP_CAMPAIGN_ENROLLMENT = gql`
   mutation StopCampaignEnrollment($input: StopCampaignEnrollmentInput!) {
     stopCampaignEnrollment(input: $input)
