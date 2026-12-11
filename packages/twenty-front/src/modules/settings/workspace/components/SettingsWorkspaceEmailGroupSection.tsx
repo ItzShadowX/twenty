@@ -51,7 +51,7 @@ export const SettingsWorkspaceEmailGroupSection = () => {
       <SettingsWorkspaceGroupedChannelTable<MessageChannel>
         channelKind={CommunicationChannelKind.EMAIL}
         title={t(CHANNELS_SECTION.label)}
-        description={t`Shared workspace email addresses and rotation groups for outbound sending`}
+        description={t`Shared addresses the workspace sends and receives from`}
         primaryColumnLabel={t`Email`}
         statusColumnLabel={t`Connection`}
         channels={emailGroupChannels}
@@ -98,6 +98,7 @@ export const SettingsWorkspaceEmailGroupSection = () => {
             channelKind: CommunicationChannelKind.EMAIL,
           })
         }
+        emptyStateDescription={t`Connect a shared email address to send and receive from the workspace.`}
         addChannelLabel={t`Add email channel`}
         onAddChannelClick={() =>
           navigateSettings(SettingsPath.NewEmailGroupChannel)

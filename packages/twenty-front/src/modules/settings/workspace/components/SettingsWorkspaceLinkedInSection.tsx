@@ -33,7 +33,7 @@ export const SettingsWorkspaceLinkedInSection = () => {
       <SettingsWorkspaceGroupedChannelTable<LinkedInChannel>
         channelKind={CommunicationChannelKind.LINKEDIN}
         title={t(LINKEDIN_SECTION.label)}
-        description={t`Connected LinkedIn DM accounts and rotation groups with daily send caps and checkpoint protection`}
+        description={t`LinkedIn accounts the workspace messages from`}
         primaryColumnLabel={t`Account`}
         statusColumnLabel={t`Status`}
         channels={channels}
@@ -60,6 +60,7 @@ export const SettingsWorkspaceLinkedInSection = () => {
             channelKind: CommunicationChannelKind.LINKEDIN,
           })
         }
+        emptyStateDescription={t`Connect a LinkedIn account to sync DMs and send from the workspace.`}
         addChannelLabel={t`Add LinkedIn account`}
         onAddChannelClick={() =>
           navigateSettings(SettingsPath.NewLinkedInChannel)

@@ -1,4 +1,5 @@
 import { useLingui } from '@lingui/react/macro';
+import { MessageChannelSyncStatus } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
 import { Status } from 'twenty-ui/primitives/data-display';
 import { Tooltip } from 'twenty-ui/primitives/surfaces';
@@ -17,36 +18,68 @@ export const SettingsWorkspaceEmailChannelConnectionStatusCell = ({
   const hasSmtp = isDefined(connectedAccount?.connectionParameters?.SMTP);
   const hasImap = isDefined(connectedAccount?.connectionParameters?.IMAP);
   const hasCaldav = isDefined(connectedAccount?.connectionParameters?.CALDAV);
-  const hasAuthFailure = isDefined(connectedAccount?.authFailedAt);
-
-  if (hasAuthFailure) {
-    return (
-      <Tooltip
-        content={t`Authentication failed`}
-        description={t`Check your SMTP/IMAP/CalDAV credentials and save again to reconnect.`}
-      >
-        <Status color="red">{t`Auth failed`}</Status>
-      </Tooltip>
-    );
-  }
+  const hasSyncFailure =
+    item.syncStatus === MessageChannelSyncStatus.FAILED_UNKNOWN ||
+    item.syncStatus ===
+      MessageChannelSyncStatus.FAILED_INSUFFICIENT_PERMISSIONS;
 
   const configuredProtocols = [
     ...(hasSmtp ? ['SMTP'] : []),
     ...(hasImap ? ['IMAP'] : []),
     ...(hasCaldav ? ['CalDAV'] : []),
-  ];
+  ].join(' · ');
 
-  if (configuredProtocols.length >= 2) {
-    return <Status color="green">{configuredProtocols.join(' · ')}</Status>;
+  if (isDefined(connectedAccount?.authFailedAt)) {
+    return (
+      <Tooltip
+        content={t`Sign-in failed`}
+        description={t`Check the server credentials and save again.`}
+      >
+        <Status color="red">{t`Needs attention`}</Status>
+      </Tooltip>
+    );
+  }
+
+  if (hasImap && hasSyncFailure) {
+    return (
+      <Tooltip
+        content={t`Inbox sync failed`}
+        description={t`Open the channel to check its IMAP settings.`}
+      >
+        <Status color="red">{t`Needs attention`}</Status>
+      </Tooltip>
+    );
+  }
+
+  if (hasImap && !item.isSyncEnabled) {
+    return (
+      <Tooltip
+        content={t`Inbox sync is paused`}
+        description={configuredProtocols}
+      >
+        <Status color="gray">{t`Paused`}</Status>
+      </Tooltip>
+    );
+  }
+
+  if (hasSmtp && hasImap) {
+    return (
+      <Tooltip
+        content={t`Sending and receiving`}
+        description={configuredProtocols}
+      >
+        <Status color="green">{t`Connected`}</Status>
+      </Tooltip>
+    );
   }
 
   if (hasSmtp) {
     return (
       <Tooltip
-        content={t`Outbound only`}
-        description={t`SMTP is configured for sending. Add IMAP settings to sync incoming mail.`}
+        content={t`Send only`}
+        description={t`Add IMAP to sync incoming mail.`}
       >
-        <Status color="blue">{t`SMTP only`}</Status>
+        <Status color="blue">{t`Send only`}</Status>
       </Tooltip>
     );
   }
@@ -54,10 +87,10 @@ export const SettingsWorkspaceEmailChannelConnectionStatusCell = ({
   if (hasImap) {
     return (
       <Tooltip
-        content={t`Inbound only`}
-        description={t`IMAP is configured for receiving. Add SMTP settings to send emails and campaigns.`}
+        content={t`Receive only`}
+        description={t`Add SMTP to send emails and campaigns.`}
       >
-        <Status color="blue">{t`IMAP only`}</Status>
+        <Status color="blue">{t`Receive only`}</Status>
       </Tooltip>
     );
   }
@@ -66,9 +99,9 @@ export const SettingsWorkspaceEmailChannelConnectionStatusCell = ({
     return (
       <Tooltip
         content={t`Calendar only`}
-        description={t`CalDAV is configured for calendar sync. Add SMTP or IMAP settings to send or receive mail.`}
+        description={t`Add SMTP or IMAP to send or receive mail.`}
       >
-        <Status color="blue">{t`CalDAV only`}</Status>
+        <Status color="blue">{t`Calendar only`}</Status>
       </Tooltip>
     );
   }

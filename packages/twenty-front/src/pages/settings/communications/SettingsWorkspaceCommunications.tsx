@@ -1,4 +1,3 @@
-import { styled } from '@linaria/react';
 import { useLingui } from '@lingui/react/macro';
 
 import { SettingsPageContainer } from '@/settings/components/SettingsPageContainer';
@@ -16,19 +15,21 @@ import { getSettingsPath } from 'twenty-shared/utils';
 import { Section } from 'twenty-ui/components/layout';
 import {
   IconBrandWhatsapp,
+  IconChevronRight,
   IconForbid,
   IconMailX,
   IconPhone,
 } from 'twenty-ui/icon';
+import { Button } from 'twenty-ui/primitives/input';
 import { Card } from 'twenty-ui/primitives/surfaces';
 import coverDark from '~/pages/settings/communications/assets/cover-dark.png';
 import coverLight from '~/pages/settings/communications/assets/cover-light.png';
-import { SettingsCard } from '@/settings/components/SettingsCard';
+import { SettingsCardSeparator } from '@/settings/components/SettingsCardSeparator';
+import { SettingsOptionCardContentButton } from '@/settings/components/SettingsOptions/SettingsOptionCardContentButton';
 import { SettingsSectionAnchor } from '@/settings/components/SettingsSectionAnchor';
 import { SETTINGS_COMMUNICATION_PAGE } from '@/settings/workspace/constants/SettingsCommunicationPage';
 import { SETTINGS_COMMUNICATION_SECTION_IDS } from '@/settings/workspace/constants/SettingsCommunicationSectionIds';
 import { SETTINGS_COMMUNICATION_TABS } from '@/settings/workspace/constants/SettingsCommunicationTabs';
-import { useTheme, themeCssVariables } from 'twenty-ui/theme';
 import { useNavigateSettings } from '~/hooks/useNavigateSettings';
 
 const EMAILS_TAB =
@@ -38,15 +39,7 @@ const LINKEDIN_TAB =
     SETTINGS_COMMUNICATION_TABS.TABS_IDS.LINKEDIN
   ];
 
-const StyledCardsColumn = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: ${themeCssVariables.spacing[2]};
-`;
-
 export const SettingsWorkspaceCommunications = () => {
-  const theme = useTheme();
-
   const { t } = useLingui();
 
   const pageLabel = t(SETTINGS_COMMUNICATION_PAGE.label);
@@ -109,90 +102,71 @@ export const SettingsWorkspaceCommunications = () => {
       ]}
     >
       <SettingsPageContainer>
+        <Section.Root>
+          <SettingsDiscoveryHeroCard
+            lightSrc={coverLight}
+            darkSrc={coverDark}
+            instanceIdPrefix="settings-communications-hero"
+            tabs={[]}
+          />
+        </Section.Root>
         {activeTabId === SETTINGS_COMMUNICATION_TABS.TABS_IDS.LINKEDIN ? (
           <SettingsWorkspaceLinkedInSection />
         ) : (
           <>
-            <Section.Root>
-              <SettingsDiscoveryHeroCard
-                lightSrc={coverLight}
-                darkSrc={coverDark}
-                instanceIdPrefix="settings-communications-hero"
-                tabs={[]}
-              />
-            </Section.Root>
             <SettingsWorkspaceEmailGroupSection />
             <SettingsWorkspaceEmailSyncSection />
             <SettingsSectionAnchor
-              sectionId={SETTINGS_COMMUNICATION_SECTION_IDS.BLOCKLIST}
+              sectionId={SETTINGS_COMMUNICATION_SECTION_IDS.SENDING_POLICIES}
             >
               <Section.Root>
                 <Section.Header
                   title={t(
                     EMAILS_TAB.sections[
-                      SETTINGS_COMMUNICATION_SECTION_IDS.BLOCKLIST
+                      SETTINGS_COMMUNICATION_SECTION_IDS.SENDING_POLICIES
                     ].label,
                   )}
-                  description={t`Exclude the following people and domains from the email and calendar sync of every workspace member`}
-                />
-                <StyledCardsColumn>
-                  <SettingsCard
-                    Icon={
-                      <IconForbid
-                        size={theme.icon.size.lg}
-                        stroke={theme.icon.stroke.md}
-                      />
-                    }
-                    title={t`Manage blocklist`}
-                    onClick={() =>
-                      navigateSettings(SettingsPath.WorkspaceBlocklist)
-                    }
-                  />
-                </StyledCardsColumn>
-              </Section.Root>
-            </SettingsSectionAnchor>
-            <SettingsSectionAnchor
-              sectionId={SETTINGS_COMMUNICATION_SECTION_IDS.TRACKING}
-            >
-              <Section.Root>
-                <Section.Header
-                  title={t(
-                    EMAILS_TAB.sections[
-                      SETTINGS_COMMUNICATION_SECTION_IDS.TRACKING
-                    ].label,
-                  )}
-                  description={t`Measure engagement on the campaigns this workspace sends`}
+                  description={t`Tracking, blocked contacts and opt-outs for this workspace`}
                 />
                 <Card.Root>
                   <OpenTrackingSwitch divider />
-                  <ClickTrackingSwitch />
-                </Card.Root>
-              </Section.Root>
-            </SettingsSectionAnchor>
-            <SettingsSectionAnchor
-              sectionId={SETTINGS_COMMUNICATION_SECTION_IDS.UNSUBSCRIBE}
-            >
-              <Section.Root>
-                <Section.Header
-                  title={t(
-                    EMAILS_TAB.sections[
-                      SETTINGS_COMMUNICATION_SECTION_IDS.UNSUBSCRIBE
-                    ].label,
-                  )}
-                  description={t`Manage unsubscribers, opt-out topics, and the page recipients see`}
-                />
-                <StyledCardsColumn>
-                  <SettingsCard
-                    Icon={
-                      <IconMailX
-                        size={theme.icon.size.lg}
-                        stroke={theme.icon.stroke.md}
-                      />
+                  <ClickTrackingSwitch divider />
+                  <SettingsOptionCardContentButton
+                    Icon={IconForbid}
+                    title={t`Blocklist`}
+                    description={t`People and domains left out of email and calendar sync`}
+                    Button={
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        endIcon={<IconChevronRight />}
+                        onClick={() =>
+                          navigateSettings(SettingsPath.WorkspaceBlocklist)
+                        }
+                      >
+                        {t`Manage`}
+                      </Button>
                     }
-                    title={t`Manage unsubscribe`}
-                    onClick={() => navigateSettings(SettingsPath.Unsubscribe)}
                   />
-                </StyledCardsColumn>
+                  <SettingsCardSeparator />
+                  <SettingsOptionCardContentButton
+                    Icon={IconMailX}
+                    title={t`Unsubscribe`}
+                    description={t`Unsubscribers, opt-out topics and the opt-out page`}
+                    Button={
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        endIcon={<IconChevronRight />}
+                        onClick={() =>
+                          navigateSettings(SettingsPath.Unsubscribe)
+                        }
+                      >
+                        {t`Manage`}
+                      </Button>
+                    }
+                  />
+                </Card.Root>
               </Section.Root>
             </SettingsSectionAnchor>
           </>

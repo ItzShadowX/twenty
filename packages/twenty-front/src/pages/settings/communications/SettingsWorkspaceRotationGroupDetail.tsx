@@ -6,7 +6,7 @@ import { CommunicationChannelKind, SettingsPath } from 'twenty-shared/types';
 import { getSettingsPath, isDefined } from 'twenty-shared/utils';
 import { useToast } from 'twenty-ui/components/feedback';
 import { Section } from 'twenty-ui/components/layout';
-import { IconPlayerPlay, IconTrash } from 'twenty-ui/icon';
+import { IconPlayerPause, IconPlayerPlay, IconTrash } from 'twenty-ui/icon';
 import { Status } from 'twenty-ui/primitives/data-display';
 import { Button } from 'twenty-ui/primitives/input';
 import { Card } from 'twenty-ui/primitives/surfaces';
@@ -37,6 +37,12 @@ import { NotFound } from '~/pages/not-found/NotFound';
 
 const DELETE_ROTATION_GROUP_MODAL_ID =
   'delete-communication-rotation-group-modal';
+
+const StyledHeaderActions = styled.div`
+  align-items: center;
+  display: flex;
+  gap: ${themeCssVariables.spacing[2]};
+`;
 
 const StyledSaveRow = styled.div`
   display: flex;
@@ -172,7 +178,6 @@ export const SettingsWorkspaceRotationGroupDetail = () => {
         quarantineMinSampleSize: effectiveFormState.quarantineMinSampleSize,
         failoverEnabled: effectiveFormState.failoverEnabled,
         autoAddNewChannels: effectiveFormState.autoAddNewChannels,
-        isActive: effectiveFormState.isActive,
         members: effectiveFormState.members.map((member, index) => ({
           messageChannelId: member.messageChannelId,
           position: index,
@@ -193,6 +198,29 @@ export const SettingsWorkspaceRotationGroupDetail = () => {
       enqueueToast({
         status: 'success',
         children: t`Rotation group saved`,
+      });
+    } catch (error) {
+      enqueueToast({
+        status: 'error',
+        children:
+          error instanceof Error
+            ? error.message
+            : t`Failed to update rotation group`,
+      });
+    }
+  };
+
+  const handleToggleActive = async () => {
+    const isActive = !rotationGroup.isActive;
+
+    try {
+      await updateRotationGroup({ id: rotationGroup.id, isActive });
+      await refetch();
+      enqueueToast({
+        status: 'success',
+        children: isActive
+          ? t`Rotation group resumed`
+          : t`Rotation group paused`,
       });
     } catch (error) {
       enqueueToast({
@@ -262,16 +290,32 @@ export const SettingsWorkspaceRotationGroupDetail = () => {
         { children: rotationGroup.name },
       ]}
       actionButton={
-        <Button
-          startIcon={<IconTrash />}
-          size="sm"
-          disabled={deleting}
-          onClick={() => openDialog(DELETE_ROTATION_GROUP_MODAL_ID)}
-          variant="outline"
-          color="danger"
-        >
-          {t`Delete`}
-        </Button>
+        <StyledHeaderActions>
+          <Status color={rotationGroup.isActive ? 'green' : 'gray'}>
+            {rotationGroup.isActive ? t`Active` : t`Paused`}
+          </Status>
+          <Button
+            startIcon={
+              rotationGroup.isActive ? <IconPlayerPause /> : <IconPlayerPlay />
+            }
+            size="sm"
+            variant="outline"
+            disabled={updating}
+            onClick={handleToggleActive}
+          >
+            {rotationGroup.isActive ? t`Pause` : t`Resume`}
+          </Button>
+          <Button
+            startIcon={<IconTrash />}
+            size="sm"
+            disabled={deleting}
+            onClick={() => openDialog(DELETE_ROTATION_GROUP_MODAL_ID)}
+            variant="outline"
+            color="danger"
+          >
+            {t`Delete`}
+          </Button>
+        </StyledHeaderActions>
       }
     >
       <SettingsPageContainer>
@@ -283,7 +327,6 @@ export const SettingsWorkspaceRotationGroupDetail = () => {
           existingMembersByChannelId={existingMembersByChannelId}
           onClearQuarantine={handleClearQuarantine}
           disabled={updating}
-          showActiveToggle
         />
         <StyledSaveRow>
           <Button
@@ -301,7 +344,7 @@ export const SettingsWorkspaceRotationGroupDetail = () => {
         <Section.Root>
           <Section.Header
             title={t`Performance (last 30 days)`}
-            description={t`Per-account delivery and engagement metrics across sequences using this group`}
+            description={t`Delivery and engagement per account`}
           />
           <Card.Root>
             {stats.length === 0 ? (
@@ -354,13 +397,13 @@ export const SettingsWorkspaceRotationGroupDetail = () => {
         <Section.Root>
           <Section.Header
             title={t`Simulate next picks`}
-            description={t`Dry-run the next 5 selections without consuming daily quotas or advancing the live cursor`}
+            description={t`Preview the next 5 senders without sending anything`}
           />
           <StyledSimControls>
             {isEmail && (
               <SettingsTextInput
                 instanceId="rotation-sim-recipient-email"
-                label={t`Test recipient email (optional, for ESP matching)`}
+                label={t`Test recipient email (optional)`}
                 placeholder={t`prospect@gmail.com`}
                 value={simRecipientEmail}
                 onChange={setSimRecipientEmail}
@@ -425,7 +468,7 @@ export const SettingsWorkspaceRotationGroupDetail = () => {
         <Section.Root>
           <Section.Header
             title={t`Where used`}
-            description={t`Campaign sequences and workflows currently referencing this rotation group`}
+            description={t`Sequences and workflows that send from this group`}
           />
           <Card.Root>
             {usages.length === 0 ? (

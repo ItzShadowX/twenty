@@ -188,7 +188,6 @@ type SettingsCommunicationRotationGroupFormProps = {
   existingMembersByChannelId?: Record<string, CommunicationRotationGroupMember>;
   onClearQuarantine?: (memberId: string) => void;
   disabled?: boolean;
-  showActiveToggle?: boolean;
 };
 
 export const SettingsCommunicationRotationGroupForm = ({
@@ -199,7 +198,6 @@ export const SettingsCommunicationRotationGroupForm = ({
   existingMembersByChannelId,
   onClearQuarantine,
   disabled = false,
-  showActiveToggle = false,
 }: SettingsCommunicationRotationGroupFormProps) => {
   const { t } = useLingui();
   const { channels } = useMyMessageChannels();
@@ -425,14 +423,14 @@ export const SettingsCommunicationRotationGroupForm = ({
       <Section.Root>
         <Section.Header
           title={t`Behavior & Deliverability`}
-          description={t`Control recipient stickiness, provider matching, and automatic quarantine guardrails`}
+          description={t`How the group picks a sender and protects deliverability`}
         />
         <Card.Root>
           <StyledSwitchRow>
             <StyledSwitchText>
               <Text weight="medium">{t`Sticky sender assignment`}</Text>
               <Text size="sm" color="secondary">
-                {t`Keep follow-ups and multi-step sequences on the same sender account`}
+                {t`Send follow-ups from the same account`}
               </Text>
             </StyledSwitchText>
             <Switch
@@ -448,7 +446,7 @@ export const SettingsCommunicationRotationGroupForm = ({
               <StyledSwitchText>
                 <Text weight="medium">{t`Stickiness scope`}</Text>
                 <Text size="sm" color="secondary">
-                  {t`Pin per individual person or per company domain (everyone at @company.com hears from the same inbox)`}
+                  {t`Pin a sender per person or per company domain`}
                 </Text>
               </StyledSwitchText>
               <Select
@@ -466,7 +464,7 @@ export const SettingsCommunicationRotationGroupForm = ({
               <StyledSwitchText>
                 <Text weight="medium">{t`ESP provider matching`}</Text>
                 <Text size="sm" color="secondary">
-                  {t`Prefer sending from Google accounts to Google Workspace recipients and Microsoft accounts to Microsoft 365 recipients`}
+                  {t`Send Google to Google and Microsoft to Microsoft`}
                 </Text>
               </StyledSwitchText>
               <Switch
@@ -482,7 +480,7 @@ export const SettingsCommunicationRotationGroupForm = ({
             <StyledSwitchText>
               <Text weight="medium">{t`Automatic failover`}</Text>
               <Text size="sm" color="secondary">
-                {t`Automatically skip accounts that are paused, disconnected, quarantined, or over daily limits`}
+                {t`Skip accounts that are paused, unhealthy or at their limit`}
               </Text>
             </StyledSwitchText>
             <Switch
@@ -498,8 +496,8 @@ export const SettingsCommunicationRotationGroupForm = ({
               <Text weight="medium">{t`Auto-add newly connected accounts`}</Text>
               <Text size="sm" color="secondary">
                 {isEmail
-                  ? t`Automatically enroll newly connected workspace email channels into this rotation group`
-                  : t`Automatically enroll newly connected LinkedIn accounts into this rotation group`}
+                  ? t`Add new workspace email channels to this group`
+                  : t`Add new LinkedIn accounts to this group`}
               </Text>
             </StyledSwitchText>
             <Switch
@@ -510,21 +508,6 @@ export const SettingsCommunicationRotationGroupForm = ({
               disabled={disabled}
             />
           </StyledSwitchRow>
-          {showActiveToggle && (
-            <StyledSwitchRow>
-              <StyledSwitchText>
-                <Text weight="medium">{t`Group active`}</Text>
-                <Text size="sm" color="secondary">
-                  {t`Pause this group to temporarily stop new sends from using it`}
-                </Text>
-              </StyledSwitchText>
-              <Switch
-                checked={value.isActive}
-                onCheckedChange={(isActive) => onChange({ ...value, isActive })}
-                disabled={disabled}
-              />
-            </StyledSwitchRow>
-          )}
         </Card.Root>
         {isEmail && (
           <StyledInlineRow style={{ marginTop: 12 }}>
@@ -569,8 +552,8 @@ export const SettingsCommunicationRotationGroupForm = ({
           title={t`Accounts in rotation`}
           description={
             isEmail
-              ? t`Mix shared workspace email channels and personal connected accounts. Order applies to round-robin rotation.`
-              : t`Select LinkedIn accounts to include in this rotation pool. LinkedIn safety limits remain enforced per account.`
+              ? t`Shared and personal accounts. Order sets the round-robin sequence.`
+              : t`Daily limits come from each account's own settings.`
           }
         />
         <Card.Root>
@@ -648,24 +631,46 @@ export const SettingsCommunicationRotationGroupForm = ({
                             {t`Unquarantine`}
                           </Button>
                         )}
-                      <StyledSmallInputWrapper>
-                        <SettingsTextInput
-                          instanceId={`rotation-cap-${member.messageChannelId}`}
-                          placeholder={t`Daily cap`}
-                          value={
-                            isDefined(member.dailySendCapOverride)
-                              ? String(member.dailySendCapOverride)
-                              : ''
-                          }
-                          onChange={(raw) =>
-                            handleUpdateMember(member.messageChannelId, {
-                              dailySendCapOverride: parsePositiveIntOrNull(raw),
-                            })
-                          }
-                          disabled={disabled}
-                          fullWidth
-                        />
-                      </StyledSmallInputWrapper>
+                      {!isEmail && isDefined(member.dailySendCapOverride) && (
+                        <>
+                          <Text size="sm" color="tertiary">
+                            {t`Group limit: ${member.dailySendCapOverride}/day`}
+                          </Text>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={disabled}
+                            onClick={() =>
+                              handleUpdateMember(member.messageChannelId, {
+                                dailySendCapOverride: null,
+                              })
+                            }
+                          >
+                            {t`Use account limit`}
+                          </Button>
+                        </>
+                      )}
+                      {isEmail && (
+                        <StyledSmallInputWrapper>
+                          <SettingsTextInput
+                            instanceId={`rotation-cap-${member.messageChannelId}`}
+                            placeholder={t`Daily cap`}
+                            value={
+                              isDefined(member.dailySendCapOverride)
+                                ? String(member.dailySendCapOverride)
+                                : ''
+                            }
+                            onChange={(raw) =>
+                              handleUpdateMember(member.messageChannelId, {
+                                dailySendCapOverride:
+                                  parsePositiveIntOrNull(raw),
+                              })
+                            }
+                            disabled={disabled}
+                            fullWidth
+                          />
+                        </StyledSmallInputWrapper>
+                      )}
                       <Switch
                         checked={member.isEnabled}
                         onCheckedChange={(isEnabled) =>

@@ -1,10 +1,7 @@
 import { styled } from '@linaria/react';
 import { useLingui } from '@lingui/react/macro';
 import { type DragEvent, type ReactNode, useEffect, useState } from 'react';
-import {
-  type CommunicationChannelKind,
-  CommunicationRotationStrategy,
-} from 'twenty-shared/types';
+import { type CommunicationChannelKind } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
 import { Callout, useToast } from 'twenty-ui/components/feedback';
 import { Section } from 'twenty-ui/components/layout';
@@ -188,6 +185,17 @@ const StyledEmptyGroupRow = styled.div`
   padding: ${themeCssVariables.spacing[2]} ${themeCssVariables.spacing[2]};
 `;
 
+const StyledEmptyState = styled.div`
+  align-items: center;
+  border: 1px dashed ${themeCssVariables.border.color.medium};
+  border-radius: ${themeCssVariables.border.radius.md};
+  display: flex;
+  flex-direction: column;
+  gap: ${themeCssVariables.spacing[3]};
+  padding: ${themeCssVariables.spacing[6]} ${themeCssVariables.spacing[4]};
+  text-align: center;
+`;
+
 const StyledFooter = styled.div`
   border-top: 1px solid ${themeCssVariables.border.color.light};
   display: flex;
@@ -250,6 +258,7 @@ type SettingsWorkspaceGroupedChannelTableProps<
   onAddChannelClick: () => void;
   addGroupLabel: string;
   onAddGroupClick: () => void;
+  emptyStateDescription: string;
 };
 
 export const SettingsWorkspaceGroupedChannelTable = <
@@ -273,6 +282,7 @@ export const SettingsWorkspaceGroupedChannelTable = <
   onAddChannelClick,
   addGroupLabel,
   onAddGroupClick,
+  emptyStateDescription,
 }: SettingsWorkspaceGroupedChannelTableProps<TChannel>) => {
   const { t } = useLingui();
   const theme = useTheme();
@@ -331,6 +341,8 @@ export const SettingsWorkspaceGroupedChannelTable = <
   const firstDegradedGroup = degradedGroups[0];
 
   const hasAnyContent = channels.length > 0 || rotationGroups.length > 0;
+  const canCreateRotationGroup =
+    channels.length >= 2 || rotationGroups.length > 0;
   const isDraggingGroupedChannel =
     draggedChannelId !== null && groupedChannelIds.has(draggedChannelId);
 
@@ -463,11 +475,6 @@ export const SettingsWorkspaceGroupedChannelTable = <
           <StyledTableBody>
             {rotationGroups.map((group) => {
               const isCollapsed = Boolean(collapsedGroupIds[group.id]);
-              const strategyLabel =
-                group.strategy ===
-                CommunicationRotationStrategy.LEAST_USED_TODAY
-                  ? t`Least used today`
-                  : t`Round robin`;
 
               const enabledMembers = group.members.filter(
                 (member) => member.isEnabled,
@@ -544,14 +551,6 @@ export const SettingsWorkspaceGroupedChannelTable = <
                           <Text weight="medium">
                             {group.name} ({group.totalMemberCount})
                           </Text>
-                          <Text size="sm" color="tertiary">
-                            · {strategyLabel}
-                          </Text>
-                          {group.autoAddNewChannels && (
-                            <Text size="xs" color="tertiary">
-                              · {t`Auto-add`}
-                            </Text>
-                          )}
                           {hasWarningMember && (
                             <IconAlertTriangle
                               size={theme.icon.size.sm}
@@ -830,24 +829,41 @@ export const SettingsWorkspaceGroupedChannelTable = <
           </StyledTableBody>
         </Table>
       )}
-      <StyledFooter>
-        <Button
-          startIcon={<IconPlus />}
-          size="sm"
-          onClick={onAddGroupClick}
-          variant="outline"
-        >
-          {addGroupLabel}
-        </Button>
-        <Button
-          startIcon={<IconPlus />}
-          size="sm"
-          onClick={onAddChannelClick}
-          variant="outline"
-        >
-          {addChannelLabel}
-        </Button>
-      </StyledFooter>
+      {hasAnyContent ? (
+        <StyledFooter>
+          {canCreateRotationGroup && (
+            <Button
+              startIcon={<IconPlus />}
+              size="sm"
+              onClick={onAddGroupClick}
+              variant="outline"
+            >
+              {addGroupLabel}
+            </Button>
+          )}
+          <Button
+            startIcon={<IconPlus />}
+            size="sm"
+            onClick={onAddChannelClick}
+            variant="outline"
+          >
+            {addChannelLabel}
+          </Button>
+        </StyledFooter>
+      ) : (
+        <StyledEmptyState>
+          <Text color="secondary">{emptyStateDescription}</Text>
+          <Button
+            startIcon={<IconPlus />}
+            size="sm"
+            onClick={onAddChannelClick}
+            variant="solid"
+            color="accent"
+          >
+            {addChannelLabel}
+          </Button>
+        </StyledEmptyState>
+      )}
     </Section.Root>
   );
 };

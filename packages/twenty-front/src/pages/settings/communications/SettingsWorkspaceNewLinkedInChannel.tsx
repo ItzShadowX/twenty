@@ -19,10 +19,10 @@ import {
   SettingsWorkspaceLinkedInForm,
 } from '@/settings/workspace/components/SettingsWorkspaceLinkedInForm';
 import { SettingsWorkspaceLinkedInLoginModal } from '@/settings/workspace/components/SettingsWorkspaceLinkedInLoginModal';
+import { SettingsWorkspaceLinkedInProxyWarningDialog } from '@/settings/workspace/components/SettingsWorkspaceLinkedInProxyWarningDialog';
 import { SETTINGS_COMMUNICATION_PAGE } from '@/settings/workspace/constants/SettingsCommunicationPage';
 import { SETTINGS_COMMUNICATION_TABS } from '@/settings/workspace/constants/SettingsCommunicationTabs';
 import { SettingsTextInput } from '@/ui/input/components/SettingsTextInput';
-import { ConfirmationDialog } from '@/ui/layout/dialog/components/ConfirmationDialog';
 import { useDialog } from '@/ui/layout/dialog/hooks/useDialog';
 import { useNavigateSettings } from '~/hooks/useNavigateSettings';
 
@@ -164,14 +164,14 @@ export const SettingsWorkspaceNewLinkedInChannel = () => {
         <Section.Root>
           <Section.Header
             title={t`Sign in with LinkedIn`}
-            description={t`Sign in with your LinkedIn email and password, then confirm any verification code or app prompt. Configure and test your Network Proxy above before signing in to avoid logging in from your server's IP.`}
+            description={t`Use your LinkedIn email and password, then confirm any code LinkedIn sends.`}
           />
           <Card.Root>
             <StyledQuickConnectRow>
               <StyledQuickConnectCopy>
                 {hasConfiguredProxy
-                  ? t`Twenty signs in to LinkedIn through your configured proxy and saves the encrypted session. Your password is never stored.`
-                  : t`No Network Proxy configured yet. Add a residential proxy above first, or click Sign in with LinkedIn to review the server IP warning.`}
+                  ? t`Signs in through your proxy. Your password is never stored.`
+                  : t`No proxy yet. Add one above to avoid LinkedIn security checks.`}
               </StyledQuickConnectCopy>
               <Button
                 startIcon={<IconBrandLinkedin />}
@@ -190,7 +190,7 @@ export const SettingsWorkspaceNewLinkedInChannel = () => {
         <Section.Root>
           <Section.Header
             title={t`Display Name (optional)`}
-            description={t`Defaults to your LinkedIn profile name automatically after signing in.`}
+            description={t`Defaults to your LinkedIn profile name.`}
           />
           <SettingsTextInput
             instanceId="linkedin-channel-display-name"
@@ -210,14 +210,10 @@ export const SettingsWorkspaceNewLinkedInChannel = () => {
         />
       </SettingsPageContainer>
 
-      <ConfirmationDialog
+      <SettingsWorkspaceLinkedInProxyWarningDialog
         dialogId={NEW_LINKEDIN_PROXY_WARNING_MODAL_ID}
-        title={t`Set up a Network Proxy first?`}
-        subtitle={t`No residential proxy is configured. Signing in without a proxy will connect directly from your server's datacenter IP, which often triggers LinkedIn security checkpoints or account restrictions.`}
-        onConfirmClick={() => openDialog(NEW_LINKEDIN_BROWSER_LOGIN_MODAL_ID)}
+        onConfirm={() => openDialog(NEW_LINKEDIN_BROWSER_LOGIN_MODAL_ID)}
         onClose={focusProxyInput}
-        confirmButtonText={t`Sign in on server IP anyway`}
-        confirmButtonColor="danger"
       />
 
       <SettingsWorkspaceLinkedInLoginModal
