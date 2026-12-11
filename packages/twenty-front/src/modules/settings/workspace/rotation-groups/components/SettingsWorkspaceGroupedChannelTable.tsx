@@ -2,8 +2,7 @@ import { styled } from '@linaria/react';
 import { useLingui } from '@lingui/react/macro';
 import { type DragEvent, type ReactNode, useEffect, useState } from 'react';
 import { type CommunicationChannelKind } from 'twenty-shared/types';
-import { isDefined } from 'twenty-shared/utils';
-import { Callout, useToast } from 'twenty-ui/components/feedback';
+import { useToast } from 'twenty-ui/components/feedback';
 import { Section } from 'twenty-ui/components/layout';
 import {
   IconAlertTriangle,
@@ -33,10 +32,6 @@ import { TableRow } from '@/ui/layout/table/components/TableRow';
 const CHEVRON_COLUMN_WIDTH = themeCssVariables.spacing[8];
 const HEADER_PADDING = `0 ${themeCssVariables.spacing[2]} 0 ${themeCssVariables.spacing[2]}`;
 const GRID_COLUMNS = `1fr auto ${CHEVRON_COLUMN_WIDTH}`;
-
-const StyledBannerWrapper = styled.div`
-  margin-bottom: ${themeCssVariables.spacing[3]};
-`;
 
 const StyledTableBody = styled.div`
   display: flex;
@@ -328,18 +323,6 @@ export const SettingsWorkspaceGroupedChannelTable = <
     (channel) => !groupedChannelIds.has(channel.id),
   );
 
-  const degradedGroups = rotationGroups.filter(
-    (group) =>
-      group.isActive &&
-      (group.activeMemberCount === 0 ||
-        group.members.some(
-          (member) =>
-            member.isEnabled &&
-            (!member.isHealthy || isMemberQuarantined(member)),
-        )),
-  );
-  const firstDegradedGroup = degradedGroups[0];
-
   const hasAnyContent = channels.length > 0 || rotationGroups.length > 0;
   const canCreateRotationGroup =
     channels.length >= 2 || rotationGroups.length > 0;
@@ -434,33 +417,6 @@ export const SettingsWorkspaceGroupedChannelTable = <
   return (
     <Section.Root>
       <Section.Header title={title} description={description} />
-      {isDefined(firstDegradedGroup) && (
-        <StyledBannerWrapper>
-          <Callout
-            status="warning"
-            fullWidth
-            title={
-              degradedGroups.length === 1
-                ? t`Rotation group "${firstDegradedGroup.name}" needs attention`
-                : t`${degradedGroups.length} rotation groups need attention`
-            }
-            description={
-              firstDegradedGroup.activeMemberCount === 0
-                ? t`No healthy accounts are available to send. Review account connections or quarantine status.`
-                : t`One or more enabled accounts are unhealthy or quarantined.`
-            }
-            action={
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => onRotationGroupClick(firstDegradedGroup)}
-              >
-                {t`Review group`}
-              </Button>
-            }
-          />
-        </StyledBannerWrapper>
-      )}
       {hasAnyContent && (
         <Table>
           <TableRow gridAutoColumns={GRID_COLUMNS}>

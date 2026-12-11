@@ -1,5 +1,15 @@
-import { MessageCampaignStatus } from 'twenty-shared/types';
-import { EMAIL_DOCUMENT_SCHEMA_VERSION } from 'twenty-shared/utils';
+import {
+  type CampaignMode,
+  type CampaignSequenceDefinition,
+  MessageCampaignStatus,
+} from 'twenty-shared/types';
+import {
+  CAMPAIGN_SEQUENCE_SCHEMA_VERSION,
+  DEFAULT_CAMPAIGN_SENDING_SCHEDULE,
+  EMAIL_DOCUMENT_SCHEMA_VERSION,
+} from 'twenty-shared/utils';
+
+import { getCommunicationSeedIds } from 'src/engine/workspace-manager/dev-seeder/core/constants/communication-seed-ids.constant';
 
 import { getSeededEmailGroupDomains } from 'src/engine/workspace-manager/dev-seeder/core/utils/seed-emailing-domains.util';
 import { getSeededUnsubscribeTopicIds } from 'src/engine/workspace-manager/dev-seeder/core/utils/seed-unsubscribe-topics.util';
@@ -23,6 +33,9 @@ type MessageCampaignDataSeed = {
   skippedCount: number;
   bouncedCount: number;
   complainedCount: number;
+  mode: CampaignMode;
+  sequenceDefinition: string | null;
+  sendingSchedule: string | null;
 };
 
 export const MESSAGE_CAMPAIGN_DATA_SEED_COLUMNS: (keyof MessageCampaignDataSeed)[] =
@@ -43,12 +56,27 @@ export const MESSAGE_CAMPAIGN_DATA_SEED_COLUMNS: (keyof MessageCampaignDataSeed)
     'skippedCount',
     'bouncedCount',
     'complainedCount',
+    'mode',
+    'sequenceDefinition',
+    'sendingSchedule',
   ];
 
 export const MESSAGE_CAMPAIGN_DATA_SEED_IDS = {
   PRODUCT_LAUNCH: '20202020-342c-4f7a-8c7e-37e2bc291101',
   FOUNDER_DIGEST: '20202020-342c-4f7a-8c7e-37e2bc291102',
+  MULTICHANNEL_OUTREACH: '20202020-342c-4f7a-8c7e-37e2bc291103',
 };
+
+const OUTREACH_STEP_IDS = {
+  CONNECT: '20202020-5e9a-4c11-8d3f-600000000001',
+  ACCEPTED_CHECK: '20202020-5e9a-4c11-8d3f-600000000002',
+  LINKEDIN_DM: '20202020-5e9a-4c11-8d3f-600000000003',
+  EMAIL_FALLBACK: '20202020-5e9a-4c11-8d3f-600000000004',
+  ACCEPTED_BRANCH: '20202020-5e9a-4c11-8d3f-600000000005',
+  ELSE_BRANCH: '20202020-5e9a-4c11-8d3f-600000000006',
+};
+
+const IMMEDIATE_DELAY = { mode: 'IMMEDIATE' } as const;
 
 const FOUNDER_DIGEST_AUDIENCE_SIZE = countMessageListMembers(
   MESSAGE_LIST_DATA_SEED_IDS.FOUNDERS,
@@ -122,6 +150,113 @@ const createEmailBodyTemplate = ({
     ],
   });
 
+const buildOutreachSequence = ({
+  workspaceId,
+  unsubscribeTopicId,
+}: {
+  workspaceId: string;
+  unsubscribeTopicId: string;
+}): CampaignSequenceDefinition => {
+  const { rotationGroups } = getCommunicationSeedIds(workspaceId);
+
+  return {
+    schemaVersion: CAMPAIGN_SEQUENCE_SCHEMA_VERSION,
+    entryStepId: OUTREACH_STEP_IDS.CONNECT,
+    steps: [
+      {
+        id: OUTREACH_STEP_IDS.CONNECT,
+        type: 'SEND_LINKEDIN_CONNECTION',
+        name: 'Connect on LinkedIn',
+        position: null,
+        delayBefore: IMMEDIATE_DELAY,
+        nextStepIds: [OUTREACH_STEP_IDS.ACCEPTED_CHECK],
+        settings: {
+          rotationGroupId: rotationGroups.LINKEDIN_SDR,
+          noteTemplate:
+            'Hi {{person.name.firstName}}, I work with founders building for visionOS and would love to connect.',
+          ifAlreadyConnected: 'CONTINUE',
+        },
+      },
+      {
+        id: OUTREACH_STEP_IDS.ACCEPTED_CHECK,
+        type: 'CONDITION',
+        name: 'Connection accepted?',
+        position: null,
+        delayBefore: {
+          mode: 'DURATION',
+          days: 3,
+          hours: 0,
+          minutes: 0,
+          countBusinessDaysOnly: true,
+        },
+        nextStepIds: [],
+        settings: {
+          branches: [
+            {
+              id: OUTREACH_STEP_IDS.ACCEPTED_BRANCH,
+              label: 'Accepted',
+              predicate: {
+                kind: 'LINKEDIN_CONNECTION_ACCEPTED',
+                targetStepId: OUTREACH_STEP_IDS.CONNECT,
+              },
+              nextStepIds: [OUTREACH_STEP_IDS.LINKEDIN_DM],
+            },
+            {
+              id: OUTREACH_STEP_IDS.ELSE_BRANCH,
+              label: 'Not accepted',
+              predicate: { kind: 'ELSE' },
+              nextStepIds: [OUTREACH_STEP_IDS.EMAIL_FALLBACK],
+            },
+          ],
+        },
+      },
+      {
+        id: OUTREACH_STEP_IDS.LINKEDIN_DM,
+        type: 'SEND_LINKEDIN_DM',
+        name: 'Send intro message',
+        position: null,
+        delayBefore: IMMEDIATE_DELAY,
+        nextStepIds: [],
+        settings: {
+          rotationGroupId: rotationGroups.LINKEDIN_SDR,
+          bodyTemplate:
+            'Thanks for connecting, {{person.name.firstName}}. Would a 20 minute walkthrough of the Vision Pro developer labs be useful?',
+          ifNotConnected: 'SKIP_STEP',
+        },
+      },
+      {
+        id: OUTREACH_STEP_IDS.EMAIL_FALLBACK,
+        type: 'SEND_EMAIL',
+        name: 'Email follow-up',
+        position: null,
+        delayBefore: IMMEDIATE_DELAY,
+        nextStepIds: [],
+        settings: {
+          senderType: 'ROTATION_GROUP',
+          rotationGroupId: rotationGroups.EMAIL_OUTBOUND,
+          unsubscribeTopicId,
+          subject: 'Vision Pro developer labs',
+          bodyTemplate: createEmailBodyTemplate({
+            headline: 'Build for Apple Vision Pro with our team.',
+            introduction:
+              'We are hosting hands-on labs for teams starting on visionOS. Bring your app and work through it with Apple engineers.',
+            highlights: [
+              'One-on-one design and engineering sessions.',
+              'Early access to new spatial APIs.',
+            ],
+            callToAction: {
+              label: 'Request a lab',
+              href: 'https://developer.apple.com/visionos/',
+            },
+          }),
+          trackOpens: true,
+          trackClicks: true,
+        },
+      },
+    ],
+  };
+};
+
 // Sends from the seeded email group on the verified domain so the draft is sendable on a fresh workspace
 export const getMessageCampaignDataSeeds = (
   workspaceId: string,
@@ -161,6 +296,9 @@ export const getMessageCampaignDataSeeds = (
       skippedCount: 0,
       bouncedCount: 0,
       complainedCount: 0,
+      mode: 'SINGLE_MESSAGE',
+      sequenceDefinition: null,
+      sendingSchedule: null,
     },
     {
       id: MESSAGE_CAMPAIGN_DATA_SEED_IDS.FOUNDER_DIGEST,
@@ -192,6 +330,37 @@ export const getMessageCampaignDataSeeds = (
       skippedCount: FOUNDER_DIGEST_SKIPPED_COUNT,
       bouncedCount: FOUNDER_DIGEST_BOUNCED_COUNT,
       complainedCount: 0,
+      mode: 'SINGLE_MESSAGE',
+      sequenceDefinition: null,
+      sendingSchedule: null,
+    },
+    {
+      id: MESSAGE_CAMPAIGN_DATA_SEED_IDS.MULTICHANNEL_OUTREACH,
+      position: 2,
+      name: 'visionOS founder outreach',
+      subject: 'Vision Pro developer labs',
+      bodyTemplate: '',
+      fromAddressPrimaryEmail: fromAddress,
+      listId: MESSAGE_LIST_DATA_SEED_IDS.FOUNDERS,
+      unsubscribeTopicId:
+        unsubscribeTopicIds['unsubscribe-topic-product-updates'],
+      status: MessageCampaignStatus.DRAFT,
+      sentAt: null,
+      sentCount: 0,
+      deliveredCount: 0,
+      failedCount: 0,
+      skippedCount: 0,
+      bouncedCount: 0,
+      complainedCount: 0,
+      mode: 'SEQUENCE',
+      sequenceDefinition: JSON.stringify(
+        buildOutreachSequence({
+          workspaceId,
+          unsubscribeTopicId:
+            unsubscribeTopicIds['unsubscribe-topic-product-updates'],
+        }),
+      ),
+      sendingSchedule: JSON.stringify(DEFAULT_CAMPAIGN_SENDING_SCHEDULE),
     },
   ];
 };
