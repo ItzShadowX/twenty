@@ -184,23 +184,6 @@ const StyledRowActions = styled.div`
   justify-content: flex-end;
 `;
 
-const StyledGroupSelect = styled.select`
-  background-color: transparent;
-  border: 1px solid ${themeCssVariables.border.color.medium};
-  border-radius: ${themeCssVariables.border.radius.sm};
-  color: ${themeCssVariables.font.color.secondary};
-  cursor: pointer;
-  font-size: ${themeCssVariables.font.size.xs};
-  height: 24px;
-  max-width: 132px;
-  padding: 0 ${themeCssVariables.spacing[1.5]};
-
-  &:hover {
-    border-color: ${themeCssVariables.border.color.strong};
-    color: ${themeCssVariables.font.color.primary};
-  }
-`;
-
 const StyledEmptyGroupRow = styled.div`
   padding: ${themeCssVariables.spacing[2]} ${themeCssVariables.spacing[2]};
 `;
@@ -299,7 +282,6 @@ export const SettingsWorkspaceGroupedChannelTable = <
     moveChannelToRotationGroup,
     toggleRotationGroupMemberEnabled,
     updating,
-    movingChannel,
     togglingMemberEnabled,
   } = useCommunicationRotationGroupMutations();
 
@@ -403,23 +385,6 @@ export const SettingsWorkspaceGroupedChannelTable = <
     }
   };
 
-  const handleGroupSelectChange = async (
-    messageChannelId: string,
-    nextValue: string,
-  ) => {
-    const targetGroupId = nextValue === '__ungrouped__' ? null : nextValue;
-
-    try {
-      await moveChannelToRotationGroup(messageChannelId, targetGroupId);
-    } catch (error) {
-      enqueueToast({
-        status: 'error',
-        children:
-          error instanceof Error ? error.message : t`Failed to move account`,
-      });
-    }
-  };
-
   const handleToggleGroupActive = async (group: CommunicationRotationGroup) => {
     try {
       await updateRotationGroup({
@@ -452,35 +417,6 @@ export const SettingsWorkspaceGroupedChannelTable = <
             : t`Failed to update account status`,
       });
     }
-  };
-
-  const renderGroupMoveSelect = (
-    messageChannelId: string,
-    currentGroupId: string | null,
-  ) => {
-    if (rotationGroups.length === 0) {
-      return null;
-    }
-
-    return (
-      <StyledGroupSelect
-        aria-label={t`Move account to rotation group`}
-        value={currentGroupId ?? '__ungrouped__'}
-        disabled={movingChannel}
-        onClick={(event) => event.stopPropagation()}
-        onChange={(event) => {
-          event.stopPropagation();
-          void handleGroupSelectChange(messageChannelId, event.target.value);
-        }}
-      >
-        <option value="__ungrouped__">{t`Ungrouped`}</option>
-        {rotationGroups.map((groupOption) => (
-          <option key={groupOption.id} value={groupOption.id}>
-            {groupOption.name}
-          </option>
-        ))}
-      </StyledGroupSelect>
-    );
   };
 
   return (
@@ -757,10 +693,6 @@ export const SettingsWorkspaceGroupedChannelTable = <
                                 </TableCell>
                                 <TableCell align="right">
                                   <StyledRowActions>
-                                    {renderGroupMoveSelect(
-                                      member.messageChannelId,
-                                      group.id,
-                                    )}
                                     <span
                                       onClick={(event) =>
                                         event.stopPropagation()
@@ -880,7 +812,6 @@ export const SettingsWorkspaceGroupedChannelTable = <
                         </TableCell>
                         <TableCell align="right">
                           <StyledRowActions>
-                            {renderGroupMoveSelect(channel.id, null)}
                             {renderChannelStatus(channel)}
                           </StyledRowActions>
                         </TableCell>
