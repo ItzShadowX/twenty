@@ -5,7 +5,8 @@ import { resolveCommandMenuItemPinning } from '@/command-menu-item/utils/resolve
 
 const COMMAND_MENU_ITEM = {
   isPinned: true,
-  conditionalPinnedExpression: 'everyEquals(selectedRecords, "status", "SENT")',
+  conditionalPinnedExpression:
+    'everyEquals(selectedRecords, "status", "COMPLETED")',
 };
 
 const buildContextApi = (status: string): CommandMenuContextApi => ({
@@ -16,8 +17,10 @@ const buildContextApi = (status: string): CommandMenuContextApi => ({
 describe('resolveCommandMenuItemPinning', () => {
   it('keeps the pin while the expression holds', () => {
     expect(
-      resolveCommandMenuItemPinning(COMMAND_MENU_ITEM, buildContextApi('SENT'))
-        .isPinned,
+      resolveCommandMenuItemPinning(
+        COMMAND_MENU_ITEM,
+        buildContextApi('COMPLETED'),
+      ).isPinned,
     ).toBe(true);
   });
 
@@ -40,7 +43,8 @@ describe('resolveCommandMenuItemPinning', () => {
     const item = { ...COMMAND_MENU_ITEM, isPinned: false };
 
     expect(
-      resolveCommandMenuItemPinning(item, buildContextApi('SENT')).isPinned,
+      resolveCommandMenuItemPinning(item, buildContextApi('COMPLETED'))
+        .isPinned,
     ).toBe(false);
   });
 

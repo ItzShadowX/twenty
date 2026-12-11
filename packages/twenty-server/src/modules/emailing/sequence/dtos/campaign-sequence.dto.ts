@@ -1,6 +1,14 @@
 import { Field, InputType, Int, ObjectType } from '@nestjs/graphql';
 
-import { IsDate, IsIn, IsOptional, IsUUID } from 'class-validator';
+import {
+  IsDate,
+  IsEmail,
+  IsIn,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  IsUUID,
+} from 'class-validator';
 import GraphQLJSON from 'graphql-type-json';
 import {
   type CampaignActivityType,
@@ -64,6 +72,28 @@ export class SetMessageCampaignEnrollmentModeOutputDTO {
 
   @Field(() => String)
   enrollmentMode: CampaignEnrollmentMode;
+}
+
+@InputType()
+export class SendMessageCampaignStepTestInput {
+  @Field(() => UUIDScalarType)
+  @IsUUID()
+  campaignId: string;
+
+  @Field(() => String)
+  @IsString()
+  @IsNotEmpty()
+  stepId: string;
+
+  @Field(() => String)
+  @IsEmail()
+  toAddress: string;
+}
+
+@ObjectType('SendMessageCampaignStepTestOutput')
+export class SendMessageCampaignStepTestOutputDTO {
+  @Field(() => Boolean)
+  success: boolean;
 }
 
 @InputType()

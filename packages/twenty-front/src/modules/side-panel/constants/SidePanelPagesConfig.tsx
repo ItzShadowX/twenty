@@ -23,8 +23,6 @@ import { SidePanelNavigationMenuItemVisibilityPage } from '@/side-panel/pages/na
 import { SidePanelRecordCreationFormPage } from '@/side-panel/pages/record-creation-form/components/SidePanelRecordCreationFormPage';
 import { SidePanelRecordCreationFormSettingsPage } from '@/side-panel/pages/record-creation-form-settings/components/SidePanelRecordCreationFormSettingsPage';
 import { SidePanelRecordUpdateFormPage } from '@/side-panel/pages/record-update-form/components/SidePanelRecordUpdateFormPage';
-import { SidePanelSendCampaignPage } from '@/side-panel/pages/send-campaign/components/SidePanelSendCampaignPage';
-import { SidePanelSendCampaignTestPage } from '@/side-panel/pages/send-campaign-test/components/SidePanelSendCampaignTestPage';
 import { SidePanelCampaignScheduleSettingsPage } from '@/side-panel/pages/campaign-sequence/components/SidePanelCampaignScheduleSettingsPage';
 import { SidePanelStartAppConversationPage } from '@/side-panel/pages/start-app-conversation/components/SidePanelStartAppConversationPage';
 import { SidePanelShareRecordPage } from '@/side-panel/pages/share-record/components/SidePanelShareRecordPage';
@@ -126,8 +124,6 @@ export const SIDE_PANEL_PAGES_CONFIG = new Map<
     <SidePanelRecordCreationFormSettingsPage />,
   ],
   [SidePanelPages.RecordUpdateForm, <SidePanelRecordUpdateFormPage />],
-  [SidePanelPages.SendCampaign, <SidePanelSendCampaignPage />],
-  [SidePanelPages.SendCampaignTest, <SidePanelSendCampaignTestPage />],
   [
     SidePanelPages.CampaignScheduleSettings,
     <SidePanelCampaignScheduleSettingsPage />,

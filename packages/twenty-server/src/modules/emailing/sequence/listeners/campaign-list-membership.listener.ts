@@ -102,7 +102,6 @@ export class CampaignListMembershipListener {
           .find({
             where: {
               listId: In(listIds),
-              mode: 'SEQUENCE',
               enrollmentMode: 'CONTINUOUS',
               status: MessageCampaignStatus.ACTIVE,
             },

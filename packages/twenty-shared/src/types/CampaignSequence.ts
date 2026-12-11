@@ -1,7 +1,5 @@
 import { type StepFilter, type StepFilterGroup } from './StepFilters';
 
-export type CampaignMode = 'SINGLE_MESSAGE' | 'SEQUENCE';
-
 export type CampaignEnrollmentMode = 'AT_LAUNCH' | 'CONTINUOUS';
 
 export type MessageListMemberCampaignStatus =

@@ -51,7 +51,6 @@ export const DuplicateMessageCampaignSingleRecordCommand = () => {
     await createMessageCampaign({
       id: duplicatedCampaignId,
       name: appendCopySuffix(campaign.name),
-      mode: campaign.mode ?? 'SEQUENCE',
       sequenceDefinition: campaign.sequenceDefinition ?? null,
       sendingSchedule: campaign.sendingSchedule ?? null,
       subject: campaign.subject,

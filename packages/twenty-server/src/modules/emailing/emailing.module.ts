@@ -33,16 +33,12 @@ import { UsageLimitModule } from 'src/engine/core-modules/usage-limit/usage-limi
 import { CampaignTrackingController } from 'src/modules/emailing/controllers/campaign-tracking.controller';
 import { UnsubscribeController } from 'src/modules/emailing/controllers/unsubscribe.controller';
 import { RecordCampaignEngagementJob } from 'src/modules/emailing/jobs/record-campaign-engagement.job';
-import { RecoverWorkspaceStaleCampaignsJob } from 'src/modules/emailing/jobs/recover-workspace-stale-campaigns.job';
 import { CampaignEngagementCaptureService } from 'src/modules/emailing/services/campaign-engagement-capture.service';
 import { CampaignEngagementEventService } from 'src/modules/emailing/services/campaign-engagement-event.service';
 import { CampaignEngagementRecordingService } from 'src/modules/emailing/services/campaign-engagement-recording.service';
 import { CampaignTrackingContentService } from 'src/modules/emailing/services/campaign-tracking-content.service';
-import { EmailingOngoingStaleCronCommand } from 'src/modules/emailing/crons/commands/emailing-ongoing-stale.cron.command';
-import { EmailingOngoingStaleCronJob } from 'src/modules/emailing/crons/jobs/emailing-ongoing-stale.cron.job';
 import { ReconcileCampaignStatsCronCommand } from 'src/modules/emailing/crons/commands/reconcile-campaign-stats.cron.command';
 import { ReconcileCampaignStatsCronJob } from 'src/modules/emailing/crons/jobs/reconcile-campaign-stats.cron.job';
-import { EmailingSendResolver } from 'src/modules/emailing/resolvers/emailing-send.resolver';
 import { MessageListResolver } from 'src/modules/emailing/resolvers/message-list.resolver';
 import { MessageSuppressionResolver } from 'src/modules/emailing/resolvers/message-suppression.resolver';
 import { UnsubscribeTopicResolver } from 'src/modules/emailing/resolvers/unsubscribe-topic.resolver';
@@ -51,19 +47,10 @@ import { CampaignVariableService } from 'src/modules/emailing/services/campaign-
 import { ThrottlerModule } from 'src/engine/core-modules/throttler/throttler.module';
 import { EmailBillingService } from 'src/modules/emailing/services/email-billing.service';
 import { EmailingDomainSenderService } from 'src/modules/emailing/services/emailing-domain-sender.service';
-import { MessageCampaignDraftService } from 'src/modules/emailing/services/message-campaign-draft.service';
-import { MessageCampaignRecoveryService } from 'src/modules/emailing/services/message-campaign-recovery.service';
 import { MessageCampaignStatisticsService } from 'src/modules/emailing/services/message-campaign-statistics.service';
 import { MessageListMemberCampaignStatusService } from 'src/modules/emailing/services/message-list-member-campaign-status.service';
-import { MessageCampaignAudienceService } from 'src/modules/emailing/services/message-campaign-audience.service';
 import { MessageCampaignDeliveryFeedbackService } from 'src/modules/emailing/services/message-campaign-delivery-feedback.service';
-import { MessageCampaignBatchDeliveryService } from 'src/modules/emailing/services/message-campaign-batch-delivery.service';
 import { CampaignSendSlotService } from 'src/modules/emailing/services/campaign-send-slot.service';
-import { MessageCampaignDeliveryService } from 'src/modules/emailing/services/message-campaign-delivery.service';
-import { MessageCampaignLifecycleService } from 'src/modules/emailing/services/message-campaign-lifecycle.service';
-import { MessageCampaignMaterializationService } from 'src/modules/emailing/services/message-campaign-materialization.service';
-import { MessageCampaignScheduleService } from 'src/modules/emailing/services/message-campaign-schedule.service';
-import { MessageCampaignService } from 'src/modules/emailing/services/message-campaign.service';
 import { MessageListDuplicationService } from 'src/modules/emailing/services/message-list-duplication.service';
 import { MessageSuppressionService } from 'src/modules/emailing/services/message-suppression.service';
 import { UnsubscribeTopicService } from 'src/modules/emailing/services/unsubscribe-topic.service';
@@ -75,11 +62,8 @@ import { GetCampaignSequenceTool } from 'src/modules/emailing/tools/get-campaign
 import { LaunchCampaignSequenceTool } from 'src/modules/emailing/tools/launch-campaign-sequence.tool';
 import { ListCampaignSendingOptionsTool } from 'src/modules/emailing/tools/list-campaign-sending-options.tool';
 import { ManageCampaignSequenceStatusTool } from 'src/modules/emailing/tools/manage-campaign-sequence-status.tool';
-import { PreviewCampaignSendTool } from 'src/modules/emailing/tools/preview-campaign-send.tool';
 import { SaveCampaignSequenceTool } from 'src/modules/emailing/tools/save-campaign-sequence.tool';
-import { SaveCampaignTool } from 'src/modules/emailing/tools/save-campaign-tool';
 import { SendCampaignTestTool } from 'src/modules/emailing/tools/send-campaign-test.tool';
-import { SendCampaignTool } from 'src/modules/emailing/tools/send-campaign.tool';
 import { AdvanceCampaignEnrollmentJob } from 'src/modules/emailing/sequence/jobs/advance-campaign-enrollment.job';
 import { DetectCampaignRepliesJob } from 'src/modules/emailing/sequence/jobs/detect-campaign-replies.job';
 import { MaterializeCampaignEnrollmentsJob } from 'src/modules/emailing/sequence/jobs/materialize-campaign-enrollments.job';
@@ -103,6 +87,7 @@ import { CampaignSendPacerService } from 'src/modules/emailing/sequence/services
 import { CampaignSequenceExecutionService } from 'src/modules/emailing/sequence/services/campaign-sequence-execution.service';
 import { CampaignSequenceLifecycleService } from 'src/modules/emailing/sequence/services/campaign-sequence-lifecycle.service';
 import { CampaignSequenceReportService } from 'src/modules/emailing/sequence/services/campaign-sequence-report.service';
+import { CampaignStepTestSendService } from 'src/modules/emailing/sequence/services/campaign-step-test-send.service';
 import { CampaignStepDispatchService } from 'src/modules/emailing/sequence/services/campaign-step-dispatch.service';
 import { CampaignWorkflowActionService } from 'src/modules/emailing/sequence/services/campaign-workflow-action.service';
 import { WorkflowVersionValidationModule } from 'src/modules/workflow/workflow-builder/workflow-validation/workflow-version-validation.module';
@@ -146,24 +131,14 @@ import { WorkflowRunModule } from 'src/modules/workflow/workflow-runner/workflow
   providers: [
     CampaignVariableService,
     EmailBillingService,
-    MessageCampaignService,
-    MessageCampaignScheduleService,
-    MessageCampaignAudienceService,
     CampaignSendSlotService,
-    MessageCampaignDeliveryService,
-    MessageCampaignBatchDeliveryService,
     MessageCampaignDeliveryFeedbackService,
-    MessageCampaignLifecycleService,
-    MessageCampaignMaterializationService,
-    MessageCampaignDraftService,
-    MessageCampaignRecoveryService,
     MessageCampaignStatisticsService,
     MessageListMemberCampaignStatusService,
     MessageSuppressionService,
     UnsubscribePreferencesService,
     UnsubscribeTopicService,
     EmailingDomainSenderService,
-    SaveCampaignTool,
     SaveCampaignSequenceTool,
     GetCampaignSequenceTool,
     ListCampaignSendingOptionsTool,
@@ -171,11 +146,8 @@ import { WorkflowRunModule } from 'src/modules/workflow/workflow-runner/workflow
     LaunchCampaignSequenceTool,
     ManageCampaignSequenceStatusTool,
     GetCampaignOverviewTool,
-    PreviewCampaignSendTool,
     SendCampaignTestTool,
-    SendCampaignTool,
     FindCampaignSuppressionsTool,
-    EmailingSendResolver,
     MessageListDuplicationService,
     AddPeopleToMessageListService,
     AddPeopleToMessageListJobService,
@@ -189,15 +161,13 @@ import { WorkflowRunModule } from 'src/modules/workflow/workflow-runner/workflow
     RecordCampaignEngagementJob,
     provideWorkspaceScopedRepository(UnsubscribeTopicEntity),
     CampaignSendingWorkspaceService,
-    EmailingOngoingStaleCronCommand,
-    EmailingOngoingStaleCronJob,
-    RecoverWorkspaceStaleCampaignsJob,
     ReconcileCampaignStatsCronCommand,
     ReconcileCampaignStatsCronJob,
     CampaignScheduleWindowService,
     CampaignSendPacerService,
     CampaignConditionEvaluatorService,
     CampaignStepDispatchService,
+    CampaignStepTestSendService,
     CampaignWorkflowActionService,
     CampaignEnrollmentStateService,
     CampaignEnrollmentQueueService,
@@ -226,11 +196,7 @@ import { WorkflowRunModule } from 'src/modules/workflow/workflow-runner/workflow
   exports: [
     AddPeopleToMessageListService,
     EmailingDomainSenderService,
-    MessageCampaignScheduleService,
-    MessageCampaignDeliveryService,
-    MessageCampaignBatchDeliveryService,
     MessageCampaignDeliveryFeedbackService,
-    MessageCampaignMaterializationService,
     MessageCampaignStatisticsService,
     MessageListMemberCampaignStatusService,
     MessageSuppressionService,
@@ -241,8 +207,6 @@ import { WorkflowRunModule } from 'src/modules/workflow/workflow-runner/workflow
       provide: CAMPAIGN_ENGAGEMENT_SIGNAL_TOKEN,
       useExisting: CampaignEngagementSignalService,
     },
-    SaveCampaignTool,
-    EmailingOngoingStaleCronCommand,
     CampaignEnrollmentRecoveryCronCommand,
     ReconcileCampaignStatsCronCommand,
   ],

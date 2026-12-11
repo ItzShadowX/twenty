@@ -5,6 +5,7 @@ import {
 import { STANDARD_OBJECTS } from 'twenty-shared/metadata';
 import { isDefined } from 'twenty-shared/utils';
 
+import { LEGACY_MESSAGE_CAMPAIGN_COMMAND_MENU_ITEMS } from 'src/database/commands/upgrade-version-command/utils/legacy-message-campaign-command-menu-items.constant';
 import { type FlatCommandMenuItem } from 'src/engine/metadata-modules/flat-command-menu-item/types/flat-command-menu-item.type';
 import { type FlatEntityMaps } from 'src/engine/metadata-modules/flat-entity/types/flat-entity-maps.type';
 import { STANDARD_COMMAND_MENU_ITEMS } from 'src/engine/workspace-manager/twenty-standard-application/constants/standard-command-menu-item.constant';
@@ -23,11 +24,14 @@ const FLAGGED_EXPRESSION_BY_UNIVERSAL_IDENTIFIER: Record<string, string> = {
     MESSAGE_CAMPAIGN_FLAG,
   [STANDARD_COMMAND_MENU_ITEMS.composeCampaignPinned.universalIdentifier]:
     `pageType == "INDEX_PAGE" and ${MESSAGE_CAMPAIGN_FLAG}`,
-  [STANDARD_COMMAND_MENU_ITEMS.sendMessageCampaign.universalIdentifier]:
+  [LEGACY_MESSAGE_CAMPAIGN_COMMAND_MENU_ITEMS.sendMessageCampaign
+    .universalIdentifier]:
     `numberOfSelectedRecords == 1 and (everyEquals(selectedRecords, "status", "DRAFT") or everyEquals(selectedRecords, "status", "SCHEDULED")) and noneDefined(selectedRecords, "deletedAt") and ${MESSAGE_CAMPAIGN_FLAG}`,
-  [STANDARD_COMMAND_MENU_ITEMS.sendMessageCampaignTest.universalIdentifier]:
+  [LEGACY_MESSAGE_CAMPAIGN_COMMAND_MENU_ITEMS.sendMessageCampaignTest
+    .universalIdentifier]:
     `numberOfSelectedRecords == 1 and (everyEquals(selectedRecords, "status", "DRAFT") or everyEquals(selectedRecords, "status", "SCHEDULED")) and noneDefined(selectedRecords, "deletedAt") and ${MESSAGE_CAMPAIGN_FLAG}`,
-  [STANDARD_COMMAND_MENU_ITEMS.cancelMessageCampaign.universalIdentifier]:
+  [LEGACY_MESSAGE_CAMPAIGN_COMMAND_MENU_ITEMS.cancelMessageCampaign
+    .universalIdentifier]:
     `numberOfSelectedRecords == 1 and (everyEquals(selectedRecords, "status", "SCHEDULED") or everyEquals(selectedRecords, "status", "SENDING")) and noneDefined(selectedRecords, "deletedAt") and ${MESSAGE_CAMPAIGN_FLAG}`,
   [STANDARD_COMMAND_MENU_ITEMS.duplicateMessageCampaign.universalIdentifier]:
     `numberOfSelectedRecords == 1 and noneDefined(selectedRecords, "deletedAt") and objectPermissions.canUpdateObjectRecords and ${MESSAGE_CAMPAIGN_FLAG}`,

@@ -7,7 +7,6 @@ import { isDefined } from 'twenty-shared/utils';
 import {
   IconHistory,
   IconLayoutDashboard,
-  IconMail,
   IconSend,
   IconSitemap,
 } from 'twenty-ui/icon';
@@ -17,9 +16,7 @@ import { themeCssVariables } from 'twenty-ui/theme';
 import { CampaignActivityTab } from '@/activities/emails/sequence/components/CampaignActivityTab';
 import { CampaignHeaderActions } from '@/activities/emails/sequence/components/CampaignHeaderActions';
 import { CampaignLaunchTab } from '@/activities/emails/sequence/components/CampaignLaunchTab';
-import { CampaignSentPreview } from '@/activities/emails/components/CampaignSentPreview';
 import { CampaignOverviewTab } from '@/activities/emails/sequence/components/CampaignOverviewTab';
-import { CampaignSingleMessageOverviewTab } from '@/activities/emails/sequence/components/CampaignSingleMessageOverviewTab';
 import { CAMPAIGN_TAB_IDS } from '@/activities/emails/sequence/constants/CampaignTabIds';
 import { useCampaignSequenceActions } from '@/activities/emails/sequence/hooks/useCampaignSequenceActions';
 import { campaignIdByCoreWorkflowIdFamilyState } from '@/activities/emails/sequence/states/campaignIdByCoreWorkflowIdFamilyState';
@@ -83,17 +80,7 @@ export const CampaignWorkflowShell = ({
   } | null>(null);
   const [failedToLoad, setFailedToLoad] = useState(false);
 
-  // Provisioning a workflow converts the campaign to a sequence, which must
-  // not happen to a single message that already went out.
-  const isSingleMessageSend =
-    campaign.mode === 'SINGLE_MESSAGE' &&
-    campaign.status !== MessageCampaignStatus.DRAFT;
-
   useEffect(() => {
-    if (isSingleMessageSend) {
-      return;
-    }
-
     let isCancelled = false;
     setFailedToLoad(false);
 
@@ -122,39 +109,23 @@ export const CampaignWorkflowShell = ({
     return () => {
       isCancelled = true;
     };
-  }, [campaign.id, ensureCampaignWorkflow, isSingleMessageSend, store]);
+  }, [campaign.id, ensureCampaignWorkflow, store]);
 
   const isEditable =
     campaign.status === MessageCampaignStatus.DRAFT ||
     campaign.status === MessageCampaignStatus.PAUSED;
 
   const componentInstanceId = `campaign-tabs-${campaign.id}`;
-  const overviewTab = {
-    id: CAMPAIGN_TAB_IDS.OVERVIEW,
-    title: t`Overview`,
-    Icon: IconLayoutDashboard,
-  };
-  const activityTab = {
-    id: CAMPAIGN_TAB_IDS.ACTIVITY,
-    title: t`Activity`,
-    Icon: IconHistory,
-  };
-  const tabs = isSingleMessageSend
-    ? [
-        overviewTab,
-        { id: CAMPAIGN_TAB_IDS.EMAIL, title: t`Email`, Icon: IconMail },
-        activityTab,
-      ]
-    : [
-        overviewTab,
-        {
-          id: CAMPAIGN_TAB_IDS.SEQUENCE,
-          title: t`Sequence`,
-          Icon: IconSitemap,
-        },
-        activityTab,
-        { id: CAMPAIGN_TAB_IDS.LAUNCH, title: t`Launch`, Icon: IconSend },
-      ];
+  const tabs = [
+    {
+      id: CAMPAIGN_TAB_IDS.OVERVIEW,
+      title: t`Overview`,
+      Icon: IconLayoutDashboard,
+    },
+    { id: CAMPAIGN_TAB_IDS.SEQUENCE, title: t`Sequence`, Icon: IconSitemap },
+    { id: CAMPAIGN_TAB_IDS.ACTIVITY, title: t`Activity`, Icon: IconHistory },
+    { id: CAMPAIGN_TAB_IDS.LAUNCH, title: t`Launch`, Icon: IconSend },
+  ];
   const defaultTabId =
     campaign.status === MessageCampaignStatus.DRAFT
       ? CAMPAIGN_TAB_IDS.SEQUENCE
@@ -185,14 +156,8 @@ export const CampaignWorkflowShell = ({
       </TabListRoot>
 
       <StyledTabContent>
-        {activeTabId === CAMPAIGN_TAB_IDS.OVERVIEW &&
-          (isSingleMessageSend ? (
-            <CampaignSingleMessageOverviewTab campaign={campaign} />
-          ) : (
-            <CampaignOverviewTab key={campaign.status} campaign={campaign} />
-          ))}
-        {activeTabId === CAMPAIGN_TAB_IDS.EMAIL && (
-          <CampaignSentPreview campaign={campaign} />
+        {activeTabId === CAMPAIGN_TAB_IDS.OVERVIEW && (
+          <CampaignOverviewTab key={campaign.status} campaign={campaign} />
         )}
         {activeTabId === CAMPAIGN_TAB_IDS.ACTIVITY && (
           <CampaignActivityTab key={campaign.status} campaign={campaign} />

@@ -1,6 +1,5 @@
 import {
   type CampaignEnrollmentMode,
-  type CampaignMode,
   type CampaignSendingSchedule,
   type CampaignSequenceDefinition,
   type EmailsMetadata,
@@ -19,7 +18,6 @@ export class MessageCampaignWorkspaceEntity extends BaseWorkspaceEntity {
   bodyTemplate: string | null;
   fromAddress: EmailsMetadata | null;
   status: string;
-  mode: CampaignMode;
   enrollmentMode: CampaignEnrollmentMode;
   coreWorkflowId: string | null;
   sequenceDefinition: CampaignSequenceDefinition | null;

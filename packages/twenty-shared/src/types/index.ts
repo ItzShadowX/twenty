@@ -32,7 +32,6 @@ export type {
   CallRecordingParsedTranscriptEntry,
 } from './CallRecordingTranscript';
 export type {
-  CampaignMode,
   CampaignEnrollmentMode,
   MessageListMemberCampaignStatus,
   CampaignDayOfWeek,

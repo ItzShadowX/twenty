@@ -1,21 +1,24 @@
 import { isDefined } from 'twenty-shared/utils';
 
+import { LEGACY_MESSAGE_CAMPAIGN_COMMAND_MENU_ITEMS } from 'src/database/commands/upgrade-version-command/utils/legacy-message-campaign-command-menu-items.constant';
 import { type FlatCommandMenuItem } from 'src/engine/metadata-modules/flat-command-menu-item/types/flat-command-menu-item.type';
-import { STANDARD_COMMAND_MENU_ITEMS } from 'src/engine/workspace-manager/twenty-standard-application/constants/standard-command-menu-item.constant';
 
 const COMMANDS_TO_WIDEN = [
   {
-    standardCommandMenuItem: STANDARD_COMMAND_MENU_ITEMS.cancelMessageCampaign,
+    standardCommandMenuItem:
+      LEGACY_MESSAGE_CAMPAIGN_COMMAND_MENU_ITEMS.cancelMessageCampaign,
     preSchedulingExpression:
       'numberOfSelectedRecords == 1 and everyEquals(selectedRecords, "status", "SENDING") and noneDefined(selectedRecords, "deletedAt") and featureFlags.IS_EMAIL_GROUP_ENABLED',
   },
   {
-    standardCommandMenuItem: STANDARD_COMMAND_MENU_ITEMS.sendMessageCampaignTest,
+    standardCommandMenuItem:
+      LEGACY_MESSAGE_CAMPAIGN_COMMAND_MENU_ITEMS.sendMessageCampaignTest,
     preSchedulingExpression:
       'numberOfSelectedRecords == 1 and everyEquals(selectedRecords, "status", "DRAFT") and noneDefined(selectedRecords, "deletedAt") and featureFlags.IS_EMAIL_GROUP_ENABLED',
   },
   {
-    standardCommandMenuItem: STANDARD_COMMAND_MENU_ITEMS.sendMessageCampaign,
+    standardCommandMenuItem:
+      LEGACY_MESSAGE_CAMPAIGN_COMMAND_MENU_ITEMS.sendMessageCampaign,
     preSchedulingExpression:
       'numberOfSelectedRecords == 1 and everyEquals(selectedRecords, "status", "DRAFT") and noneDefined(selectedRecords, "deletedAt") and featureFlags.IS_EMAIL_GROUP_ENABLED',
   },

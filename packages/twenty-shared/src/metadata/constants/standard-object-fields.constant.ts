@@ -1122,9 +1122,6 @@ export const STANDARD_OBJECT_FIELDS = {
     unsubscribeTopicId: {
       universalIdentifier: '0648e7ad-1769-4ff6-a4d5-72da79ef169c',
     },
-    mode: {
-      universalIdentifier: 'ee7793c1-95cd-4796-b6a5-ebe3d3526d43',
-    },
     coreWorkflowId: {
       universalIdentifier: 'f3b72e19-6c44-4d8a-9b21-8e5c0a4d7192',
     },

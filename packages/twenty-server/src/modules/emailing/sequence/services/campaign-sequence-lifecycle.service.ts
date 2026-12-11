@@ -261,7 +261,6 @@ export class CampaignSequenceLifecycleService {
         );
 
       await campaignRepo.update(campaign.id, {
-        mode: 'SEQUENCE',
         coreWorkflowId: created.coreWorkflow.id,
         sequenceDefinition: initialSequence,
         sendingSchedule:
@@ -541,7 +540,6 @@ export class CampaignSequenceLifecycleService {
             : null;
 
           await campaignRepo.update(campaign.id, {
-            mode: 'SEQUENCE',
             ...(isDefined(workflowRef)
               ? { coreWorkflowId: workflowRef.coreWorkflowId }
               : {}),
@@ -588,7 +586,6 @@ export class CampaignSequenceLifecycleService {
     campaignId: string;
     name: string;
     status: MessageCampaignStatus;
-    mode: 'SEQUENCE';
     listId: string | null;
     coreWorkflowId: string;
     coreWorkflowVersionId: string;
@@ -687,7 +684,6 @@ export class CampaignSequenceLifecycleService {
             id: createdCampaignId,
             name: campaignName,
             status: MessageCampaignStatus.DRAFT,
-            mode: 'SEQUENCE',
             listId: listId ?? null,
             coreWorkflowId: workflowRef.coreWorkflowId,
             sequenceDefinition: initialSequence,
@@ -699,7 +695,6 @@ export class CampaignSequenceLifecycleService {
             campaignId: createdCampaignId,
             name: campaignName,
             status: MessageCampaignStatus.DRAFT,
-            mode: 'SEQUENCE' as const,
             listId: listId ?? null,
             coreWorkflowId: workflowRef.coreWorkflowId,
             coreWorkflowVersionId: workflowRef.coreWorkflowVersionId,
@@ -788,7 +783,6 @@ export class CampaignSequenceLifecycleService {
             : (existing.sequenceVersionNumber ?? 1);
 
         await campaignRepo.update(existing.id, {
-          mode: 'SEQUENCE',
           name: nextName,
           listId: nextListId,
           coreWorkflowId: workflowRef.coreWorkflowId,
@@ -808,7 +802,6 @@ export class CampaignSequenceLifecycleService {
           campaignId: existing.id,
           name: nextName,
           status: existing.status as MessageCampaignStatus,
-          mode: 'SEQUENCE' as const,
           listId: nextListId ?? null,
           coreWorkflowId: workflowRef.coreWorkflowId,
           coreWorkflowVersionId: workflowRef.coreWorkflowVersionId,
@@ -851,7 +844,6 @@ export class CampaignSequenceLifecycleService {
     id: string;
     name: string;
     status: MessageCampaignStatus;
-    mode: string;
     listId: string | null;
     listName: string | null;
     coreWorkflowId: string | null;
@@ -892,7 +884,6 @@ export class CampaignSequenceLifecycleService {
           id: campaign.id,
           name: campaign.name,
           status: campaign.status as MessageCampaignStatus,
-          mode: campaign.mode,
           listId: campaign.listId ?? null,
           listName: campaign.list?.name ?? null,
           coreWorkflowId: campaign.coreWorkflowId ?? null,
@@ -1132,7 +1123,6 @@ export class CampaignSequenceLifecycleService {
         : MessageCampaignStatus.ACTIVE;
 
       await campaignRepo.update(campaign.id, {
-        mode: 'SEQUENCE',
         status: nextStatus,
         sequenceDefinition: sequence,
         publishedSequenceDefinition: sequence,
@@ -1478,10 +1468,7 @@ export class CampaignSequenceLifecycleService {
         MessageCampaignStatus.PAUSED,
       ];
 
-      if (
-        campaign.mode !== 'SEQUENCE' ||
-        !editableStatuses.includes(campaign.status)
-      ) {
+      if (!editableStatuses.includes(campaign.status)) {
         throw new EmailingDomainException(
           `Enrollment cannot change for campaign ${campaignId} in status ${campaign.status}`,
           EmailingDomainExceptionCode.MESSAGE_CAMPAIGN_NOT_SENDABLE,
@@ -1529,7 +1516,6 @@ export class CampaignSequenceLifecycleService {
         .find({
           where: {
             listId: In(listIds),
-            mode: 'SEQUENCE',
             status: In([
               MessageCampaignStatus.ACTIVE,
               MessageCampaignStatus.PAUSED,

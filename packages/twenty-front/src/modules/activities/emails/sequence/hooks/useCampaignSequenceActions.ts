@@ -86,7 +86,6 @@ export const useCampaignSequenceActions = () => {
               {
                 __typename: 'MessageCampaign',
                 id: campaignId,
-                mode: 'SEQUENCE',
                 coreWorkflowId: output.coreWorkflowId,
               },
             ],
@@ -130,7 +129,6 @@ export const useCampaignSequenceActions = () => {
           {
             __typename: 'MessageCampaign',
             id: campaignId,
-            mode: 'SEQUENCE',
             ...(sequenceDefinition !== undefined ? { sequenceDefinition } : {}),
             ...(sendingSchedule !== undefined ? { sendingSchedule } : {}),
           },

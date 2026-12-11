@@ -32,12 +32,15 @@ import {
   LaunchMessageCampaignSequenceInput,
   MessageCampaignSequenceActionInput,
   SaveMessageCampaignSequenceInput,
+  SendMessageCampaignStepTestInput,
+  SendMessageCampaignStepTestOutputDTO,
   StopCampaignEnrollmentInput,
   SetMessageCampaignEnrollmentModeInput,
   SetMessageCampaignEnrollmentModeOutputDTO,
 } from 'src/modules/emailing/sequence/dtos/campaign-sequence.dto';
 import { CampaignSequenceLifecycleService } from 'src/modules/emailing/sequence/services/campaign-sequence-lifecycle.service';
 import { CampaignSequenceReportService } from 'src/modules/emailing/sequence/services/campaign-sequence-report.service';
+import { CampaignStepTestSendService } from 'src/modules/emailing/sequence/services/campaign-step-test-send.service';
 import { CampaignEnrollmentWorkspaceEntity } from 'src/modules/emailing/standard-objects/campaign-enrollment.workspace-entity';
 
 @UseFilters(
@@ -52,6 +55,7 @@ export class CampaignSequenceResolver {
   constructor(
     private readonly lifecycleService: CampaignSequenceLifecycleService,
     private readonly reportService: CampaignSequenceReportService,
+    private readonly campaignStepTestSendService: CampaignStepTestSendService,
     private readonly workspaceOrmManager: WorkspaceOrmManager,
   ) {}
 
@@ -115,6 +119,24 @@ export class CampaignSequenceResolver {
       workspaceId: currentWorkspace.id,
       campaignId: input.campaignId,
     });
+  }
+
+  @Mutation(() => SendMessageCampaignStepTestOutputDTO)
+  @UseGuards(AccessPolicyGuard(MESSAGE_CAMPAIGN_WRITE_ACCESS_POLICY))
+  async sendMessageCampaignStepTest(
+    @Args('input') input: SendMessageCampaignStepTestInput,
+    @AuthWorkspace() currentWorkspace: WorkspaceEntity,
+    @AuthUserWorkspaceId() userWorkspaceId: string,
+  ): Promise<SendMessageCampaignStepTestOutputDTO> {
+    await this.campaignStepTestSendService.sendStepTest({
+      workspaceId: currentWorkspace.id,
+      userWorkspaceId,
+      campaignId: input.campaignId,
+      stepId: input.stepId,
+      toAddress: input.toAddress,
+    });
+
+    return { success: true };
   }
 
   @Mutation(() => SetMessageCampaignEnrollmentModeOutputDTO)

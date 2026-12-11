@@ -1,13 +1,13 @@
 import { STANDARD_OBJECTS } from 'twenty-shared/metadata';
 import { isDefined } from 'twenty-shared/utils';
 
+import { LEGACY_MESSAGE_CAMPAIGN_COMMAND_MENU_ITEMS } from 'src/database/commands/upgrade-version-command/utils/legacy-message-campaign-command-menu-items.constant';
 import { buildMissingStandardCommandMenuItemsToCreate } from 'src/database/commands/upgrade-version-command/2-39/utils/build-missing-standard-command-menu-items-to-create.util';
 import { type FlatCommandMenuItem } from 'src/engine/metadata-modules/flat-command-menu-item/types/flat-command-menu-item.type';
 import { type AllFlatEntityMaps } from 'src/engine/metadata-modules/flat-entity/types/all-flat-entity-maps.type';
 import { findFlatEntityByUniversalIdentifier } from 'src/engine/metadata-modules/flat-entity/utils/find-flat-entity-by-universal-identifier.util';
 import { type FlatFieldMetadata } from 'src/engine/metadata-modules/flat-field-metadata/types/flat-field-metadata.type';
 import { type FlatObjectMetadata } from 'src/engine/metadata-modules/flat-object-metadata/types/flat-object-metadata.type';
-import { STANDARD_COMMAND_MENU_ITEMS } from 'src/engine/workspace-manager/twenty-standard-application/constants/standard-command-menu-item.constant';
 
 export type CampaignComposerStandardMetadataOperations = {
   flatObjectMetadatasToUpdate: FlatObjectMetadata[];
@@ -123,7 +123,8 @@ const buildEmailBlockSettingsPresentationUpdates = ({
     findFlatEntityByUniversalIdentifier<FlatCommandMenuItem>({
       flatEntityMaps: flatCommandMenuItemMaps,
       universalIdentifier:
-        STANDARD_COMMAND_MENU_ITEMS.emailBlockSettings.universalIdentifier,
+        LEGACY_MESSAGE_CAMPAIGN_COMMAND_MENU_ITEMS.emailBlockSettings
+          .universalIdentifier,
     });
 
   if (!isDefined(emailBlockSettings)) {
@@ -200,7 +201,8 @@ export const buildCampaignComposerStandardMetadataOperations = ({
     findFlatEntityByUniversalIdentifier<FlatCommandMenuItem>({
       flatEntityMaps: flatCommandMenuItemMaps,
       universalIdentifier:
-        STANDARD_COMMAND_MENU_ITEMS.emailPageStyle.universalIdentifier,
+        LEGACY_MESSAGE_CAMPAIGN_COMMAND_MENU_ITEMS.emailPageStyle
+          .universalIdentifier,
     });
 
   return {
@@ -217,7 +219,7 @@ export const buildCampaignComposerStandardMetadataOperations = ({
     flatCommandMenuItemsToCreate:
       direction === 'up'
         ? buildMissingStandardCommandMenuItemsToCreate({
-            commandMenuItemNames: ['emailPageStyle'],
+            commandMenuItemNames: [],
             flatCommandMenuItemByUniversalIdentifier:
               flatCommandMenuItemMaps.byUniversalIdentifier,
             flatObjectMetadataMaps,

@@ -1237,66 +1237,6 @@ export const STANDARD_COMMAND_MENU_ITEMS = {
     engineComponentKey: EngineComponentKey.COMPOSE_CAMPAIGN,
     hotKeys: null,
   },
-  sendMessageCampaign: {
-    universalIdentifier: 'b08f4ccd-070b-460f-a4b6-6d0c14f1c44d',
-    label: i18nLabel(
-      msg({ message: `Send Campaign`, context: 'commandMenuItem.label' }),
-    ),
-    icon: 'IconSend',
-    isPinned: true,
-    position: 68,
-    shortLabel: i18nLabel(
-      msg({ message: `Send`, context: 'commandMenuItem.shortLabel' }),
-    ),
-    availabilityType: CommandMenuItemAvailabilityType.RECORD_SELECTION,
-    conditionalAvailabilityExpression:
-      'numberOfSelectedRecords == 1 and (everyEquals(selectedRecords, "status", "DRAFT") or everyEquals(selectedRecords, "status", "SCHEDULED")) and noneDefined(selectedRecords, "deletedAt")',
-    availabilityObjectMetadataUniversalIdentifier:
-      STANDARD_OBJECTS.messageCampaign.universalIdentifier,
-    frontComponentUniversalIdentifier: null,
-    engineComponentKey: EngineComponentKey.SEND_MESSAGE_CAMPAIGN,
-    hotKeys: null,
-  },
-  sendMessageCampaignTest: {
-    universalIdentifier: 'a6e6fd08-2c75-4d43-8795-1baafbac165e',
-    label: i18nLabel(
-      msg({ message: `Send Test Email`, context: 'commandMenuItem.label' }),
-    ),
-    icon: 'IconMail',
-    isPinned: true,
-    position: 69,
-    shortLabel: i18nLabel(
-      msg({ message: `Test`, context: 'commandMenuItem.shortLabel' }),
-    ),
-    availabilityType: CommandMenuItemAvailabilityType.RECORD_SELECTION,
-    conditionalAvailabilityExpression:
-      'numberOfSelectedRecords == 1 and (everyEquals(selectedRecords, "status", "DRAFT") or everyEquals(selectedRecords, "status", "SCHEDULED")) and noneDefined(selectedRecords, "deletedAt")',
-    availabilityObjectMetadataUniversalIdentifier:
-      STANDARD_OBJECTS.messageCampaign.universalIdentifier,
-    frontComponentUniversalIdentifier: null,
-    engineComponentKey: EngineComponentKey.SEND_MESSAGE_CAMPAIGN_TEST,
-    hotKeys: null,
-  },
-  cancelMessageCampaign: {
-    universalIdentifier: 'b266ca2d-f6bb-4c45-aace-a44d5099f6af',
-    label: i18nLabel(
-      msg({ message: `Cancel Campaign`, context: 'commandMenuItem.label' }),
-    ),
-    icon: 'IconX',
-    isPinned: true,
-    position: 71,
-    shortLabel: i18nLabel(
-      msg({ message: `Cancel`, context: 'commandMenuItem.shortLabel' }),
-    ),
-    availabilityType: CommandMenuItemAvailabilityType.RECORD_SELECTION,
-    conditionalAvailabilityExpression:
-      'numberOfSelectedRecords == 1 and (everyEquals(selectedRecords, "status", "SCHEDULED") or everyEquals(selectedRecords, "status", "SENDING")) and noneDefined(selectedRecords, "deletedAt")',
-    availabilityObjectMetadataUniversalIdentifier:
-      STANDARD_OBJECTS.messageCampaign.universalIdentifier,
-    frontComponentUniversalIdentifier: null,
-    engineComponentKey: EngineComponentKey.CANCEL_MESSAGE_CAMPAIGN,
-    hotKeys: null,
-  },
   duplicateMessageCampaign: {
     universalIdentifier: 'b85e34bd-abfa-40b5-91c0-e5d64b586341',
     label: i18nLabel(
@@ -1311,53 +1251,13 @@ export const STANDARD_COMMAND_MENU_ITEMS = {
     availabilityType: CommandMenuItemAvailabilityType.RECORD_SELECTION,
     conditionalAvailabilityExpression:
       'numberOfSelectedRecords == 1 and noneDefined(selectedRecords, "deletedAt") and objectPermissions.canCreateObjectRecords',
-    // Pinned only on sent campaigns, the ones people re-run; drafts keep it in the menu
+    // Pinned only on completed campaigns, the ones people re-run; drafts keep it in the menu
     conditionalPinnedExpression:
-      'everyEquals(selectedRecords, "status", "SENT")',
+      'everyEquals(selectedRecords, "status", "COMPLETED")',
     availabilityObjectMetadataUniversalIdentifier:
       STANDARD_OBJECTS.messageCampaign.universalIdentifier,
     frontComponentUniversalIdentifier: null,
     engineComponentKey: EngineComponentKey.DUPLICATE_MESSAGE_CAMPAIGN,
-    hotKeys: null,
-  },
-  emailBlockSettings: {
-    universalIdentifier: '5c8a2f41-97be-4f3d-9a46-2f18d17f30a2',
-    label: i18nLabel(
-      msg({ message: `Add Block`, context: 'commandMenuItem.label' }),
-    ),
-    icon: 'IconPlus',
-    isPinned: true,
-    position: 70,
-    shortLabel: i18nLabel(
-      msg({ message: `Add Block`, context: 'commandMenuItem.shortLabel' }),
-    ),
-    availabilityType: CommandMenuItemAvailabilityType.RECORD_SELECTION,
-    conditionalAvailabilityExpression:
-      'pageType == "RECORD_PAGE" and numberOfSelectedRecords == 1 and everyEquals(selectedRecords, "status", "DRAFT") and noneDefined(selectedRecords, "deletedAt")',
-    availabilityObjectMetadataUniversalIdentifier:
-      STANDARD_OBJECTS.messageCampaign.universalIdentifier,
-    frontComponentUniversalIdentifier: null,
-    engineComponentKey: EngineComponentKey.EMAIL_BLOCK_SETTINGS,
-    hotKeys: null,
-  },
-  emailPageStyle: {
-    universalIdentifier: 'c1c2d63f-7ec3-46aa-8a79-414cefb42705',
-    label: i18nLabel(
-      msg({ message: `Email Style`, context: 'commandMenuItem.label' }),
-    ),
-    icon: 'IconPaint',
-    isPinned: false,
-    position: 70.5,
-    shortLabel: i18nLabel(
-      msg({ message: `Email Style`, context: 'commandMenuItem.shortLabel' }),
-    ),
-    availabilityType: CommandMenuItemAvailabilityType.RECORD_SELECTION,
-    conditionalAvailabilityExpression:
-      'pageType == "RECORD_PAGE" and numberOfSelectedRecords == 1 and everyEquals(selectedRecords, "status", "DRAFT") and noneDefined(selectedRecords, "deletedAt")',
-    availabilityObjectMetadataUniversalIdentifier:
-      STANDARD_OBJECTS.messageCampaign.universalIdentifier,
-    frontComponentUniversalIdentifier: null,
-    engineComponentKey: EngineComponentKey.EMAIL_PAGE_STYLE,
     hotKeys: null,
   },
   goToWorkflows: {

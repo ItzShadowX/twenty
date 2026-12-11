@@ -42,7 +42,6 @@ import { ShareRecordTool } from 'src/engine/core-modules/tool/tools/share-record
 import { type ToolOutput } from 'src/engine/core-modules/tool/types/tool-output.type';
 import { type Tool } from 'src/engine/core-modules/tool/types/tool.type';
 import { SettingPermissionsService } from 'src/engine/permissions/setting-permissions.service';
-import { SaveCampaignTool } from 'src/modules/emailing/tools/save-campaign-tool';
 
 @Injectable()
 export class ActionToolProvider implements ToolProvider {
@@ -62,7 +61,6 @@ export class ActionToolProvider implements ToolProvider {
     private readonly codeInterpreterTool: CodeInterpreterTool,
     private readonly extractJsonPathsTool: ExtractJsonPathsTool,
     private readonly searchOutputTool: SearchOutputTool,
-    private readonly saveCampaignTool: SaveCampaignTool,
     private readonly shareRecordTool: ShareRecordTool,
     private readonly readFileTool: ReadFileTool,
     private readonly codeInterpreterService: CodeInterpreterService,
@@ -81,7 +79,6 @@ export class ActionToolProvider implements ToolProvider {
       ['code_interpreter', this.codeInterpreterTool],
       ['extract_json_paths', this.extractJsonPathsTool],
       ['search_output', this.searchOutputTool],
-      ['save_campaign', this.saveCampaignTool],
       ['share_record', this.shareRecordTool],
       ['read_file', this.readFileTool],
     ]);
@@ -223,16 +220,6 @@ export class ActionToolProvider implements ToolProvider {
         'search_output',
         this.searchOutputTool,
         includeSchemas,
-      ),
-    );
-
-    descriptors.push(
-      this.buildDescriptor(
-        'save_campaign',
-        this.saveCampaignTool,
-        includeSchemas,
-        context.locale,
-        { isDestructive: true },
       ),
     );
 

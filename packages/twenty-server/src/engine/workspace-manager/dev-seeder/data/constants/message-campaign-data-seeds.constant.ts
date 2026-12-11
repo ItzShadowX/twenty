@@ -1,5 +1,4 @@
 import {
-  type CampaignMode,
   type CampaignSequenceDefinition,
   MessageCampaignStatus,
 } from 'twenty-shared/types';
@@ -7,6 +6,7 @@ import {
   CAMPAIGN_SEQUENCE_SCHEMA_VERSION,
   DEFAULT_CAMPAIGN_SENDING_SCHEDULE,
   EMAIL_DOCUMENT_SCHEMA_VERSION,
+  convertLegacyDraftToOneStepSequence,
 } from 'twenty-shared/utils';
 
 import { getCommunicationSeedIds } from 'src/engine/workspace-manager/dev-seeder/core/constants/communication-seed-ids.constant';
@@ -33,8 +33,9 @@ type MessageCampaignDataSeed = {
   skippedCount: number;
   bouncedCount: number;
   complainedCount: number;
-  mode: CampaignMode;
   sequenceDefinition: string | null;
+  publishedSequenceDefinition: string | null;
+  sequenceVersionNumber: number;
   sendingSchedule: string | null;
 };
 
@@ -56,8 +57,9 @@ export const MESSAGE_CAMPAIGN_DATA_SEED_COLUMNS: (keyof MessageCampaignDataSeed)
     'skippedCount',
     'bouncedCount',
     'complainedCount',
-    'mode',
     'sequenceDefinition',
+    'publishedSequenceDefinition',
+    'sequenceVersionNumber',
     'sendingSchedule',
   ];
 
@@ -75,6 +77,9 @@ const OUTREACH_STEP_IDS = {
   ACCEPTED_BRANCH: '20202020-5e9a-4c11-8d3f-600000000005',
   ELSE_BRANCH: '20202020-5e9a-4c11-8d3f-600000000006',
 };
+
+const PRODUCT_LAUNCH_STEP_ID = '20202020-5e9a-4c11-8d3f-600000000100';
+const FOUNDER_DIGEST_STEP_ID = '20202020-5e9a-4c11-8d3f-600000000101';
 
 const IMMEDIATE_DELAY = { mode: 'IMMEDIATE' } as const;
 
@@ -264,26 +269,62 @@ export const getMessageCampaignDataSeeds = (
   const fromAddress = `support@${getSeededEmailGroupDomains(workspaceId).verified}`;
   const unsubscribeTopicIds = getSeededUnsubscribeTopicIds(workspaceId);
 
+  const productLaunchBody = createEmailBodyTemplate({
+    headline: 'A new canvas for your ideas.',
+    introduction:
+      'Apple Vision Pro brings your apps into an infinite spatial canvas. Explore the tools designed to help you create remarkable experiences from day one.',
+    highlights: [
+      'Design immersive interfaces with visionOS and SwiftUI.',
+      'Preview spatial experiences using the latest Xcode tools.',
+      'Learn directly from Apple engineers in upcoming labs.',
+    ],
+    callToAction: {
+      label: 'Start building',
+      href: 'https://developer.apple.com/visionos/',
+    },
+  });
+
+  const founderDigestBody = createEmailBodyTemplate({
+    headline: 'Big ideas, beautifully built.',
+    introduction:
+      'This month, founders across the community shipped faster, reached new customers, and turned ambitious ideas into delightful products.',
+    highlights: [
+      'Meet three teams rethinking health, focus, and collaboration.',
+      'See how App Intents can make everyday actions effortless.',
+      'Save your seat for our live founder Q&A.',
+    ],
+    callToAction: {
+      label: 'Read the stories',
+      href: 'https://developer.apple.com/news/',
+    },
+  });
+
+  const productLaunchSequence = convertLegacyDraftToOneStepSequence({
+    fromAddress,
+    subject: 'Build what comes next with Apple Vision Pro',
+    bodyTemplate: productLaunchBody,
+    unsubscribeTopicId:
+      unsubscribeTopicIds['unsubscribe-topic-product-updates'],
+    stepId: PRODUCT_LAUNCH_STEP_ID,
+  });
+
+  const founderDigestSequence = JSON.stringify(
+    convertLegacyDraftToOneStepSequence({
+      fromAddress,
+      subject: "The tools behind this month's standout apps",
+      bodyTemplate: founderDigestBody,
+      unsubscribeTopicId: unsubscribeTopicIds['unsubscribe-topic-newsletter'],
+      stepId: FOUNDER_DIGEST_STEP_ID,
+    }),
+  );
+
   return [
     {
       id: MESSAGE_CAMPAIGN_DATA_SEED_IDS.PRODUCT_LAUNCH,
       position: 0,
       name: 'Vision Pro developer launch',
       subject: 'Build what comes next with Apple Vision Pro',
-      bodyTemplate: createEmailBodyTemplate({
-        headline: 'A new canvas for your ideas.',
-        introduction:
-          'Apple Vision Pro brings your apps into an infinite spatial canvas. Explore the tools designed to help you create remarkable experiences from day one.',
-        highlights: [
-          'Design immersive interfaces with visionOS and SwiftUI.',
-          'Preview spatial experiences using the latest Xcode tools.',
-          'Learn directly from Apple engineers in upcoming labs.',
-        ],
-        callToAction: {
-          label: 'Start building',
-          href: 'https://developer.apple.com/visionos/',
-        },
-      }),
+      bodyTemplate: productLaunchBody,
       fromAddressPrimaryEmail: fromAddress,
       listId: MESSAGE_LIST_DATA_SEED_IDS.DEVELOPER_PROGRAM,
       unsubscribeTopicId:
@@ -296,33 +337,21 @@ export const getMessageCampaignDataSeeds = (
       skippedCount: 0,
       bouncedCount: 0,
       complainedCount: 0,
-      mode: 'SINGLE_MESSAGE',
-      sequenceDefinition: null,
-      sendingSchedule: null,
+      sequenceDefinition: JSON.stringify(productLaunchSequence),
+      publishedSequenceDefinition: null,
+      sequenceVersionNumber: 1,
+      sendingSchedule: JSON.stringify(DEFAULT_CAMPAIGN_SENDING_SCHEDULE),
     },
     {
       id: MESSAGE_CAMPAIGN_DATA_SEED_IDS.FOUNDER_DIGEST,
       position: 1,
       name: 'June founder digest',
       subject: "The tools behind this month's standout apps",
-      bodyTemplate: createEmailBodyTemplate({
-        headline: 'Big ideas, beautifully built.',
-        introduction:
-          'This month, founders across the community shipped faster, reached new customers, and turned ambitious ideas into delightful products.',
-        highlights: [
-          'Meet three teams rethinking health, focus, and collaboration.',
-          'See how App Intents can make everyday actions effortless.',
-          'Save your seat for our live founder Q&A.',
-        ],
-        callToAction: {
-          label: 'Read the stories',
-          href: 'https://developer.apple.com/news/',
-        },
-      }),
+      bodyTemplate: founderDigestBody,
       fromAddressPrimaryEmail: fromAddress,
       listId: MESSAGE_LIST_DATA_SEED_IDS.FOUNDERS,
       unsubscribeTopicId: unsubscribeTopicIds['unsubscribe-topic-newsletter'],
-      status: MessageCampaignStatus.SENT,
+      status: MessageCampaignStatus.COMPLETED,
       sentAt: '2026-06-18T15:00:00.000Z',
       sentCount: FOUNDER_DIGEST_SENT_COUNT,
       deliveredCount: FOUNDER_DIGEST_SENT_COUNT - FOUNDER_DIGEST_BOUNCED_COUNT,
@@ -330,9 +359,10 @@ export const getMessageCampaignDataSeeds = (
       skippedCount: FOUNDER_DIGEST_SKIPPED_COUNT,
       bouncedCount: FOUNDER_DIGEST_BOUNCED_COUNT,
       complainedCount: 0,
-      mode: 'SINGLE_MESSAGE',
-      sequenceDefinition: null,
-      sendingSchedule: null,
+      sequenceDefinition: founderDigestSequence,
+      publishedSequenceDefinition: founderDigestSequence,
+      sequenceVersionNumber: 1,
+      sendingSchedule: JSON.stringify(DEFAULT_CAMPAIGN_SENDING_SCHEDULE),
     },
     {
       id: MESSAGE_CAMPAIGN_DATA_SEED_IDS.MULTICHANNEL_OUTREACH,
@@ -352,7 +382,6 @@ export const getMessageCampaignDataSeeds = (
       skippedCount: 0,
       bouncedCount: 0,
       complainedCount: 0,
-      mode: 'SEQUENCE',
       sequenceDefinition: JSON.stringify(
         buildOutreachSequence({
           workspaceId,
@@ -360,6 +389,8 @@ export const getMessageCampaignDataSeeds = (
             unsubscribeTopicIds['unsubscribe-topic-product-updates'],
         }),
       ),
+      publishedSequenceDefinition: null,
+      sequenceVersionNumber: 1,
       sendingSchedule: JSON.stringify(DEFAULT_CAMPAIGN_SENDING_SCHEDULE),
     },
   ];

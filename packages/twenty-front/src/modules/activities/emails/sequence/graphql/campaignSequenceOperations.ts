@@ -154,3 +154,13 @@ export const GET_MESSAGE_CAMPAIGN_LAUNCH_CHECK = gql`
     }
   }
 `;
+
+export const SEND_MESSAGE_CAMPAIGN_STEP_TEST = gql`
+  mutation SendMessageCampaignStepTest(
+    $input: SendMessageCampaignStepTestInput!
+  ) {
+    sendMessageCampaignStepTest(input: $input) {
+      success
+    }
+  }
+`;

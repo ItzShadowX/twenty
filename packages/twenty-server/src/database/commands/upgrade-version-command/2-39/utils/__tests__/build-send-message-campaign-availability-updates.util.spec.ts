@@ -1,6 +1,6 @@
+import { LEGACY_MESSAGE_CAMPAIGN_COMMAND_MENU_ITEMS } from 'src/database/commands/upgrade-version-command/utils/legacy-message-campaign-command-menu-items.constant';
 import { buildSendMessageCampaignAvailabilityUpdates } from 'src/database/commands/upgrade-version-command/2-39/utils/build-send-message-campaign-availability-updates.util';
 import { type FlatCommandMenuItem } from 'src/engine/metadata-modules/flat-command-menu-item/types/flat-command-menu-item.type';
-import { STANDARD_COMMAND_MENU_ITEMS } from 'src/engine/workspace-manager/twenty-standard-application/constants/standard-command-menu-item.constant';
 
 const LEGACY_EXPRESSION =
   'numberOfSelectedRecords >= 1 and everyEquals(selectedRecords, "status", "DRAFT") and noneDefined(selectedRecords, "deletedAt")';
@@ -20,7 +20,7 @@ const buildExistingItem = (
 describe('buildSendMessageCampaignAvailabilityUpdates', () => {
   it('rewrites a send command still carrying the legacy expression', () => {
     const { universalIdentifier, conditionalAvailabilityExpression } =
-      STANDARD_COMMAND_MENU_ITEMS.sendMessageCampaign;
+      LEGACY_MESSAGE_CAMPAIGN_COMMAND_MENU_ITEMS.sendMessageCampaign;
 
     const updates = buildSendMessageCampaignAvailabilityUpdates({
       flatCommandMenuItemByUniversalIdentifier: {
@@ -41,7 +41,7 @@ describe('buildSendMessageCampaignAvailabilityUpdates', () => {
 
   it('leaves a command a workspace has customised alone', () => {
     const { universalIdentifier } =
-      STANDARD_COMMAND_MENU_ITEMS.sendMessageCampaign;
+      LEGACY_MESSAGE_CAMPAIGN_COMMAND_MENU_ITEMS.sendMessageCampaign;
 
     const updates = buildSendMessageCampaignAvailabilityUpdates({
       flatCommandMenuItemByUniversalIdentifier: {
@@ -66,8 +66,9 @@ describe('buildSendMessageCampaignAvailabilityUpdates', () => {
   });
 
   it('rewrites both send commands when both are still on the legacy expression', () => {
-    const send = STANDARD_COMMAND_MENU_ITEMS.sendMessageCampaign;
-    const sendTest = STANDARD_COMMAND_MENU_ITEMS.sendMessageCampaignTest;
+    const send = LEGACY_MESSAGE_CAMPAIGN_COMMAND_MENU_ITEMS.sendMessageCampaign;
+    const sendTest =
+      LEGACY_MESSAGE_CAMPAIGN_COMMAND_MENU_ITEMS.sendMessageCampaignTest;
 
     const updates = buildSendMessageCampaignAvailabilityUpdates({
       flatCommandMenuItemByUniversalIdentifier: {

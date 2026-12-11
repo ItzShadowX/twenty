@@ -2,7 +2,6 @@ import gql from 'graphql-tag';
 import { executeToolThroughMcp } from 'test/integration/ai/utils/execute-tool-through-mcp.util';
 import { createOneOperation } from 'test/integration/graphql/utils/create-one-operation.util';
 import { destroyOneOperationFactory } from 'test/integration/graphql/utils/destroy-one-operation-factory.util';
-import { findOneOperation } from 'test/integration/graphql/utils/find-one-operation.util';
 import { makeGraphqlApiRequest } from 'test/integration/graphql/utils/make-graphql-api-request.util';
 import { makeMetadataApiRequest } from 'test/integration/metadata/suites/utils/make-metadata-api-request.util';
 import { EMAIL_DOCUMENT_SCHEMA_VERSION } from 'twenty-shared/utils';
@@ -51,7 +50,7 @@ const destroyRecord = (objectMetadataSingularName: string, recordId: string) =>
     }),
   );
 
-describe('Campaign lifecycle tools through MCP (integration)', () => {
+describe('Campaign tools through MCP (integration)', () => {
   const domain = `${v4()}.example.com`;
   const listId = v4();
   const personId = v4();
@@ -59,16 +58,6 @@ describe('Campaign lifecycle tools through MCP (integration)', () => {
   const campaignId = v4();
   const suppressedEmailAddress = `mcp-suppressed-${v4()}@example.com`;
   let suppressionId: string;
-
-  const readCampaignStatus = async (): Promise<string> => {
-    const { data } = await findOneOperation({
-      objectMetadataSingularName: 'messageCampaign',
-      gqlFields: 'status',
-      filter: { id: { eq: campaignId } },
-    });
-
-    return data.findResponse.status;
-  };
 
   beforeAll(async () => {
     await testDataSource.query(
@@ -117,51 +106,6 @@ describe('Campaign lifecycle tools through MCP (integration)', () => {
     );
   });
 
-  it('should preview the audience of a ready campaign', async () => {
-    const output = await executeToolThroughMcp<{
-      audience: { totalMembers: number; sendable: number };
-      blockers: unknown[];
-    }>({
-      toolName: 'preview_campaign_send',
-      toolArguments: { campaignId },
-      token: APPLE_JANE_ADMIN_ACCESS_TOKEN,
-    });
-
-    expect(output.success).toBe(true);
-    expect(output.result).toMatchObject({
-      audience: { totalMembers: 1, sendable: 1 },
-      blockers: [],
-    });
-  });
-
-  it.each(['preview_campaign_send', 'send_campaign'])(
-    'should not offer %s to an API key, which acts for no workspace member',
-    async (toolName) => {
-      const output = await executeToolThroughMcp({
-        toolName,
-        toolArguments: { campaignId },
-        token: API_KEY_ACCESS_TOKEN,
-      });
-
-      expect(output).toMatchObject({
-        success: false,
-        message: `Tool "${toolName}" not found`,
-      });
-    },
-  );
-
-  it('should refuse to send when the approved recipient count no longer matches', async () => {
-    const output = await executeToolThroughMcp({
-      toolName: 'send_campaign',
-      toolArguments: { campaignId, expectedRecipientCount: 2 },
-      token: APPLE_JANE_ADMIN_ACCESS_TOKEN,
-    });
-
-    expect(output.success).toBe(false);
-    expect(output.error).toContain('would now reach 1 recipient(s)');
-    expect(await readCampaignStatus()).toBe('DRAFT');
-  });
-
   it('should find a suppressed address', async () => {
     const output = await executeToolThroughMcp<{
       totalCount: number;
@@ -179,19 +123,5 @@ describe('Campaign lifecycle tools through MCP (integration)', () => {
         reason: 'UNSUBSCRIBE',
       }),
     ]);
-  });
-
-  it('should not let a member without the workspace settings permission send', async () => {
-    const output = await executeToolThroughMcp({
-      toolName: 'send_campaign',
-      toolArguments: { campaignId, expectedRecipientCount: 2 },
-      token: APPLE_JONY_MEMBER_ACCESS_TOKEN,
-    });
-
-    expect(output).toMatchObject({
-      success: false,
-      message: 'Tool "send_campaign" not found',
-    });
-    expect(await readCampaignStatus()).toBe('DRAFT');
   });
 });

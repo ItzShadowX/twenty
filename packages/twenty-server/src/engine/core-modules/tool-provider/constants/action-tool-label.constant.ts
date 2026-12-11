@@ -33,9 +33,6 @@ export const ACTION_TOOL_LABELS = {
   read_file: {
     label: i18nLabel(msg`Read File`),
   },
-  save_campaign: {
-    label: i18nLabel(msg`Save Campaign`),
-  },
   create_file_upload: {
     label: i18nLabel(msg`Create File Upload`),
   },

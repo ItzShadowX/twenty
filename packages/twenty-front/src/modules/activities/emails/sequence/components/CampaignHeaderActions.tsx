@@ -26,12 +26,9 @@ const STATUS_COLORS: Record<
 > = {
   [MessageCampaignStatus.DRAFT]: 'gray',
   [MessageCampaignStatus.SCHEDULED]: 'blue',
-  [MessageCampaignStatus.SENDING]: 'blue',
   [MessageCampaignStatus.ACTIVE]: 'green',
   [MessageCampaignStatus.PAUSED]: 'orange',
-  [MessageCampaignStatus.SENT]: 'green',
   [MessageCampaignStatus.COMPLETED]: 'green',
-  [MessageCampaignStatus.SENT_WITH_ERRORS]: 'red',
   [MessageCampaignStatus.CANCELED]: 'red',
 };
 
@@ -56,22 +53,16 @@ export const CampaignHeaderActions = ({
 
   const isActive = campaign.status === MessageCampaignStatus.ACTIVE;
   const isPaused = campaign.status === MessageCampaignStatus.PAUSED;
-  // A scheduled single message is canceled from the command menu instead.
-  const isScheduledSequence =
-    campaign.status === MessageCampaignStatus.SCHEDULED &&
-    campaign.mode !== 'SINGLE_MESSAGE';
+  const isScheduled = campaign.status === MessageCampaignStatus.SCHEDULED;
   const isEnrollingNewPeople =
     (isActive || isPaused) && campaign.enrollmentMode === 'CONTINUOUS';
 
   const statusLabels: Record<MessageCampaignStatus, string> = {
     [MessageCampaignStatus.DRAFT]: t`Draft`,
     [MessageCampaignStatus.SCHEDULED]: t`Scheduled`,
-    [MessageCampaignStatus.SENDING]: t`Sending`,
     [MessageCampaignStatus.ACTIVE]: t`Active`,
     [MessageCampaignStatus.PAUSED]: t`Paused`,
-    [MessageCampaignStatus.SENT]: t`Sent`,
     [MessageCampaignStatus.COMPLETED]: t`Completed`,
-    [MessageCampaignStatus.SENT_WITH_ERRORS]: t`Sent with errors`,
     [MessageCampaignStatus.CANCELED]: t`Canceled`,
   };
 
@@ -126,7 +117,7 @@ export const CampaignHeaderActions = ({
           {t`Resume`}
         </Button>
       )}
-      {(isScheduledSequence || isActive || isPaused) && (
+      {(isScheduled || isActive || isPaused) && (
         <Button
           size="sm"
           variant="outline"
