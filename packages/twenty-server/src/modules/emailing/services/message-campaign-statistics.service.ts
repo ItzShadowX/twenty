@@ -139,7 +139,7 @@ export class MessageCampaignStatisticsService {
 
         const campaigns = await campaignRepository.find({
           where: [
-            { status: MessageCampaignStatus.SENDING },
+            { status: MessageCampaignStatus.ACTIVE },
             {
               sentAt: MoreThanOrEqual(
                 new Date(Date.now() - RECONCILIATION_WINDOW_MS),

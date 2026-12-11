@@ -3,6 +3,7 @@ import { Command } from 'nest-commander';
 import { STANDARD_PAGE_LAYOUT_UNIVERSAL_IDENTIFIERS } from 'twenty-shared/metadata';
 import { isDefined } from 'twenty-shared/utils';
 
+import { LEGACY_MESSAGE_CAMPAIGN_COMMAND_MENU_ITEMS } from 'src/database/commands/upgrade-version-command/utils/legacy-message-campaign-command-menu-items.constant';
 import { ProvisionedWorkspaceCommandRunner } from 'src/database/commands/command-runners/provisioned-workspace.command-runner';
 import { WorkspaceIteratorService } from 'src/database/commands/command-runners/workspace-iterator.service';
 import { type RunOnWorkspaceArgs } from 'src/database/commands/command-runners/workspace.command-runner';
@@ -16,8 +17,10 @@ import { STANDARD_COMMAND_MENU_ITEMS } from 'src/engine/workspace-manager/twenty
 import { WorkspaceMigrationValidateBuildAndRunService } from 'src/engine/workspace-manager/workspace-migration/services/workspace-migration-validate-build-and-run-service';
 
 const SEND_COMMAND_MENU_ITEM_UNIVERSAL_IDENTIFIERS = [
-  STANDARD_COMMAND_MENU_ITEMS.sendMessageCampaign.universalIdentifier,
-  STANDARD_COMMAND_MENU_ITEMS.sendMessageCampaignTest.universalIdentifier,
+  LEGACY_MESSAGE_CAMPAIGN_COMMAND_MENU_ITEMS.sendMessageCampaign
+    .universalIdentifier,
+  LEGACY_MESSAGE_CAMPAIGN_COMMAND_MENU_ITEMS.sendMessageCampaignTest
+    .universalIdentifier,
 ];
 
 const MESSAGE_CAMPAIGN_PAGE_LAYOUT_UNIVERSAL_IDENTIFIER =

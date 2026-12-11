@@ -65,9 +65,6 @@ describe('collectMessageCampaignStandardUniversalIdentifiers', () => {
     expect(universalIdentifiers.commandMenuItem).toContain(
       STANDARD_COMMAND_MENU_ITEMS.composeCampaign.universalIdentifier,
     );
-    expect(universalIdentifiers.commandMenuItem).toContain(
-      STANDARD_COMMAND_MENU_ITEMS.sendMessageCampaign.universalIdentifier,
-    );
   });
 
   it('should not collect metadata belonging to unrelated standard objects', () => {

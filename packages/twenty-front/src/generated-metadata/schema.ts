@@ -677,6 +677,7 @@ export type ApplicationCapabilityGrant = {
 
 export type ApplicationConnectedAccountDto = {
   __typename?: 'ApplicationConnectedAccountDTO';
+  allowWorkspaceRotation: Scalars['Boolean']['output'];
   applicationId?: Maybe<Scalars['UUID']['output']>;
   archivedAt?: Maybe<Scalars['DateTime']['output']>;
   authFailedAt?: Maybe<Scalars['DateTime']['output']>;
@@ -1527,26 +1528,91 @@ export type CallRecordingTranscriptConfiguration = {
   configurationType: WidgetConfigurationType;
 };
 
-export type CampaignAudiencePreviewDto = {
-  __typename?: 'CampaignAudiencePreviewDTO';
-  duplicateEmails: Scalars['Int']['output'];
-  globallyUnsubscribed: Scalars['Int']['output'];
-  hardSuppressed: Scalars['Int']['output'];
-  sendable: Scalars['Int']['output'];
-  topicUnsubscribed: Scalars['Int']['output'];
-  totalMembers: Scalars['Int']['output'];
-  trackingRefused: Scalars['Int']['output'];
-  withoutEmail: Scalars['Int']['output'];
+export type CampaignActivityEvent = {
+  __typename?: 'CampaignActivityEvent';
+  detail?: Maybe<Scalars['String']['output']>;
+  id: Scalars['String']['output'];
+  occurredAt: Scalars['DateTime']['output'];
+  personId: Scalars['UUID']['output'];
+  stepName?: Maybe<Scalars['String']['output']>;
+  type: Scalars['String']['output'];
+  workflowRunId?: Maybe<Scalars['UUID']['output']>;
 };
 
-export type CancelMessageCampaignInput = {
-  campaignId: Scalars['String']['input'];
+export type CampaignBranchMetrics = {
+  __typename?: 'CampaignBranchMetrics';
+  branchId: Scalars['String']['output'];
+  count: Scalars['Int']['output'];
 };
 
-export type CancelMessageCampaignOutputDto = {
-  __typename?: 'CancelMessageCampaignOutputDTO';
-  campaignId: Scalars['String']['output'];
-  canceledMessageCount: Scalars['Int']['output'];
+export type CampaignEnrollmentItem = {
+  __typename?: 'CampaignEnrollmentItem';
+  campaignId: Scalars['UUID']['output'];
+  completedAt?: Maybe<Scalars['DateTime']['output']>;
+  currentStepId?: Maybe<Scalars['String']['output']>;
+  enrolledAt: Scalars['DateTime']['output'];
+  exitReason?: Maybe<Scalars['String']['output']>;
+  id: Scalars['UUID']['output'];
+  nextExecutionAt?: Maybe<Scalars['DateTime']['output']>;
+  personId: Scalars['UUID']['output'];
+  repliedAt?: Maybe<Scalars['DateTime']['output']>;
+  status: Scalars['String']['output'];
+  stepHistory?: Maybe<Scalars['JSON']['output']>;
+};
+
+export type CampaignLaunchCheck = {
+  __typename?: 'CampaignLaunchCheck';
+  issues: Array<Scalars['String']['output']>;
+  recipientCount: Scalars['Int']['output'];
+  stepCount: Scalars['Int']['output'];
+};
+
+export type CampaignOverview = {
+  __typename?: 'CampaignOverview';
+  completedCount: Scalars['Int']['output'];
+  enrolledCount: Scalars['Int']['output'];
+  heldForCreditsCount: Scalars['Int']['output'];
+  inProgressCount: Scalars['Int']['output'];
+  repliedCount: Scalars['Int']['output'];
+  steps: Array<CampaignOverviewStep>;
+};
+
+export type CampaignOverviewStep = {
+  __typename?: 'CampaignOverviewStep';
+  clickedCount: Scalars['Int']['output'];
+  failedCount: Scalars['Int']['output'];
+  name: Scalars['String']['output'];
+  openedCount: Scalars['Int']['output'];
+  reachedCount: Scalars['Int']['output'];
+  repliedCount: Scalars['Int']['output'];
+  sentCount: Scalars['Int']['output'];
+  stepId: Scalars['String']['output'];
+  type: Scalars['String']['output'];
+  waitingCount: Scalars['Int']['output'];
+};
+
+export type CampaignSequenceActionOutput = {
+  __typename?: 'CampaignSequenceActionOutput';
+  campaignId: Scalars['UUID']['output'];
+  enrolledCount?: Maybe<Scalars['Int']['output']>;
+  status: Scalars['String']['output'];
+};
+
+export type CampaignStepMetrics = {
+  __typename?: 'CampaignStepMetrics';
+  acceptedCount: Scalars['Int']['output'];
+  branches: Array<CampaignBranchMetrics>;
+  clickedCount: Scalars['Int']['output'];
+  deliveredCount: Scalars['Int']['output'];
+  enrolledCount: Scalars['Int']['output'];
+  failedCount: Scalars['Int']['output'];
+  openedCount: Scalars['Int']['output'];
+  repliedCount: Scalars['Int']['output'];
+  sentCount: Scalars['Int']['output'];
+  skippedCount: Scalars['Int']['output'];
+  stepId: Scalars['String']['output'];
+  waitingDelayCount: Scalars['Int']['output'];
+  waitingSendSlotCount: Scalars['Int']['output'];
 };
 
 export type Captcha = {
@@ -1617,6 +1683,12 @@ export type ClaimableApplicationRegistration = {
   name: Scalars['String']['output'];
   sourcePackage?: Maybe<Scalars['String']['output']>;
   universalIdentifier: Scalars['String']['output'];
+};
+
+export type ClickLinkedInLoginCaptchaInput = {
+  sessionId: Scalars['String']['input'];
+  x: Scalars['Float']['input'];
+  y: Scalars['Float']['input'];
 };
 
 export type ClientAiEvaluationModelConfig = {
@@ -1764,6 +1836,122 @@ export enum CommandMenuItemAvailabilityType {
 
 export type CommandMenuItemPayload = ObjectMetadataCommandMenuItemPayload | PathCommandMenuItemPayload;
 
+export enum CommunicationChannelKind {
+  CALLS = 'CALLS',
+  EMAIL = 'EMAIL',
+  LINKEDIN = 'LINKEDIN',
+  WHATSAPP = 'WHATSAPP'
+}
+
+export type CommunicationRotationGroup = {
+  __typename?: 'CommunicationRotationGroup';
+  activeMemberCount: Scalars['Int']['output'];
+  autoAddNewChannels: Scalars['Boolean']['output'];
+  bounceRateQuarantineThreshold?: Maybe<Scalars['Int']['output']>;
+  channelKind: CommunicationChannelKind;
+  createdAt: Scalars['DateTime']['output'];
+  description?: Maybe<Scalars['String']['output']>;
+  espMatchingEnabled: Scalars['Boolean']['output'];
+  failoverEnabled: Scalars['Boolean']['output'];
+  id: Scalars['UUID']['output'];
+  isActive: Scalars['Boolean']['output'];
+  members: Array<CommunicationRotationGroupMember>;
+  name: Scalars['String']['output'];
+  quarantineMinSampleSize: Scalars['Int']['output'];
+  stickyPerRecipient: Scalars['Boolean']['output'];
+  stickyScope: CommunicationRotationStickyScope;
+  strategy: CommunicationRotationStrategy;
+  totalMemberCount: Scalars['Int']['output'];
+  updatedAt: Scalars['DateTime']['output'];
+};
+
+export type CommunicationRotationGroupMember = {
+  __typename?: 'CommunicationRotationGroupMember';
+  allowWorkspaceRotation: Scalars['Boolean']['output'];
+  channelType: MessageChannelType;
+  connectedAccountId: Scalars['UUID']['output'];
+  dailySendCapOverride?: Maybe<Scalars['Int']['output']>;
+  displayName?: Maybe<Scalars['String']['output']>;
+  effectiveDailyCap?: Maybe<Scalars['Int']['output']>;
+  handle: Scalars['String']['output'];
+  healthReason?: Maybe<Scalars['String']['output']>;
+  id: Scalars['UUID']['output'];
+  isEnabled: Scalars['Boolean']['output'];
+  isHealthy: Scalars['Boolean']['output'];
+  isWarmingUp: Scalars['Boolean']['output'];
+  messageChannelId: Scalars['UUID']['output'];
+  position: Scalars['Int']['output'];
+  provider: Scalars['String']['output'];
+  quarantineReason?: Maybe<Scalars['String']['output']>;
+  quarantinedUntil?: Maybe<Scalars['DateTime']['output']>;
+  sentToday: Scalars['Int']['output'];
+  warmupEnabled: Scalars['Boolean']['output'];
+  warmupIncrement?: Maybe<Scalars['Int']['output']>;
+  warmupIntervalDays?: Maybe<Scalars['Int']['output']>;
+  warmupStartCap?: Maybe<Scalars['Int']['output']>;
+};
+
+export type CommunicationRotationGroupMemberStats = {
+  __typename?: 'CommunicationRotationGroupMemberStats';
+  acceptedCount: Scalars['Int']['output'];
+  bounceRate: Scalars['Float']['output'];
+  bouncedCount: Scalars['Int']['output'];
+  clickedCount: Scalars['Int']['output'];
+  displayName?: Maybe<Scalars['String']['output']>;
+  handle: Scalars['String']['output'];
+  messageChannelId: Scalars['UUID']['output'];
+  openRate: Scalars['Float']['output'];
+  openedCount: Scalars['Int']['output'];
+  repliedCount: Scalars['Int']['output'];
+  replyRate: Scalars['Float']['output'];
+  sentCount: Scalars['Int']['output'];
+};
+
+export type CommunicationRotationGroupUsage = {
+  __typename?: 'CommunicationRotationGroupUsage';
+  id: Scalars['UUID']['output'];
+  kind: Scalars['String']['output'];
+  name: Scalars['String']['output'];
+  status: Scalars['String']['output'];
+  stepCount: Scalars['Int']['output'];
+};
+
+export type CommunicationRotationSimulatedPick = {
+  __typename?: 'CommunicationRotationSimulatedPick';
+  displayName?: Maybe<Scalars['String']['output']>;
+  effectiveDailyCap?: Maybe<Scalars['Int']['output']>;
+  handle: Scalars['String']['output'];
+  messageChannelId: Scalars['UUID']['output'];
+  pickNumber: Scalars['Int']['output'];
+  provider: Scalars['String']['output'];
+  sentToday: Scalars['Int']['output'];
+};
+
+export type CommunicationRotationSimulation = {
+  __typename?: 'CommunicationRotationSimulation';
+  matchedEspProvider?: Maybe<Scalars['String']['output']>;
+  nextPicks: Array<CommunicationRotationSimulatedPick>;
+  skippedMembers: Array<CommunicationRotationSkippedMember>;
+};
+
+export type CommunicationRotationSkippedMember = {
+  __typename?: 'CommunicationRotationSkippedMember';
+  handle: Scalars['String']['output'];
+  messageChannelId: Scalars['UUID']['output'];
+  reason: Scalars['String']['output'];
+  retryAt?: Maybe<Scalars['DateTime']['output']>;
+};
+
+export enum CommunicationRotationStickyScope {
+  COMPANY_DOMAIN = 'COMPANY_DOMAIN',
+  RECIPIENT = 'RECIPIENT'
+}
+
+export enum CommunicationRotationStrategy {
+  LEAST_USED_TODAY = 'LEAST_USED_TODAY',
+  ROUND_ROBIN = 'ROUND_ROBIN'
+}
+
 export type CompleteApplicationFileUploadsResult = {
   __typename?: 'CompleteApplicationFileUploadsResult';
   errors: Array<ApplicationFileCompletionError>;
@@ -1779,6 +1967,7 @@ export type ConnectApplicationWithApiKeyInput = {
 
 export type ConnectedAccountPublicDto = {
   __typename?: 'ConnectedAccountPublicDTO';
+  allowWorkspaceRotation: Scalars['Boolean']['output'];
   applicationId?: Maybe<Scalars['UUID']['output']>;
   archivedAt?: Maybe<Scalars['DateTime']['output']>;
   authFailedAt?: Maybe<Scalars['DateTime']['output']>;
@@ -1943,6 +2132,22 @@ export type CreateCommandMenuItemInput = {
   workflowVersionId?: InputMaybe<Scalars['UUID']['input']>;
 };
 
+export type CreateCommunicationRotationGroupInput = {
+  autoAddNewChannels?: InputMaybe<Scalars['Boolean']['input']>;
+  bounceRateQuarantineThreshold?: InputMaybe<Scalars['Int']['input']>;
+  channelKind: CommunicationChannelKind;
+  description?: InputMaybe<Scalars['String']['input']>;
+  espMatchingEnabled?: InputMaybe<Scalars['Boolean']['input']>;
+  failoverEnabled?: InputMaybe<Scalars['Boolean']['input']>;
+  isActive?: InputMaybe<Scalars['Boolean']['input']>;
+  members?: InputMaybe<Array<RotationGroupMemberInput>>;
+  name: Scalars['String']['input'];
+  quarantineMinSampleSize?: InputMaybe<Scalars['Int']['input']>;
+  stickyPerRecipient?: InputMaybe<Scalars['Boolean']['input']>;
+  stickyScope?: InputMaybe<CommunicationRotationStickyScope>;
+  strategy?: InputMaybe<CommunicationRotationStrategy>;
+};
+
 export type CreateEmailGroupChannelInput = {
   connectionParameters: EmailAccountConnectionParameters;
   displayName?: InputMaybe<Scalars['String']['input']>;
@@ -1952,10 +2157,6 @@ export type CreateEmailGroupChannelInput = {
 export type CreateEmailGroupChannelOutput = {
   __typename?: 'CreateEmailGroupChannelOutput';
   messageChannel: MessageChannel;
-};
-
-export type CreateEmailingDomainInput = {
-  domain: Scalars['String']['input'];
 };
 
 export type CreateFieldInput = {
@@ -2002,6 +2203,23 @@ export type CreateIndexInput = {
   fields: Array<CreateIndexFieldInput>;
   indexType?: IndexType;
   objectMetadataId: Scalars['UUID']['input'];
+};
+
+export type CreateLinkedInChannelInput = {
+  activeHoursEnabled?: InputMaybe<Scalars['Boolean']['input']>;
+  activeHoursEnd?: InputMaybe<Scalars['Int']['input']>;
+  activeHoursStart?: InputMaybe<Scalars['Int']['input']>;
+  dailyNewConversationLimit?: InputMaybe<Scalars['Int']['input']>;
+  dailySendLimit?: InputMaybe<Scalars['Int']['input']>;
+  displayName?: InputMaybe<Scalars['String']['input']>;
+  hourlySendLimit?: InputMaybe<Scalars['Int']['input']>;
+  isWarmupEnabled?: InputMaybe<Scalars['Boolean']['input']>;
+  jsessionId: Scalars['String']['input'];
+  liAt: Scalars['String']['input'];
+  pollIntervalMinutes?: InputMaybe<Scalars['Int']['input']>;
+  proxyUrl?: InputMaybe<Scalars['String']['input']>;
+  timezone?: InputMaybe<Scalars['String']['input']>;
+  userAgent?: InputMaybe<Scalars['String']['input']>;
 };
 
 export type CreateLogicFunctionFromSourceInput = {
@@ -2486,32 +2704,6 @@ export type EmailThreadConfiguration = {
   configurationType: WidgetConfigurationType;
 };
 
-export type EmailingDomain = {
-  __typename?: 'EmailingDomain';
-  createdAt: Scalars['DateTime']['output'];
-  domain: Scalars['String']['output'];
-  id: Scalars['UUID']['output'];
-  status: EmailingDomainStatus;
-  tenantStatus: EmailingDomainTenantStatus;
-  unsubscribeHostnameStatus?: Maybe<UnsubscribeHostnameStatus>;
-  updatedAt: Scalars['DateTime']['output'];
-  verificationRecords?: Maybe<Array<VerificationRecord>>;
-  verifiedAt?: Maybe<Scalars['DateTime']['output']>;
-};
-
-export enum EmailingDomainStatus {
-  FAILED = 'FAILED',
-  PENDING = 'PENDING',
-  TEMPORARY_FAILURE = 'TEMPORARY_FAILURE',
-  VERIFIED = 'VERIFIED'
-}
-
-export enum EmailingDomainTenantStatus {
-  ACTIVE = 'ACTIVE',
-  PAUSED = 'PAUSED',
-  SANDBOX = 'SANDBOX'
-}
-
 export type EmailsConfiguration = {
   __typename?: 'EmailsConfiguration';
   configurationType: WidgetConfigurationType;
@@ -2668,6 +2860,12 @@ export type EnqueuedJob = {
   jobId: Scalars['String']['output'];
   scheduledAt: Scalars['Float']['output'];
   sizeBytes: Scalars['Int']['output'];
+};
+
+export type EnsureMessageCampaignWorkflowOutput = {
+  __typename?: 'EnsureMessageCampaignWorkflowOutput';
+  coreWorkflowId: Scalars['UUID']['output'];
+  coreWorkflowVersionId: Scalars['UUID']['output'];
 };
 
 export type EnterpriseLicenseInfoDto = {
@@ -3443,6 +3641,11 @@ export type JobStatus = {
   state: JobState;
 };
 
+export type LaunchMessageCampaignSequenceInput = {
+  campaignId: Scalars['UUID']['input'];
+  scheduledAt?: InputMaybe<Scalars['DateTime']['input']>;
+};
+
 export type LineChartConfiguration = {
   __typename?: 'LineChartConfiguration';
   aggregateFieldMetadataId: Scalars['UUID']['output'];
@@ -3505,6 +3708,92 @@ export type LineChartSeries = {
   key: Scalars['String']['output'];
   label: Scalars['String']['output'];
 };
+
+export type LinkedInChannel = {
+  __typename?: 'LinkedInChannel';
+  activeHoursEnabled: Scalars['Boolean']['output'];
+  activeHoursEnd: Scalars['Int']['output'];
+  activeHoursStart: Scalars['Int']['output'];
+  authFailedAt?: Maybe<Scalars['String']['output']>;
+  authFailedReason?: Maybe<Scalars['String']['output']>;
+  connectedAccountId: Scalars['UUID']['output'];
+  createdAt: Scalars['String']['output'];
+  dailyConnectionCount: Scalars['Int']['output'];
+  dailyNewConversationCount: Scalars['Int']['output'];
+  dailyNewConversationLimit: Scalars['Int']['output'];
+  dailySendCount: Scalars['Int']['output'];
+  dailySendLimit: Scalars['Int']['output'];
+  displayName?: Maybe<Scalars['String']['output']>;
+  effectiveDailyConnectionLimit: Scalars['Int']['output'];
+  effectiveDailyNewConversationLimit: Scalars['Int']['output'];
+  effectiveDailySendLimit: Scalars['Int']['output'];
+  handle: Scalars['String']['output'];
+  hasCompanionCookies: Scalars['Boolean']['output'];
+  hasProxy: Scalars['Boolean']['output'];
+  hourlySendCount: Scalars['Int']['output'];
+  hourlySendLimit: Scalars['Int']['output'];
+  id: Scalars['UUID']['output'];
+  isContactAutoCreationEnabled: Scalars['Boolean']['output'];
+  isSyncEnabled: Scalars['Boolean']['output'];
+  isWarmupEnabled: Scalars['Boolean']['output'];
+  lastProxyCountry?: Maybe<Scalars['String']['output']>;
+  lastProxyIp?: Maybe<Scalars['String']['output']>;
+  nextPollAfter?: Maybe<Scalars['String']['output']>;
+  pollIntervalMinutes: Scalars['Int']['output'];
+  proxyDriftWarning?: Maybe<Scalars['String']['output']>;
+  proxyHostDisplay?: Maybe<Scalars['String']['output']>;
+  queuedConnectionCount: Scalars['Int']['output'];
+  queuedSendCount: Scalars['Int']['output'];
+  syncStatus: MessageChannelSyncStatus;
+  syncedAt?: Maybe<Scalars['String']['output']>;
+  throttleFailureCount: Scalars['Int']['output'];
+  throttleRetryAfter?: Maybe<Scalars['String']['output']>;
+  timezone: Scalars['String']['output'];
+  userAgent?: Maybe<Scalars['String']['output']>;
+  warmupDayNumber: Scalars['Int']['output'];
+  warmupStage: Scalars['String']['output'];
+  weeklyConnectionCount: Scalars['Int']['output'];
+  weeklyConnectionLimit: Scalars['Int']['output'];
+};
+
+export type LinkedInLoginCaptcha = {
+  __typename?: 'LinkedInLoginCaptcha';
+  height: Scalars['Float']['output'];
+  image: Scalars['String']['output'];
+  left: Scalars['Float']['output'];
+  top: Scalars['Float']['output'];
+  width: Scalars['Float']['output'];
+};
+
+export type LinkedInLoginSession = {
+  __typename?: 'LinkedInLoginSession';
+  captcha?: Maybe<LinkedInLoginCaptcha>;
+  challengeMessage?: Maybe<Scalars['String']['output']>;
+  channel?: Maybe<LinkedInChannel>;
+  errorMessage?: Maybe<Scalars['String']['output']>;
+  expiresAt: Scalars['String']['output'];
+  sessionId: Scalars['String']['output'];
+  status: LinkedInLoginSessionStatus;
+  verificationMethod?: Maybe<LinkedInLoginVerificationMethod>;
+};
+
+export enum LinkedInLoginSessionStatus {
+  APP_APPROVAL_REQUIRED = 'APP_APPROVAL_REQUIRED',
+  AUTHENTICATED = 'AUTHENTICATED',
+  CANCELLED = 'CANCELLED',
+  CAPTCHA_REQUIRED = 'CAPTCHA_REQUIRED',
+  EXPIRED = 'EXPIRED',
+  FAILED = 'FAILED',
+  SIGNING_IN = 'SIGNING_IN',
+  VERIFICATION_CODE_REQUIRED = 'VERIFICATION_CODE_REQUIRED'
+}
+
+export enum LinkedInLoginVerificationMethod {
+  AUTHENTICATOR_APP = 'AUTHENTICATOR_APP',
+  EMAIL = 'EMAIL',
+  SMS = 'SMS',
+  UNKNOWN = 'UNKNOWN'
+}
 
 export type ListAppConnectionsInput = {
   providerName?: InputMaybe<Scalars['String']['input']>;
@@ -3733,10 +4022,8 @@ export type MessageCampaignDetailsConfiguration = {
   configurationType: WidgetConfigurationType;
 };
 
-export type MessageCampaignSendBlockerDto = {
-  __typename?: 'MessageCampaignSendBlockerDTO';
-  code: Scalars['String']['output'];
-  message: Scalars['String']['output'];
+export type MessageCampaignSequenceActionInput = {
+  campaignId: Scalars['UUID']['input'];
 };
 
 export type MessageChannel = {
@@ -3993,7 +4280,8 @@ export type Mutation = {
   assignRoleToApiKey: Scalars['Boolean']['output'];
   attachRecordToInboxThread: Scalars['Boolean']['output'];
   authorizeApp: AuthorizeApp;
-  cancelMessageCampaign: CancelMessageCampaignOutputDto;
+  cancelLinkedInLoginSession: Scalars['Boolean']['output'];
+  cancelMessageCampaignSequence: CampaignSequenceActionOutput;
   cancelSwitchBillingInterval: BillingUpdate;
   cancelSwitchBillingPlan: BillingUpdate;
   cancelSwitchResourceCreditPrice: BillingUpdate;
@@ -4001,6 +4289,8 @@ export type Mutation = {
   checkPublicDomainValidRecords?: Maybe<DomainValidRecords>;
   checkoutSession: BillingSession;
   claimApplicationRegistrationOwnership: ApplicationRegistration;
+  clearRotationGroupMemberQuarantine: Scalars['Boolean']['output'];
+  clickLinkedInLoginCaptcha: LinkedInLoginSession;
   completeAppTarballUpload: ApplicationRegistration;
   completeApplicationFileUploads: CompleteApplicationFileUploadsResult;
   completeFileUpload: FileWithSignedUrl;
@@ -4018,11 +4308,12 @@ export type Mutation = {
   createCalendarEvent: CreateCalendarEventOutput;
   createChatThread: AgentChatThread;
   createCommandMenuItem: CommandMenuItem;
+  createCommunicationRotationGroup: CommunicationRotationGroup;
   createDevelopmentApplication: DevelopmentApplication;
   createEmailGroupChannel: CreateEmailGroupChannelOutput;
-  createEmailingDomain: EmailingDomain;
   createFileUpload: FileUploadTarget;
   createFrontComponent: FrontComponent;
+  createLinkedInChannel: LinkedInChannel;
   createManyNavigationMenuItems: Array<NavigationMenuItem>;
   createManyViewFieldGroups: Array<ViewFieldGroup>;
   createManyViewFields: Array<ViewField>;
@@ -4065,11 +4356,12 @@ export type Mutation = {
   deleteApplicationRegistration: Scalars['Boolean']['output'];
   deleteApprovedAccessDomain: Scalars['Boolean']['output'];
   deleteCommandMenuItem: CommandMenuItem;
+  deleteCommunicationRotationGroup: Scalars['Boolean']['output'];
   deleteConnectedAccount: ConnectedAccountPublicDto;
   deleteCurrentWorkspace: Workspace;
   deleteEmailGroupChannel: MessageChannel;
-  deleteEmailingDomain: Scalars['Boolean']['output'];
   deleteFrontComponent: FrontComponent;
+  deleteLinkedInChannel: Scalars['Boolean']['output'];
   deleteManyNavigationMenuItems: Array<NavigationMenuItem>;
   deleteMcpServer: McpServer;
   deleteMessageSuppression: Scalars['Boolean']['output'];
@@ -4122,6 +4414,7 @@ export type Mutation = {
   enqueueJob: EnqueueJobResult;
   enqueueJobs: EnqueueJobsResult;
   enrichWorkspaceCompany: WorkspaceCompanyEnrichmentResult;
+  ensureMessageCampaignWorkflow: EnsureMessageCampaignWorkflowOutput;
   executeOneLogicFunction: LogicFunctionExecutionResult;
   generate: GenerateResult;
   generateApiKeyToken: ApiKeyToken;
@@ -4145,10 +4438,13 @@ export type Mutation = {
   installApplication: Application;
   /** @deprecated Use installApplication instead */
   installMarketplaceApp: Scalars['Boolean']['output'];
+  launchMessageCampaignSequence: CampaignSequenceActionOutput;
   markAgentChatThreadAsDoneInChannel: Scalars['Boolean']['output'];
   markAppChannelThreadAsRead: Scalars['Boolean']['output'];
   moveAgentChatThreadToChannel: Scalars['Boolean']['output'];
+  moveChannelToRotationGroup: Scalars['Boolean']['output'];
   openDirectMessage: Scalars['UUID']['output'];
+  pauseMessageCampaignSequence: CampaignSequenceActionOutput;
   prepareGettingStartedWorkflow: GettingStartedWorkflow;
   refreshEnterpriseValidityToken: Scalars['Boolean']['output'];
   releaseEnterpriseServerBinding: EnterpriseLicenseInfoDto;
@@ -4171,6 +4467,7 @@ export type Mutation = {
   resetPageLayoutToDefault: PageLayout;
   resetPageLayoutWidgetToDefault: PageLayoutWidget;
   resetTimelineActivityType: TimelineActivityType;
+  resumeMessageCampaignSequence: CampaignSequenceActionOutput;
   retryChatMessage: SendChatMessageResult;
   revokeAllOtherUserSessions: Scalars['Int']['output'];
   revokeApiKey?: Maybe<ApiKey>;
@@ -4184,18 +4481,20 @@ export type Mutation = {
   runMyApplicationHealthCheck?: Maybe<ApplicationHealthCheckResult>;
   runSettingsFormAi: SettingsFormAiResult;
   saveImapSmtpCaldavAccount: ImapSmtpCaldavConnectionSuccess;
+  saveMessageCampaignSequence: CampaignSequenceActionOutput;
   sendAppChannelMessage: SendAppChannelMessageOutput;
   sendChatMessage: SendChatMessageResult;
   sendEmail: SendEmailOutput;
   sendInboxMessage: SendInboxMessageResult;
   sendInvitations: SendInvitations;
-  sendMessageCampaign: SendMessageCampaignOutputDto;
-  sendMessageCampaignTest: SendEmailViaDomainOutput;
+  sendLinkedInConnectionRequest: SendLinkedInConnectionRequestOutput;
+  sendMessageCampaignStepTest: SendMessageCampaignStepTestOutput;
   setAppKeyValue: AppKeyValue;
   setApplicationPrimaryPublicDomain: PublicDomain;
   setBillingPartnerCode: BillingPartnerCode;
   setEnterpriseKey: EnterpriseLicenseInfoDto;
   setInboxAttentionPreferences: UserWorkspace;
+  setMessageCampaignEnrollmentMode: SetMessageCampaignEnrollmentModeOutput;
   setMetadataShare: MetadataSharingDto;
   setRecordPrivate: RecordSharingDto;
   setRecordShare: RecordSharingDto;
@@ -4209,22 +4508,28 @@ export type Mutation = {
   snoozeAgentChatThreadInChannel: Scalars['Boolean']['output'];
   startAppChannelConversation: SendAppChannelMessageOutput;
   startChannelSync: ChannelSyncSuccess;
+  startLinkedInLoginSession: LinkedInLoginSession;
   startWorkspaceSetupChat: StartWorkspaceSetupChatResult;
   stopAgentChatStream: Scalars['Boolean']['output'];
+  stopCampaignEnrollment: Scalars['Boolean']['output'];
   stopGenerate: Scalars['Boolean']['output'];
   stopImpersonation: StopImpersonation;
+  submitLinkedInLoginVerificationCode: LinkedInLoginSession;
   switchBillingPlan: BillingUpdate;
   switchSubscriptionInterval: BillingUpdate;
   syncAppMessageFolders: Array<MessageFolder>;
   syncApplication: WorkspaceMigration;
   syncMarketplaceCatalog: Scalars['Boolean']['output'];
   syncMcpServerTools: McpServer;
+  testLinkedInProxy: TestLinkedInProxyResult;
+  toggleRotationGroupMemberEnabled: Scalars['Boolean']['output'];
   trackAnalytics: Analytics;
   transferApplicationRegistrationOwnership: ApplicationRegistration;
   triggerAddPeopleToMessageListJob: TriggerAddPeopleToMessageListJobResult;
   triggerInstallApplication: TriggerInstallApplicationResult;
   /** @deprecated Use triggerInstallApplication instead */
   triggerInstallApplicationJob: TriggerInstallApplicationJobResult;
+  triggerLinkedInChannelSync: Scalars['Boolean']['output'];
   triggerUninstallApplication: TriggerUninstallApplicationResult;
   /** @deprecated Use triggerUninstallApplication instead */
   triggerUninstallApplicationJob: TriggerUninstallApplicationJobResult;
@@ -4239,11 +4544,14 @@ export type Mutation = {
   updateApplicationRegistrationVariable: ApplicationRegistrationVariable;
   updateCalendarChannel: CalendarChannel;
   updateCommandMenuItem: CommandMenuItem;
+  updateCommunicationRotationGroup: CommunicationRotationGroup;
+  updateConnectedAccountRotationOptIn: Scalars['Boolean']['output'];
   updateEmailGroupChannel: MessageChannel;
   updateFrontComponent: FrontComponent;
   updateGettingStarted: GettingStartedProgress;
   updateInboxNotificationSettings: UserWorkspace;
   updateLabPublicFeatureFlag: FeatureFlag;
+  updateLinkedInChannel: LinkedInChannel;
   updateManyNavigationMenuItems: Array<NavigationMenuItem>;
   updateManyObjects: Array<Object>;
   updateManyViewGroups: Array<ViewGroup>;
@@ -4308,7 +4616,6 @@ export type Mutation = {
   validateApprovedAccessDomain: ApprovedAccessDomain;
   verifyEmailAndGetLoginToken: VerifyEmailAndGetLoginToken;
   verifyEmailAndGetWorkspaceAgnosticToken: AvailableWorkspacesAndAccessTokens;
-  verifyEmailingDomain: EmailingDomain;
   verifyTwoFactorAuthenticationMethodForAuthenticatedUser: VerifyTwoFactorAuthenticationMethod;
 };
 
@@ -4390,8 +4697,13 @@ export type MutationAuthorizeAppArgs = {
 };
 
 
-export type MutationCancelMessageCampaignArgs = {
-  input: CancelMessageCampaignInput;
+export type MutationCancelLinkedInLoginSessionArgs = {
+  sessionId: Scalars['String']['input'];
+};
+
+
+export type MutationCancelMessageCampaignSequenceArgs = {
+  input: MessageCampaignSequenceActionInput;
 };
 
 
@@ -4410,6 +4722,16 @@ export type MutationCheckoutSessionArgs = {
 
 export type MutationClaimApplicationRegistrationOwnershipArgs = {
   applicationRegistrationId: Scalars['String']['input'];
+};
+
+
+export type MutationClearRotationGroupMemberQuarantineArgs = {
+  memberId: Scalars['UUID']['input'];
+};
+
+
+export type MutationClickLinkedInLoginCaptchaArgs = {
+  input: ClickLinkedInLoginCaptchaInput;
 };
 
 
@@ -4496,6 +4818,11 @@ export type MutationCreateCommandMenuItemArgs = {
 };
 
 
+export type MutationCreateCommunicationRotationGroupArgs = {
+  input: CreateCommunicationRotationGroupInput;
+};
+
+
 export type MutationCreateDevelopmentApplicationArgs = {
   name: Scalars['String']['input'];
   universalIdentifier: Scalars['String']['input'];
@@ -4504,11 +4831,6 @@ export type MutationCreateDevelopmentApplicationArgs = {
 
 export type MutationCreateEmailGroupChannelArgs = {
   input: CreateEmailGroupChannelInput;
-};
-
-
-export type MutationCreateEmailingDomainArgs = {
-  input: CreateEmailingDomainInput;
 };
 
 
@@ -4523,6 +4845,11 @@ export type MutationCreateFileUploadArgs = {
 
 export type MutationCreateFrontComponentArgs = {
   input: CreateFrontComponentInput;
+};
+
+
+export type MutationCreateLinkedInChannelArgs = {
+  input: CreateLinkedInChannelInput;
 };
 
 
@@ -4748,6 +5075,11 @@ export type MutationDeleteCommandMenuItemArgs = {
 };
 
 
+export type MutationDeleteCommunicationRotationGroupArgs = {
+  id: Scalars['UUID']['input'];
+};
+
+
 export type MutationDeleteConnectedAccountArgs = {
   id: Scalars['UUID']['input'];
 };
@@ -4758,12 +5090,12 @@ export type MutationDeleteEmailGroupChannelArgs = {
 };
 
 
-export type MutationDeleteEmailingDomainArgs = {
-  id: Scalars['String']['input'];
+export type MutationDeleteFrontComponentArgs = {
+  id: Scalars['UUID']['input'];
 };
 
 
-export type MutationDeleteFrontComponentArgs = {
+export type MutationDeleteLinkedInChannelArgs = {
   id: Scalars['UUID']['input'];
 };
 
@@ -5010,6 +5342,11 @@ export type MutationEnqueueJobsArgs = {
 };
 
 
+export type MutationEnsureMessageCampaignWorkflowArgs = {
+  input: MessageCampaignSequenceActionInput;
+};
+
+
 export type MutationExecuteOneLogicFunctionArgs = {
   input: ExecuteOneLogicFunctionInput;
 };
@@ -5118,6 +5455,11 @@ export type MutationInstallMarketplaceAppArgs = {
 };
 
 
+export type MutationLaunchMessageCampaignSequenceArgs = {
+  input: LaunchMessageCampaignSequenceInput;
+};
+
+
 export type MutationMarkAgentChatThreadAsDoneInChannelArgs = {
   threadId: Scalars['UUID']['input'];
 };
@@ -5134,8 +5476,20 @@ export type MutationMoveAgentChatThreadToChannelArgs = {
 };
 
 
+export type MutationMoveChannelToRotationGroupArgs = {
+  messageChannelId: Scalars['UUID']['input'];
+  targetPosition?: InputMaybe<Scalars['Int']['input']>;
+  targetRotationGroupId?: InputMaybe<Scalars['UUID']['input']>;
+};
+
+
 export type MutationOpenDirectMessageArgs = {
   workspaceMemberId: Scalars['UUID']['input'];
+};
+
+
+export type MutationPauseMessageCampaignSequenceArgs = {
+  input: MessageCampaignSequenceActionInput;
 };
 
 
@@ -5230,6 +5584,11 @@ export type MutationResetTimelineActivityTypeArgs = {
 };
 
 
+export type MutationResumeMessageCampaignSequenceArgs = {
+  input: MessageCampaignSequenceActionInput;
+};
+
+
 export type MutationRetryChatMessageArgs = {
   modelId?: InputMaybe<Scalars['String']['input']>;
   threadId: Scalars['UUID']['input'];
@@ -5293,6 +5652,11 @@ export type MutationSaveImapSmtpCaldavAccountArgs = {
 };
 
 
+export type MutationSaveMessageCampaignSequenceArgs = {
+  input: SaveMessageCampaignSequenceInput;
+};
+
+
 export type MutationSendAppChannelMessageArgs = {
   input: SendAppChannelMessageInput;
 };
@@ -5331,13 +5695,13 @@ export type MutationSendInvitationsArgs = {
 };
 
 
-export type MutationSendMessageCampaignArgs = {
-  input: SendMessageCampaignInput;
+export type MutationSendLinkedInConnectionRequestArgs = {
+  input: SendLinkedInConnectionRequestInput;
 };
 
 
-export type MutationSendMessageCampaignTestArgs = {
-  input: SendMessageCampaignTestInput;
+export type MutationSendMessageCampaignStepTestArgs = {
+  input: SendMessageCampaignStepTestInput;
 };
 
 
@@ -5364,6 +5728,11 @@ export type MutationSetEnterpriseKeyArgs = {
 
 export type MutationSetInboxAttentionPreferencesArgs = {
   input: SetInboxAttentionPreferencesInput;
+};
+
+
+export type MutationSetMessageCampaignEnrollmentModeArgs = {
+  input: SetMessageCampaignEnrollmentModeInput;
 };
 
 
@@ -5449,6 +5818,11 @@ export type MutationStartChannelSyncArgs = {
 };
 
 
+export type MutationStartLinkedInLoginSessionArgs = {
+  input: StartLinkedInLoginSessionInput;
+};
+
+
 export type MutationStartWorkspaceSetupChatArgs = {
   companyContext?: InputMaybe<Scalars['JSON']['input']>;
   personContext?: InputMaybe<Scalars['JSON']['input']>;
@@ -5460,8 +5834,18 @@ export type MutationStopAgentChatStreamArgs = {
 };
 
 
+export type MutationStopCampaignEnrollmentArgs = {
+  input: StopCampaignEnrollmentInput;
+};
+
+
 export type MutationStopGenerateArgs = {
   input: StopGenerateInput;
+};
+
+
+export type MutationSubmitLinkedInLoginVerificationCodeArgs = {
+  input: SubmitLinkedInLoginVerificationCodeInput;
 };
 
 
@@ -5484,6 +5868,17 @@ export type MutationSyncApplicationArgs = {
 
 export type MutationSyncMcpServerToolsArgs = {
   id: Scalars['UUID']['input'];
+};
+
+
+export type MutationTestLinkedInProxyArgs = {
+  proxyUrl: Scalars['String']['input'];
+};
+
+
+export type MutationToggleRotationGroupMemberEnabledArgs = {
+  isEnabled: Scalars['Boolean']['input'];
+  memberId: Scalars['UUID']['input'];
 };
 
 
@@ -5513,6 +5908,11 @@ export type MutationTriggerInstallApplicationArgs = {
 
 export type MutationTriggerInstallApplicationJobArgs = {
   input: TriggerInstallApplicationJobInput;
+};
+
+
+export type MutationTriggerLinkedInChannelSyncArgs = {
+  id: Scalars['UUID']['input'];
 };
 
 
@@ -5585,6 +5985,17 @@ export type MutationUpdateCommandMenuItemArgs = {
 };
 
 
+export type MutationUpdateCommunicationRotationGroupArgs = {
+  input: UpdateCommunicationRotationGroupInput;
+};
+
+
+export type MutationUpdateConnectedAccountRotationOptInArgs = {
+  allowWorkspaceRotation: Scalars['Boolean']['input'];
+  connectedAccountId: Scalars['UUID']['input'];
+};
+
+
 export type MutationUpdateEmailGroupChannelArgs = {
   input: UpdateEmailGroupChannelInput;
 };
@@ -5607,6 +6018,11 @@ export type MutationUpdateInboxNotificationSettingsArgs = {
 
 export type MutationUpdateLabPublicFeatureFlagArgs = {
   input: UpdateLabPublicFeatureFlagInput;
+};
+
+
+export type MutationUpdateLinkedInChannelArgs = {
+  input: UpdateLinkedInChannelInput;
 };
 
 
@@ -5920,11 +6336,6 @@ export type MutationVerifyEmailAndGetWorkspaceAgnosticTokenArgs = {
   captchaToken?: InputMaybe<Scalars['String']['input']>;
   email: Scalars['String']['input'];
   emailVerificationToken: Scalars['String']['input'];
-};
-
-
-export type MutationVerifyEmailingDomainArgs = {
-  id: Scalars['String']['input'];
 };
 
 
@@ -6478,22 +6889,6 @@ export type PlaceDetailsResult = {
   street?: Maybe<Scalars['String']['output']>;
 };
 
-export type PreviewMessageCampaignAudienceInput = {
-  listId: Scalars['String']['input'];
-  unsubscribeTopicId?: InputMaybe<Scalars['String']['input']>;
-};
-
-export type PreviewMessageCampaignSendInput = {
-  campaignId: Scalars['String']['input'];
-  scheduledAt?: InputMaybe<Scalars['DateTime']['input']>;
-};
-
-export type PreviewMessageCampaignSendOutputDto = {
-  __typename?: 'PreviewMessageCampaignSendOutputDTO';
-  audience?: Maybe<CampaignAudiencePreviewDto>;
-  blockers: Array<MessageCampaignSendBlockerDto>;
-};
-
 export type PublicApplicationRegistration = {
   __typename?: 'PublicApplicationRegistration';
   id: Scalars['UUID']['output'];
@@ -6611,6 +7006,10 @@ export type Query = {
   checkWorkspaceSubdomainAvailability: SubdomainAvailabilityDto;
   commandMenuItem?: Maybe<CommandMenuItem>;
   commandMenuItems: Array<CommandMenuItem>;
+  communicationRotationGroup: CommunicationRotationGroup;
+  communicationRotationGroupStats: Array<CommunicationRotationGroupMemberStats>;
+  communicationRotationGroupUsages: Array<CommunicationRotationGroupUsage>;
+  communicationRotationGroups: Array<CommunicationRotationGroup>;
   connectionChecks: Array<ConnectionCheckResult>;
   currentUser: User;
   currentUserApplicationAuthorizations: Array<ApplicationAuthorization>;
@@ -6657,7 +7056,6 @@ export type Query = {
   getAutoCompleteAddress: Array<AutocompleteResult>;
   getAvailablePackages: Scalars['JSON']['output'];
   getConnectedImapSmtpCaldavAccount: ConnectedImapSmtpCaldavAccount;
-  getEmailingDomains: Array<EmailingDomain>;
   getInviteSuggestions: Array<InviteSuggestion>;
   getJobs: Array<JobStatus>;
   getLogicFunctionSourceCode?: Maybe<Scalars['String']['output']>;
@@ -6698,10 +7096,17 @@ export type Query = {
   inboxAttention: InboxAttention;
   isApplicationStopped: Scalars['Boolean']['output'];
   lineChartData: LineChartData;
+  linkedinChannels: Array<LinkedInChannel>;
+  linkedinLoginSessionState: LinkedInLoginSession;
   /** @deprecated Use billingPlans instead. */
   listPlans: Array<BillingPlan>;
   mcpServer?: Maybe<McpServer>;
   mcpServers: Array<McpServer>;
+  messageCampaignActivity: Array<CampaignActivityEvent>;
+  messageCampaignEnrollments: Array<CampaignEnrollmentItem>;
+  messageCampaignLaunchCheck: CampaignLaunchCheck;
+  messageCampaignOverview: CampaignOverview;
+  messageCampaignStepMetrics: Array<CampaignStepMetrics>;
   messageSuppressions: MessageSuppressionList;
   metadataSharing: MetadataSharingDto;
   metadataTranslations: Array<MetadataTranslation>;
@@ -6720,14 +7125,13 @@ export type Query = {
   objects: ObjectConnection;
   onlineWorkspaceMemberIds: Array<Scalars['UUID']['output']>;
   pieChartData: PieChartData;
-  previewMessageCampaignAudience: CampaignAudiencePreviewDto;
-  previewMessageCampaignSend: PreviewMessageCampaignSendOutputDto;
   publicMarketplaceAppDetail: MarketplaceAppDetail;
   publicMarketplaceApps: Array<MarketplaceApp>;
   recordPermissions: Array<RecordPermissionsResult>;
   recordSharing: RecordSharingDto;
   relatedRecordPaths: Array<RelatedRecordPath>;
   rolesBypassingChannelVisibility: RolesBypassingChannelVisibility;
+  simulateCommunicationRotationGroup: CommunicationRotationSimulation;
   skill?: Maybe<Skill>;
   skills: Array<Skill>;
   timelineActivityTypes: Array<TimelineActivityType>;
@@ -6879,6 +7283,27 @@ export type QueryCheckWorkspaceSubdomainAvailabilityArgs = {
 
 export type QueryCommandMenuItemArgs = {
   id: Scalars['UUID']['input'];
+};
+
+
+export type QueryCommunicationRotationGroupArgs = {
+  id: Scalars['UUID']['input'];
+};
+
+
+export type QueryCommunicationRotationGroupStatsArgs = {
+  days?: InputMaybe<Scalars['Int']['input']>;
+  id: Scalars['UUID']['input'];
+};
+
+
+export type QueryCommunicationRotationGroupUsagesArgs = {
+  id: Scalars['UUID']['input'];
+};
+
+
+export type QueryCommunicationRotationGroupsArgs = {
+  channelKind?: InputMaybe<CommunicationChannelKind>;
 };
 
 
@@ -7198,8 +7623,41 @@ export type QueryLineChartDataArgs = {
 };
 
 
+export type QueryLinkedinLoginSessionStateArgs = {
+  sessionId: Scalars['String']['input'];
+};
+
+
 export type QueryMcpServerArgs = {
   id: Scalars['UUID']['input'];
+};
+
+
+export type QueryMessageCampaignActivityArgs = {
+  campaignId: Scalars['UUID']['input'];
+};
+
+
+export type QueryMessageCampaignEnrollmentsArgs = {
+  campaignId: Scalars['UUID']['input'];
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  status?: InputMaybe<Scalars['String']['input']>;
+  stepId?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type QueryMessageCampaignLaunchCheckArgs = {
+  campaignId: Scalars['UUID']['input'];
+};
+
+
+export type QueryMessageCampaignOverviewArgs = {
+  campaignId: Scalars['UUID']['input'];
+};
+
+
+export type QueryMessageCampaignStepMetricsArgs = {
+  campaignId: Scalars['UUID']['input'];
 };
 
 
@@ -7259,16 +7717,6 @@ export type QueryPieChartDataArgs = {
 };
 
 
-export type QueryPreviewMessageCampaignAudienceArgs = {
-  input: PreviewMessageCampaignAudienceInput;
-};
-
-
-export type QueryPreviewMessageCampaignSendArgs = {
-  input: PreviewMessageCampaignSendInput;
-};
-
-
 export type QueryPublicMarketplaceAppDetailArgs = {
   universalIdentifier: Scalars['String']['input'];
 };
@@ -7281,6 +7729,13 @@ export type QueryRecordPermissionsArgs = {
 
 export type QueryRecordSharingArgs = {
   target: RecordTargetInput;
+};
+
+
+export type QuerySimulateCommunicationRotationGroupArgs = {
+  count?: InputMaybe<Scalars['Int']['input']>;
+  id: Scalars['UUID']['input'];
+  recipientEmail?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -7530,6 +7985,17 @@ export type RotateClientSecret = {
   clientSecret: Scalars['String']['output'];
 };
 
+export type RotationGroupMemberInput = {
+  dailySendCapOverride?: InputMaybe<Scalars['Int']['input']>;
+  isEnabled?: InputMaybe<Scalars['Boolean']['input']>;
+  messageChannelId: Scalars['UUID']['input'];
+  position?: InputMaybe<Scalars['Int']['input']>;
+  warmupEnabled?: InputMaybe<Scalars['Boolean']['input']>;
+  warmupIncrement?: InputMaybe<Scalars['Int']['input']>;
+  warmupIntervalDays?: InputMaybe<Scalars['Int']['input']>;
+  warmupStartCap?: InputMaybe<Scalars['Int']['input']>;
+};
+
 export type RowLevelPermissionPredicate = {
   __typename?: 'RowLevelPermissionPredicate';
   fieldMetadataId: Scalars['String']['output'];
@@ -7722,6 +8188,12 @@ export enum SsoIdentityProviderStatus {
   Inactive = 'Inactive'
 }
 
+export type SaveMessageCampaignSequenceInput = {
+  campaignId: Scalars['UUID']['input'];
+  sendingSchedule?: InputMaybe<Scalars['JSON']['input']>;
+  sequenceDefinition?: InputMaybe<Scalars['JSON']['input']>;
+};
+
 export type SdkClientChecksums = {
   __typename?: 'SdkClientChecksums';
   core?: Maybe<Scalars['String']['output']>;
@@ -7807,11 +8279,6 @@ export type SendEmailTargetRecordInput = {
   recordId: Scalars['UUID']['input'];
 };
 
-export type SendEmailViaDomainOutput = {
-  __typename?: 'SendEmailViaDomainOutput';
-  messageId: Scalars['String']['output'];
-};
-
 export type SendInboxMessageInput = {
   idempotencyKey: Scalars['String']['input'];
   inboxChannelUniversalIdentifier?: InputMaybe<Scalars['UUID']['input']>;
@@ -7835,24 +8302,32 @@ export type SendInvitations = {
   success: Scalars['Boolean']['output'];
 };
 
-export type SendMessageCampaignInput = {
-  campaignId: Scalars['String']['input'];
-  scheduledAt?: InputMaybe<Scalars['DateTime']['input']>;
+export type SendLinkedInConnectionRequestInput = {
+  linkedInUrl?: InputMaybe<Scalars['String']['input']>;
+  messageChannelId: Scalars['UUID']['input'];
+  note?: InputMaybe<Scalars['String']['input']>;
+  personId?: InputMaybe<Scalars['UUID']['input']>;
 };
 
-export type SendMessageCampaignOutputDto = {
-  __typename?: 'SendMessageCampaignOutputDTO';
-  audience: CampaignAudiencePreviewDto;
-  campaignId: Scalars['String']['output'];
-  queuedCount: Scalars['Int']['output'];
+export type SendLinkedInConnectionRequestOutput = {
+  __typename?: 'SendLinkedInConnectionRequestOutput';
+  recipientLinkedInUrl: Scalars['String']['output'];
+  recipientName: Scalars['String']['output'];
+  scheduledDelaySeconds: Scalars['Int']['output'];
+  status: Scalars['String']['output'];
 };
 
-export type SendMessageCampaignTestInput = {
-  body: Scalars['String']['input'];
-  fromAddress: Scalars['String']['input'];
-  subject: Scalars['String']['input'];
+export type SendMessageCampaignStepTestInput = {
+  body?: InputMaybe<Scalars['String']['input']>;
+  campaignId: Scalars['UUID']['input'];
+  stepId: Scalars['String']['input'];
+  subject?: InputMaybe<Scalars['String']['input']>;
   toAddress: Scalars['String']['input'];
-  unsubscribeTopicId?: InputMaybe<Scalars['String']['input']>;
+};
+
+export type SendMessageCampaignStepTestOutput = {
+  __typename?: 'SendMessageCampaignStepTestOutput';
+  success: Scalars['Boolean']['output'];
 };
 
 export type Sentry = {
@@ -7871,6 +8346,17 @@ export type SetAppKeyValueInput = {
 
 export type SetInboxAttentionPreferencesInput = {
   preferences: Array<InboxPreferenceInput>;
+};
+
+export type SetMessageCampaignEnrollmentModeInput = {
+  campaignId: Scalars['UUID']['input'];
+  enrollmentMode: Scalars['String']['input'];
+};
+
+export type SetMessageCampaignEnrollmentModeOutput = {
+  __typename?: 'SetMessageCampaignEnrollmentModeOutput';
+  campaignId: Scalars['UUID']['output'];
+  enrollmentMode: Scalars['String']['output'];
 };
 
 export enum SettingsFormAiFormType {
@@ -7985,10 +8471,33 @@ export type StartAppChannelConversationInput = {
   text: Scalars['String']['input'];
 };
 
+export type StartLinkedInLoginSessionInput = {
+  activeHoursEnabled?: InputMaybe<Scalars['Boolean']['input']>;
+  activeHoursEnd?: InputMaybe<Scalars['Int']['input']>;
+  activeHoursStart?: InputMaybe<Scalars['Int']['input']>;
+  clearProxy?: InputMaybe<Scalars['Boolean']['input']>;
+  dailyNewConversationLimit?: InputMaybe<Scalars['Int']['input']>;
+  dailySendLimit?: InputMaybe<Scalars['Int']['input']>;
+  displayName?: InputMaybe<Scalars['String']['input']>;
+  emailOrPhone: Scalars['String']['input'];
+  existingChannelId?: InputMaybe<Scalars['UUID']['input']>;
+  hourlySendLimit?: InputMaybe<Scalars['Int']['input']>;
+  isWarmupEnabled?: InputMaybe<Scalars['Boolean']['input']>;
+  password: Scalars['String']['input'];
+  pollIntervalMinutes?: InputMaybe<Scalars['Int']['input']>;
+  proxyUrl?: InputMaybe<Scalars['String']['input']>;
+  timezone?: InputMaybe<Scalars['String']['input']>;
+  userAgent?: InputMaybe<Scalars['String']['input']>;
+};
+
 export type StartWorkspaceSetupChatResult = {
   __typename?: 'StartWorkspaceSetupChatResult';
   outcome: WorkspaceSetupChatOutcome;
   thread?: Maybe<AgentChatThread>;
+};
+
+export type StopCampaignEnrollmentInput = {
+  enrollmentId: Scalars['UUID']['input'];
 };
 
 export type StopGenerateInput = {
@@ -8006,6 +8515,11 @@ export type SubdomainAvailabilityDto = {
   isValid: Scalars['Boolean']['output'];
   suggestedSubdomain: Scalars['String']['output'];
   suggestedSubdomains: Array<Scalars['String']['output']>;
+};
+
+export type SubmitLinkedInLoginVerificationCodeInput = {
+  code: Scalars['String']['input'];
+  sessionId: Scalars['String']['input'];
 };
 
 export type Subscription = {
@@ -8093,6 +8607,15 @@ export enum TabPresenceStatus {
 export type TasksConfiguration = {
   __typename?: 'TasksConfiguration';
   configurationType: WidgetConfigurationType;
+};
+
+export type TestLinkedInProxyResult = {
+  __typename?: 'TestLinkedInProxyResult';
+  country?: Maybe<Scalars['String']['output']>;
+  errorMessage?: Maybe<Scalars['String']['output']>;
+  ip?: Maybe<Scalars['String']['output']>;
+  ok: Scalars['Boolean']['output'];
+  proxyHostDisplay?: Maybe<Scalars['String']['output']>;
 };
 
 export type TimelineActivityType = {
@@ -8265,12 +8788,6 @@ export type UuidFilterComparison = {
   notLike?: InputMaybe<Scalars['UUID']['input']>;
 };
 
-export enum UnsubscribeHostnameStatus {
-  ACTIVE = 'ACTIVE',
-  FAILED = 'FAILED',
-  PENDING = 'PENDING'
-}
-
 export type UnsubscribeTopic = {
   __typename?: 'UnsubscribeTopic';
   createdAt: Scalars['DateTime']['output'];
@@ -8382,6 +8899,22 @@ export type UpdateCommandMenuItemInput = {
   shortLabel?: InputMaybe<Scalars['String']['input']>;
 };
 
+export type UpdateCommunicationRotationGroupInput = {
+  autoAddNewChannels?: InputMaybe<Scalars['Boolean']['input']>;
+  bounceRateQuarantineThreshold?: InputMaybe<Scalars['Int']['input']>;
+  description?: InputMaybe<Scalars['String']['input']>;
+  espMatchingEnabled?: InputMaybe<Scalars['Boolean']['input']>;
+  failoverEnabled?: InputMaybe<Scalars['Boolean']['input']>;
+  id: Scalars['UUID']['input'];
+  isActive?: InputMaybe<Scalars['Boolean']['input']>;
+  members?: InputMaybe<Array<RotationGroupMemberInput>>;
+  name?: InputMaybe<Scalars['String']['input']>;
+  quarantineMinSampleSize?: InputMaybe<Scalars['Int']['input']>;
+  stickyPerRecipient?: InputMaybe<Scalars['Boolean']['input']>;
+  stickyScope?: InputMaybe<CommunicationRotationStickyScope>;
+  strategy?: InputMaybe<CommunicationRotationStrategy>;
+};
+
 export type UpdateEmailGroupChannelInput = {
   connectionParameters?: InputMaybe<EmailAccountConnectionParameters>;
   displayName?: InputMaybe<Scalars['String']['input']>;
@@ -8440,6 +8973,27 @@ export type UpdateInboxNotificationSettingsInput = {
 export type UpdateLabPublicFeatureFlagInput = {
   publicFeatureFlag: Scalars['String']['input'];
   value: Scalars['Boolean']['input'];
+};
+
+export type UpdateLinkedInChannelInput = {
+  activeHoursEnabled?: InputMaybe<Scalars['Boolean']['input']>;
+  activeHoursEnd?: InputMaybe<Scalars['Int']['input']>;
+  activeHoursStart?: InputMaybe<Scalars['Int']['input']>;
+  clearProxy?: InputMaybe<Scalars['Boolean']['input']>;
+  dailyNewConversationLimit?: InputMaybe<Scalars['Int']['input']>;
+  dailySendLimit?: InputMaybe<Scalars['Int']['input']>;
+  displayName?: InputMaybe<Scalars['String']['input']>;
+  hourlySendLimit?: InputMaybe<Scalars['Int']['input']>;
+  id: Scalars['UUID']['input'];
+  isContactAutoCreationEnabled?: InputMaybe<Scalars['Boolean']['input']>;
+  isSyncEnabled?: InputMaybe<Scalars['Boolean']['input']>;
+  isWarmupEnabled?: InputMaybe<Scalars['Boolean']['input']>;
+  jsessionId?: InputMaybe<Scalars['String']['input']>;
+  liAt?: InputMaybe<Scalars['String']['input']>;
+  pollIntervalMinutes?: InputMaybe<Scalars['Int']['input']>;
+  proxyUrl?: InputMaybe<Scalars['String']['input']>;
+  timezone?: InputMaybe<Scalars['String']['input']>;
+  userAgent?: InputMaybe<Scalars['String']['input']>;
 };
 
 export type UpdateLogicFunctionFromSourceInput = {
@@ -9291,15 +9845,6 @@ export type ValidationRule = {
   message: Scalars['String']['output'];
   name: Scalars['String']['output'];
   objectMetadataId: Scalars['UUID']['output'];
-};
-
-export type VerificationRecord = {
-  __typename?: 'VerificationRecord';
-  key: Scalars['String']['output'];
-  priority?: Maybe<Scalars['Float']['output']>;
-  status?: Maybe<Scalars['String']['output']>;
-  type: Scalars['String']['output'];
-  value: Scalars['String']['output'];
 };
 
 export type VerifyEmailAndGetLoginToken = {

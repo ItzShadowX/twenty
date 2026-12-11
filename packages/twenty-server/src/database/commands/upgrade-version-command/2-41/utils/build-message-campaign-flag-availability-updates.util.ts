@@ -6,6 +6,7 @@ import {
 import { STANDARD_OBJECTS } from 'twenty-shared/metadata';
 import { isDefined } from 'twenty-shared/utils';
 
+import { LEGACY_MESSAGE_CAMPAIGN_COMMAND_MENU_ITEMS } from 'src/database/commands/upgrade-version-command/utils/legacy-message-campaign-command-menu-items.constant';
 import { type FlatCommandMenuItem } from 'src/engine/metadata-modules/flat-command-menu-item/types/flat-command-menu-item.type';
 import { STANDARD_COMMAND_MENU_ITEMS } from 'src/engine/workspace-manager/twenty-standard-application/constants/standard-command-menu-item.constant';
 
@@ -16,9 +17,12 @@ const NEXT_FLAG_EXPRESSION = 'featureFlags.IS_MESSAGE_CAMPAIGN_ENABLED';
 const MESSAGE_CAMPAIGN_COMMAND_MENU_ITEM_UNIVERSAL_IDENTIFIERS = [
   STANDARD_COMMAND_MENU_ITEMS.composeCampaign.universalIdentifier,
   STANDARD_COMMAND_MENU_ITEMS.composeCampaignPinned.universalIdentifier,
-  STANDARD_COMMAND_MENU_ITEMS.sendMessageCampaign.universalIdentifier,
-  STANDARD_COMMAND_MENU_ITEMS.sendMessageCampaignTest.universalIdentifier,
-  STANDARD_COMMAND_MENU_ITEMS.cancelMessageCampaign.universalIdentifier,
+  LEGACY_MESSAGE_CAMPAIGN_COMMAND_MENU_ITEMS.sendMessageCampaign
+    .universalIdentifier,
+  LEGACY_MESSAGE_CAMPAIGN_COMMAND_MENU_ITEMS.sendMessageCampaignTest
+    .universalIdentifier,
+  LEGACY_MESSAGE_CAMPAIGN_COMMAND_MENU_ITEMS.cancelMessageCampaign
+    .universalIdentifier,
   STANDARD_COMMAND_MENU_ITEMS.duplicateMessageCampaign.universalIdentifier,
   STANDARD_COMMAND_MENU_ITEMS.duplicateMessageList.universalIdentifier,
   ...[

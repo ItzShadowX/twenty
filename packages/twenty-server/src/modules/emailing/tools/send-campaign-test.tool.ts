@@ -2,17 +2,22 @@ import { ToolCategory } from 'twenty-shared/ai';
 import { isDefined } from 'twenty-shared/utils';
 import { z } from 'zod';
 
-import { EmailGroupAccessService } from 'src/engine/core-modules/emailing-domain/services/email-group-access.service';
 import { DefineTool } from 'src/engine/core-modules/tool-provider/decorators/define-tool.decorator';
 import { BaseTool } from 'src/engine/core-modules/tool-provider/interfaces/base-tool.interface';
 import { type ToolExecuteArgs } from 'src/engine/core-modules/tool-provider/types/tool-execute-args.type';
 import { type ToolOutput } from 'src/engine/core-modules/tool/types/tool-output.type';
 import { MESSAGE_CAMPAIGN_WRITE_ACCESS_POLICY } from 'src/modules/emailing/constants/message-campaign-write-access-policy.constant';
 import { SEND_CAMPAIGN_TEST_TOOL_NAME } from 'src/modules/emailing/constants/send-campaign-test-tool-name.constant';
-import { MessageCampaignService } from 'src/modules/emailing/services/message-campaign.service';
+import { CampaignStepTestSendService } from 'src/modules/emailing/sequence/services/campaign-step-test-send.service';
 
 const sendCampaignTestInputSchema = z.object({
   campaignId: z.uuid().describe('The UUID of the messageCampaign record.'),
+  stepId: z
+    .string()
+    .min(1)
+    .describe(
+      'The id of a SEND_EMAIL step in the campaign sequence, from get_campaign_sequence.',
+    ),
   toAddress: z
     .email()
     .describe('The single address that receives the test email.'),
@@ -23,7 +28,7 @@ const sendCampaignTestInputSchema = z.object({
   category: ToolCategory.ACTION,
   accessPolicy: MESSAGE_CAMPAIGN_WRITE_ACCESS_POLICY,
   description:
-    'Send one test email of a saved campaign to a single address, from the campaign sender. ' +
+    'Send one test of an email step of a campaign sequence to a single address, from the sender that step would use. ' +
     'Variables render with empty values or their fallbacks, since the test is not tied to a person. ' +
     'The campaign status and statistics are not changed. Limited to a few test sends per workspace per day.',
 })
@@ -33,14 +38,13 @@ export class SendCampaignTestTool extends BaseTool<
   readonly inputSchema = sendCampaignTestInputSchema;
 
   constructor(
-    private readonly messageCampaignService: MessageCampaignService,
-    private readonly emailGroupAccessService: EmailGroupAccessService,
+    private readonly campaignStepTestSendService: CampaignStepTestSendService,
   ) {
     super();
   }
 
   async execute({
-    input: { campaignId, toAddress },
+    input: { campaignId, stepId, toAddress },
     context: { workspaceId, userWorkspaceId },
   }: ToolExecuteArgs<typeof sendCampaignTestInputSchema>): Promise<ToolOutput> {
     if (!isDefined(userWorkspaceId)) {
@@ -51,12 +55,11 @@ export class SendCampaignTestTool extends BaseTool<
       };
     }
 
-    this.emailGroupAccessService.validateEmailGroupAccessOrThrow();
-
-    const { messageId } = await this.messageCampaignService.sendCampaignTest({
+    const { messageId } = await this.campaignStepTestSendService.sendStepTest({
       workspaceId,
       userWorkspaceId,
       campaignId,
+      stepId,
       toAddress,
     });
 

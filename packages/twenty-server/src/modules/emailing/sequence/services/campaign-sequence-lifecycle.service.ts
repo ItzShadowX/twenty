@@ -9,6 +9,7 @@ import {
 import { msg } from '@lingui/core/macro';
 import { isNonEmptyString } from '@sniptt/guards';
 import {
+  type CampaignEnrollmentMode,
   type CampaignEnrollmentStarter,
   type CampaignEnrollmentStatus,
   type CampaignExitConditions,
@@ -37,6 +38,7 @@ import {
   validateCampaignSequence,
 } from 'twenty-shared/utils';
 import { WorkflowActionType } from 'twenty-shared/workflow';
+import chunk from 'lodash.chunk';
 import { In } from 'typeorm';
 import { v4 as uuidv4, v5 as uuidv5 } from 'uuid';
 
@@ -115,6 +117,8 @@ const mergeCampaignSendingSchedule = (
     ...(isDefined(patch.openTrackingPolicy) ? patch.openTrackingPolicy : {}),
   },
 });
+
+const ENROLLMENT_INSERT_CHUNK_SIZE = 500;
 
 const buildCampaignNotReadyException = (reason: string) =>
   new EmailingDomainException(
@@ -257,7 +261,6 @@ export class CampaignSequenceLifecycleService {
         );
 
       await campaignRepo.update(campaign.id, {
-        mode: 'SEQUENCE',
         coreWorkflowId: created.coreWorkflow.id,
         sequenceDefinition: initialSequence,
         sendingSchedule:
@@ -537,7 +540,6 @@ export class CampaignSequenceLifecycleService {
             : null;
 
           await campaignRepo.update(campaign.id, {
-            mode: 'SEQUENCE',
             ...(isDefined(workflowRef)
               ? { coreWorkflowId: workflowRef.coreWorkflowId }
               : {}),
@@ -584,7 +586,6 @@ export class CampaignSequenceLifecycleService {
     campaignId: string;
     name: string;
     status: MessageCampaignStatus;
-    mode: 'SEQUENCE';
     listId: string | null;
     coreWorkflowId: string;
     coreWorkflowVersionId: string;
@@ -683,7 +684,6 @@ export class CampaignSequenceLifecycleService {
             id: createdCampaignId,
             name: campaignName,
             status: MessageCampaignStatus.DRAFT,
-            mode: 'SEQUENCE',
             listId: listId ?? null,
             coreWorkflowId: workflowRef.coreWorkflowId,
             sequenceDefinition: initialSequence,
@@ -695,7 +695,6 @@ export class CampaignSequenceLifecycleService {
             campaignId: createdCampaignId,
             name: campaignName,
             status: MessageCampaignStatus.DRAFT,
-            mode: 'SEQUENCE' as const,
             listId: listId ?? null,
             coreWorkflowId: workflowRef.coreWorkflowId,
             coreWorkflowVersionId: workflowRef.coreWorkflowVersionId,
@@ -784,7 +783,6 @@ export class CampaignSequenceLifecycleService {
             : (existing.sequenceVersionNumber ?? 1);
 
         await campaignRepo.update(existing.id, {
-          mode: 'SEQUENCE',
           name: nextName,
           listId: nextListId,
           coreWorkflowId: workflowRef.coreWorkflowId,
@@ -804,7 +802,6 @@ export class CampaignSequenceLifecycleService {
           campaignId: existing.id,
           name: nextName,
           status: existing.status as MessageCampaignStatus,
-          mode: 'SEQUENCE' as const,
           listId: nextListId ?? null,
           coreWorkflowId: workflowRef.coreWorkflowId,
           coreWorkflowVersionId: workflowRef.coreWorkflowVersionId,
@@ -847,7 +844,6 @@ export class CampaignSequenceLifecycleService {
     id: string;
     name: string;
     status: MessageCampaignStatus;
-    mode: string;
     listId: string | null;
     listName: string | null;
     coreWorkflowId: string | null;
@@ -888,7 +884,6 @@ export class CampaignSequenceLifecycleService {
           id: campaign.id,
           name: campaign.name,
           status: campaign.status as MessageCampaignStatus,
-          mode: campaign.mode,
           listId: campaign.listId ?? null,
           listName: campaign.list?.name ?? null,
           coreWorkflowId: campaign.coreWorkflowId ?? null,
@@ -1128,7 +1123,6 @@ export class CampaignSequenceLifecycleService {
         : MessageCampaignStatus.ACTIVE;
 
       await campaignRepo.update(campaign.id, {
-        mode: 'SEQUENCE',
         status: nextStatus,
         sequenceDefinition: sequence,
         publishedSequenceDefinition: sequence,
@@ -1146,6 +1140,7 @@ export class CampaignSequenceLifecycleService {
           workspaceId,
           campaignId: campaign.id,
           userWorkspaceId,
+          reason: 'LAUNCH',
         },
         {
           isWorkspaceJob: true,
@@ -1270,7 +1265,10 @@ export class CampaignSequenceLifecycleService {
 
     if (!isDefined(campaign.listId)) {
       issues.unshift('Select an audience list before launching the campaign');
-    } else if (recipientCount === 0) {
+    } else if (
+      recipientCount === 0 &&
+      campaign.enrollmentMode !== 'CONTINUOUS'
+    ) {
       issues.unshift('Selected audience list has no recipients');
     }
 
@@ -1281,6 +1279,7 @@ export class CampaignSequenceLifecycleService {
     data: MaterializeCampaignEnrollmentsJobData,
   ): Promise<void> {
     const authContext = buildSystemAuthContext(data.workspaceId);
+    const isListSync = data.reason === 'LIST_SYNC';
 
     await this.workspaceOrmManager.executeInWorkspaceContext(async () => {
       const campaignRepo =
@@ -1293,7 +1292,14 @@ export class CampaignSequenceLifecycleService {
         return;
       }
 
-      if (
+      if (isListSync) {
+        if (
+          campaign.status !== MessageCampaignStatus.ACTIVE ||
+          campaign.enrollmentMode !== 'CONTINUOUS'
+        ) {
+          return;
+        }
+      } else if (
         campaign.status !== MessageCampaignStatus.ACTIVE &&
         campaign.status !== MessageCampaignStatus.SCHEDULED
       ) {
@@ -1322,61 +1328,69 @@ export class CampaignSequenceLifecycleService {
         return;
       }
 
-      const members = await this.workspaceOrmManager
-        .getRepositoryWithoutPermissionChecks(MessageListMemberWorkspaceEntity)
-        .find({
-          where: { listId: campaign.listId },
-          select: ['personId'],
-        });
-
-      const uniquePersonIds = [
-        ...new Set(members.map((member) => member.personId).filter(isDefined)),
-      ];
-
-      if (uniquePersonIds.length === 0) {
-        return;
-      }
-
       const enrollmentRepo =
         this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(
           CampaignEnrollmentWorkspaceEntity,
           { shouldSkipEventEmission: true },
         );
 
-      const now = new Date();
-      let createdEnrollmentCount = 0;
-      const startedBy = await this.findStarter({
-        workspaceId: data.workspaceId,
-        userWorkspaceId: data.userWorkspaceId,
-      });
-
-      for (const personId of uniquePersonIds) {
-        const enrollmentId = uuidv5(
-          `${campaign.id}:${personId}`,
-          CAMPAIGN_ENROLLMENT_ID_NAMESPACE,
-        );
-
-        const exists = await enrollmentRepo.existsBy({ id: enrollmentId });
-
-        if (exists) {
-          continue;
-        }
-
-        await enrollmentRepo.insert({
-          id: enrollmentId,
-          campaignId: campaign.id,
-          personId,
-          sequenceVersionNumber: campaign.sequenceVersionNumber ?? 1,
-          status: 'ENROLLED',
-          currentStepId: sequence.entryStepId,
-          currentStepPhase: null,
-          nextExecutionAt: now,
-          enrolledAt: now,
-          context: { stepThreads: {}, startedBy },
-          stepHistory: [],
+      const members = await this.workspaceOrmManager
+        .getRepositoryWithoutPermissionChecks(MessageListMemberWorkspaceEntity)
+        .find({
+          where: { listId: campaign.listId },
+          select: ['personId'],
         });
+      const existingEnrollments = await enrollmentRepo.find({
+        where: { campaignId: campaign.id },
+        select: ['personId'],
+      });
+      const enrolledPersonIds = new Set(
+        existingEnrollments.map((enrollment) => enrollment.personId),
+      );
+      const personIdsToEnroll = [
+        ...new Set(members.map((member) => member.personId).filter(isDefined)),
+      ].filter((personId) => !enrolledPersonIds.has(personId));
 
-        createdEnrollmentCount++;
+      if (personIdsToEnroll.length > 0) {
+        // Later joiners are credited to whoever launched the campaign.
+        const startedBy = isDefined(data.userWorkspaceId)
+          ? await this.findStarter({
+              workspaceId: data.workspaceId,
+              userWorkspaceId: data.userWorkspaceId,
+            })
+          : ((
+              await enrollmentRepo.findOne({
+                where: { campaignId: campaign.id },
+                select: ['context'],
+                order: { enrolledAt: 'ASC' },
+              })
+            )?.context?.startedBy ?? null);
+        const now = new Date();
+
+        for (const personIdChunk of chunk(
+          personIdsToEnroll,
+          ENROLLMENT_INSERT_CHUNK_SIZE,
+        )) {
+          await enrollmentRepo.insert(
+            personIdChunk.map((personId) => ({
+              id: uuidv5(
+                `${campaign.id}:${personId}`,
+                CAMPAIGN_ENROLLMENT_ID_NAMESPACE,
+              ),
+              campaignId: campaign.id,
+              personId,
+              sequenceVersionNumber: campaign.sequenceVersionNumber ?? 1,
+              status: 'ENROLLED' as const,
+              currentStepId: sequence.entryStepId,
+              currentStepPhase: null,
+              nextExecutionAt: now,
+              enrolledAt: now,
+              context: { stepThreads: {}, startedBy },
+              stepHistory: [],
+            })),
+            { onConflictDoNothing: true },
+          );
+        }
       }
 
       // The campaign can be canceled or paused while a large list is enrolled.
@@ -1417,8 +1431,158 @@ export class CampaignSequenceLifecycleService {
       }
 
       this.logger.log(
-        `Materialized ${createdEnrollmentCount} enrollment(s) for sequence campaign ${campaign.id}`,
+        `Enrolled ${personIdsToEnroll.length} new person(s) in sequence campaign ${campaign.id}`,
       );
+    }, authContext);
+  }
+
+  async setEnrollmentMode({
+    workspaceId,
+    campaignId,
+    enrollmentMode,
+  }: {
+    workspaceId: string;
+    campaignId: string;
+    enrollmentMode: CampaignEnrollmentMode;
+  }): Promise<{ campaignId: string; enrollmentMode: CampaignEnrollmentMode }> {
+    const authContext = buildSystemAuthContext(workspaceId);
+
+    return this.workspaceOrmManager.executeInWorkspaceContext(async () => {
+      const campaignRepo =
+        this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(
+          MessageCampaignWorkspaceEntity,
+        );
+      const campaign = await campaignRepo.findOneBy({ id: campaignId });
+
+      if (!isDefined(campaign)) {
+        throw new EmailingDomainException(
+          `Campaign ${campaignId} not found`,
+          EmailingDomainExceptionCode.MESSAGE_CAMPAIGN_NOT_FOUND,
+        );
+      }
+
+      const editableStatuses: string[] = [
+        MessageCampaignStatus.DRAFT,
+        MessageCampaignStatus.SCHEDULED,
+        MessageCampaignStatus.ACTIVE,
+        MessageCampaignStatus.PAUSED,
+      ];
+
+      if (!editableStatuses.includes(campaign.status)) {
+        throw new EmailingDomainException(
+          `Enrollment cannot change for campaign ${campaignId} in status ${campaign.status}`,
+          EmailingDomainExceptionCode.MESSAGE_CAMPAIGN_NOT_SENDABLE,
+        );
+      }
+
+      if (campaign.enrollmentMode !== enrollmentMode) {
+        await campaignRepo.update(campaign.id, { enrollmentMode });
+      }
+
+      if (campaign.status === MessageCampaignStatus.ACTIVE) {
+        if (enrollmentMode === 'CONTINUOUS') {
+          await this.enrollmentQueueService.queueListEnrollmentSync({
+            workspaceId,
+            campaignId: campaign.id,
+          });
+        } else {
+          // Closes the campaign now if everyone already finished.
+          await this.executionService.refreshCampaignProgress({
+            workspaceId,
+            campaignId: campaign.id,
+          });
+        }
+      }
+
+      return { campaignId: campaign.id, enrollmentMode };
+    }, authContext);
+  }
+
+  async stopEnrollmentsRemovedFromList({
+    workspaceId,
+    removedMembers,
+  }: {
+    workspaceId: string;
+    removedMembers: { listId: string; personId: string }[];
+  }): Promise<void> {
+    const authContext = buildSystemAuthContext(workspaceId);
+
+    await this.workspaceOrmManager.executeInWorkspaceContext(async () => {
+      const listIds = [
+        ...new Set(removedMembers.map((member) => member.listId)),
+      ];
+      const campaigns = await this.workspaceOrmManager
+        .getRepositoryWithoutPermissionChecks(MessageCampaignWorkspaceEntity)
+        .find({
+          where: {
+            listId: In(listIds),
+            status: In([
+              MessageCampaignStatus.ACTIVE,
+              MessageCampaignStatus.PAUSED,
+            ]),
+          },
+          select: ['id', 'listId'],
+        });
+
+      if (campaigns.length === 0) {
+        return;
+      }
+
+      const enrollmentRepo =
+        this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(
+          CampaignEnrollmentWorkspaceEntity,
+          { shouldSkipEventEmission: true },
+        );
+      const memberRepo =
+        this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(
+          MessageListMemberWorkspaceEntity,
+        );
+
+      for (const campaign of campaigns) {
+        const removedPersonIds = removedMembers
+          .filter((member) => member.listId === campaign.listId)
+          .map((member) => member.personId);
+
+        // The person may have been added back since the event fired.
+        const stillListedPersonIds = new Set(
+          (
+            await memberRepo.find({
+              where: {
+                listId: campaign.listId ?? undefined,
+                personId: In(removedPersonIds),
+              },
+              select: ['personId'],
+            })
+          ).map((member) => member.personId),
+        );
+        const enrollments = await enrollmentRepo.find({
+          where: {
+            campaignId: campaign.id,
+            personId: In(
+              removedPersonIds.filter(
+                (personId) => !stillListedPersonIds.has(personId),
+              ),
+            ),
+            status: In(NON_TERMINAL_CAMPAIGN_ENROLLMENT_STATUSES),
+          },
+          select: ['id'],
+        });
+
+        for (const { id } of enrollments) {
+          await this.cancelEnrollment({
+            workspaceId,
+            enrollmentId: id,
+            exitReason: 'REMOVED_FROM_LIST',
+          });
+        }
+
+        if (enrollments.length > 0) {
+          await this.executionService.refreshCampaignProgress({
+            workspaceId,
+            campaignId: campaign.id,
+          });
+        }
+      }
     }, authContext);
   }
 
@@ -1634,6 +1798,13 @@ export class CampaignSequenceLifecycleService {
         });
       }
 
+      if (campaign.enrollmentMode === 'CONTINUOUS') {
+        await this.enrollmentQueueService.queueListEnrollmentSync({
+          workspaceId,
+          campaignId: campaign.id,
+        });
+      }
+
       return {
         campaignId: campaign.id,
         status: MessageCampaignStatus.ACTIVE,
@@ -1767,7 +1938,7 @@ export class CampaignSequenceLifecycleService {
   }: {
     workspaceId: string;
     enrollmentId: string;
-    exitReason: 'CAMPAIGN_CANCELED' | 'MANUAL_STOP';
+    exitReason: 'CAMPAIGN_CANCELED' | 'MANUAL_STOP' | 'REMOVED_FROM_LIST';
   }): Promise<boolean> {
     const enrollmentRepo =
       this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(

@@ -372,8 +372,8 @@ export const SettingsWorkspaceLinkedInForm = ({
       {showProxySection ? (
         <Section.Root id={proxySectionId}>
           <Section.Header
-            title={t`Network & Proxy (Recommended)`}
-            description={t`Route login and messaging through a dedicated residential HTTP/HTTPS proxy matching your usual country so LinkedIn never sees your server's VPS IP.`}
+            title={t`Proxy (recommended)`}
+            description={t`Use a residential proxy in your usual country so LinkedIn doesn't see your server's IP`}
           />
           <StyledStack>
             {isEditing &&
@@ -443,7 +443,7 @@ export const SettingsWorkspaceLinkedInForm = ({
                       <SettingsTextInput
                         instanceId="linkedin-proxy-url"
                         dataTestId="linkedin-proxy-url-input"
-                        label={t`HTTP / HTTPS Proxy URL`}
+                        label={t`Proxy URL`}
                         type="password"
                         placeholder="http://username:password@proxy.example.com:8000"
                         value={value.proxyUrl}
@@ -538,15 +538,16 @@ export const SettingsWorkspaceLinkedInForm = ({
       {showGuardrailsSection ? (
         <Section.Root>
           <Section.Header
-            title={t`Safety Guardrails & Quotas`}
-            description={t`Enforces daily, hourly, and new-conversation caps, randomized 60–180s send delays, paced sync requests, exponential error backoff, and automatic pause on security checkpoints.`}
+            title={t`Sending limits`}
+            description={t`Keeps the account under LinkedIn's radar. Sync pauses on security checks.`}
           />
           <StyledStack>
             <StyledFieldsGrid>
               <StyledFieldGroup>
                 <SettingsTextInput
                   instanceId="linkedin-daily-send-limit"
-                  label={t`Daily total send limit (1–50)`}
+                  label={t`Messages per day`}
+                  hint={t`1 to 50`}
                   type="number"
                   value={value.dailySendLimit}
                   error={dailySendLimitError}
@@ -565,7 +566,8 @@ export const SettingsWorkspaceLinkedInForm = ({
               <StyledFieldGroup>
                 <SettingsTextInput
                   instanceId="linkedin-hourly-send-limit"
-                  label={t`Hourly send limit (1–15)`}
+                  label={t`Messages per hour`}
+                  hint={t`1 to 15`}
                   type="number"
                   value={value.hourlySendLimit}
                   error={hourlySendLimitError}
@@ -584,7 +586,8 @@ export const SettingsWorkspaceLinkedInForm = ({
               <StyledFieldGroup>
                 <SettingsTextInput
                   instanceId="linkedin-daily-new-conv-limit"
-                  label={t`Daily new conversations limit (1–25)`}
+                  label={t`New conversations per day`}
+                  hint={t`1 to 25`}
                   type="number"
                   value={value.dailyNewConversationLimit}
                   error={dailyNewConversationLimitError}
@@ -605,7 +608,8 @@ export const SettingsWorkspaceLinkedInForm = ({
               <StyledFieldGroup>
                 <SettingsTextInput
                   instanceId="linkedin-poll-interval"
-                  label={t`Active polling interval in min (5–60)`}
+                  label={t`Sync every (minutes)`}
+                  hint={t`5 to 60`}
                   type="number"
                   value={value.pollIntervalMinutes}
                   error={pollIntervalMinutesError}
@@ -627,8 +631,8 @@ export const SettingsWorkspaceLinkedInForm = ({
             <Card.Root>
               <SettingsOptionCardContentSwitch
                 Icon={IconShield}
-                title={t`New-account warm-up ramp`}
-                description={t`Gradually ramps newly connected accounts from 8 messages/day (days 1–3) to 15/day (days 4–7) before unlocking the full daily cap.`}
+                title={t`Warm up new accounts`}
+                description={t`Start at 8 a day and reach the full limit after a week`}
                 checked={value.isWarmupEnabled}
                 disabled={disabled}
                 onChange={(checked) => updateField('isWarmupEnabled', checked)}
@@ -636,8 +640,8 @@ export const SettingsWorkspaceLinkedInForm = ({
               />
               <SettingsOptionCardContentSwitch
                 Icon={IconClock}
-                title={t`Active hours polling schedule`}
-                description={t`Slows background polling to once per hour outside your business hours to cut unnecessary overnight traffic.`}
+                title={t`Business hours only`}
+                description={t`Sync hourly outside business hours`}
                 checked={value.activeHoursEnabled}
                 disabled={disabled}
                 onChange={(checked) =>
@@ -651,7 +655,8 @@ export const SettingsWorkspaceLinkedInForm = ({
                 <StyledFieldGroup>
                   <SettingsTextInput
                     instanceId="linkedin-active-hours-start"
-                    label={t`Start hour (0–23)`}
+                    label={t`Start hour`}
+                    hint={t`0 to 23`}
                     type="number"
                     value={value.activeHoursStart}
                     error={activeHoursStartError}
@@ -670,7 +675,8 @@ export const SettingsWorkspaceLinkedInForm = ({
                 <StyledFieldGroup>
                   <SettingsTextInput
                     instanceId="linkedin-active-hours-end"
-                    label={t`End hour (0–23)`}
+                    label={t`End hour`}
+                    hint={t`0 to 23`}
                     type="number"
                     value={value.activeHoursEnd}
                     error={activeHoursEndError}
@@ -689,7 +695,7 @@ export const SettingsWorkspaceLinkedInForm = ({
                 <StyledFieldGroup>
                   <SettingsTextInput
                     instanceId="linkedin-timezone"
-                    label={t`Timezone (IANA)`}
+                    label={t`Timezone`}
                     placeholder={doNotTranslate('America/New_York')}
                     value={value.timezone}
                     error={timezoneError}
@@ -711,7 +717,7 @@ export const SettingsWorkspaceLinkedInForm = ({
                 stroke={theme.icon.stroke.sm}
               />
               <span>
-                {t`Keep daily sends conservative (15–25/day), avoid running multiple LinkedIn tools on the same account, and use a dedicated residential proxy matching your normal region.`}
+                {t`Stay around 15 to 25 messages a day and don't run other LinkedIn tools on this account.`}
               </span>
             </StyledWarningBox>
           </StyledStack>

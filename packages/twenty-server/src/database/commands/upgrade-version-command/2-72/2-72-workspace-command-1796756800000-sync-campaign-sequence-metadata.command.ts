@@ -23,7 +23,6 @@ const { messageCampaign, campaignDelivery, campaignEnrollment } =
   STANDARD_OBJECTS;
 
 const EXTENDED_OBJECT_FIELD_UNIVERSAL_IDENTIFIERS = [
-  messageCampaign.fields.mode,
   messageCampaign.fields.coreWorkflowId,
   messageCampaign.fields.sequenceDefinition,
   messageCampaign.fields.publishedSequenceDefinition,

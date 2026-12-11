@@ -4,9 +4,9 @@ import {
 } from 'twenty-shared/application';
 import { STANDARD_OBJECTS } from 'twenty-shared/metadata';
 
+import { LEGACY_MESSAGE_CAMPAIGN_COMMAND_MENU_ITEMS } from 'src/database/commands/upgrade-version-command/utils/legacy-message-campaign-command-menu-items.constant';
 import { buildMessageCampaignFlagAvailabilityUpdates } from 'src/database/commands/upgrade-version-command/2-41/utils/build-message-campaign-flag-availability-updates.util';
 import { type FlatCommandMenuItem } from 'src/engine/metadata-modules/flat-command-menu-item/types/flat-command-menu-item.type';
-import { STANDARD_COMMAND_MENU_ITEMS } from 'src/engine/workspace-manager/twenty-standard-application/constants/standard-command-menu-item.constant';
 
 const NOW = '2026-09-14T00:00:00.000Z';
 
@@ -22,7 +22,8 @@ const buildExistingItem = (
 
 describe('buildMessageCampaignFlagAvailabilityUpdates', () => {
   it('moves a campaign action from the email group flag to the campaign flag and keeps the rest of the expression', () => {
-    const { universalIdentifier } = STANDARD_COMMAND_MENU_ITEMS.sendMessageCampaign;
+    const { universalIdentifier } =
+      LEGACY_MESSAGE_CAMPAIGN_COMMAND_MENU_ITEMS.sendMessageCampaign;
 
     const updates = buildMessageCampaignFlagAvailabilityUpdates({
       flatCommandMenuItemByUniversalIdentifier: {
@@ -49,7 +50,8 @@ describe('buildMessageCampaignFlagAvailabilityUpdates', () => {
       getSystemNavigationCommandMenuItemUniversalIdentifier({
         objectMetadataApplicationUniversalIdentifier:
           TWENTY_STANDARD_APPLICATION_UNIVERSAL_IDENTIFIER,
-        objectUniversalIdentifier: STANDARD_OBJECTS.messageList.universalIdentifier,
+        objectUniversalIdentifier:
+          STANDARD_OBJECTS.messageList.universalIdentifier,
       });
 
     const updates = buildMessageCampaignFlagAvailabilityUpdates({
@@ -72,7 +74,7 @@ describe('buildMessageCampaignFlagAvailabilityUpdates', () => {
 
   it('leaves untouched an item that no longer references the email group flag or is absent', () => {
     const { universalIdentifier } =
-      STANDARD_COMMAND_MENU_ITEMS.cancelMessageCampaign;
+      LEGACY_MESSAGE_CAMPAIGN_COMMAND_MENU_ITEMS.cancelMessageCampaign;
 
     expect(
       buildMessageCampaignFlagAvailabilityUpdates({

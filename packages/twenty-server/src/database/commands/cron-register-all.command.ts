@@ -24,7 +24,6 @@ import { UserSessionCleanupCronCommand } from 'src/engine/core-modules/user-sess
 import { CheckCustomDomainValidRecordsCronCommand } from 'src/engine/core-modules/workspace/crons/commands/check-custom-domain-valid-records.cron.command';
 import { WebhookSubscriptionRenewalCronCommand } from 'src/modules/connected-account/webhook-subscription-manager/crons/commands/webhook-subscription-renewal.cron.command';
 import { CampaignEnrollmentRecoveryCronCommand } from 'src/modules/emailing/crons/commands/campaign-enrollment-recovery.cron.command';
-import { EmailingOngoingStaleCronCommand } from 'src/modules/emailing/crons/commands/emailing-ongoing-stale.cron.command';
 import { ReconcileCampaignStatsCronCommand } from 'src/modules/emailing/crons/commands/reconcile-campaign-stats.cron.command';
 import { TrashCleanupCronCommand } from 'src/engine/trash-cleanup/commands/trash-cleanup.cron.command';
 import { DeferredWorkspaceOperationRecoveryCronCommand } from 'src/engine/workspace-manager/workspace-migration/workspace-migration-runner/crons/commands/deferred-workspace-operation-recovery.cron.command';
@@ -47,6 +46,7 @@ const LEGACY_CRON_JOB_NAMES = [
   'ApplicationRecurringChargeCronJob',
   'WorkflowRunEnqueueCronJob',
   'CheckEmailingDomainVerificationCronJob',
+  'EmailingOngoingStaleCronJob',
 ];
 
 @Command({
@@ -70,7 +70,6 @@ export class CronRegisterAllCommand extends CommandRunner {
 
     private readonly webhookSubscriptionRenewalCronCommand: WebhookSubscriptionRenewalCronCommand,
 
-    private readonly emailingOngoingStaleCronCommand: EmailingOngoingStaleCronCommand,
     private readonly campaignEnrollmentRecoveryCronCommand: CampaignEnrollmentRecoveryCronCommand,
     private readonly reconcileCampaignStatsCronCommand: ReconcileCampaignStatsCronCommand,
 
@@ -161,10 +160,6 @@ export class CronRegisterAllCommand extends CommandRunner {
       {
         name: 'WebhookSubscriptionRenewal',
         command: this.webhookSubscriptionRenewalCronCommand,
-      },
-      {
-        name: 'EmailingOngoingStale',
-        command: this.emailingOngoingStaleCronCommand,
       },
       {
         name: 'CampaignEnrollmentRecovery',

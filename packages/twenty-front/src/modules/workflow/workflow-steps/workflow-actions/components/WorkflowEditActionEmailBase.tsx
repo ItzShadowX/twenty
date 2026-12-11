@@ -1,5 +1,6 @@
 import { CampaignVariablePicker } from '@/activities/emails/components/CampaignVariablePicker';
 import { useUnsubscribeTopics } from '@/activities/emails/hooks/useUnsubscribeTopics';
+import { CampaignEmailStepTestSend } from '@/activities/emails/sequence/components/CampaignEmailStepTestSend';
 import { useCampaignIdForCurrentWorkflow } from '@/activities/emails/sequence/hooks/useCampaignIdForCurrentWorkflow';
 import { type ConnectedAccount } from '@/accounts/types/ConnectedAccount';
 import { buildConnectedAccountSenderOptions } from '@/accounts/utils/buildConnectedAccountSenderOptions';
@@ -782,6 +783,14 @@ export const WorkflowEditActionEmailBase = ({
                 handleFieldChange('files', files);
               }}
               VariablePicker={WorkflowVariablePicker}
+            />
+          )}
+          {isCampaignWorkflow && isDefined(campaignWorkflow.campaignId) && (
+            <CampaignEmailStepTestSend
+              campaignId={campaignWorkflow.campaignId}
+              stepId={action.id}
+              subject={formData.subject}
+              body={formData.body}
             />
           )}
         </WorkflowStepBody>

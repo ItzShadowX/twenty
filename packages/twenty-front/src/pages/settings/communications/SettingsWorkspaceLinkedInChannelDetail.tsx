@@ -9,6 +9,8 @@ import { Callout, useToast } from 'twenty-ui/components/feedback';
 import { Section } from 'twenty-ui/components/layout';
 import {
   IconBrandLinkedin,
+  IconChevronDown,
+  IconChevronUp,
   IconPlug,
   IconRefresh,
   IconTrash,
@@ -37,6 +39,7 @@ import {
   SettingsWorkspaceLinkedInForm,
 } from '@/settings/workspace/components/SettingsWorkspaceLinkedInForm';
 import { SettingsWorkspaceLinkedInLoginModal } from '@/settings/workspace/components/SettingsWorkspaceLinkedInLoginModal';
+import { SettingsWorkspaceLinkedInProxyWarningDialog } from '@/settings/workspace/components/SettingsWorkspaceLinkedInProxyWarningDialog';
 import { SETTINGS_COMMUNICATION_PAGE } from '@/settings/workspace/constants/SettingsCommunicationPage';
 import { SETTINGS_COMMUNICATION_TABS } from '@/settings/workspace/constants/SettingsCommunicationTabs';
 import { SettingsTextInput } from '@/ui/input/components/SettingsTextInput';
@@ -96,6 +99,11 @@ const StyledSyncStatValue = styled.span`
   font-weight: ${themeCssVariables.font.weight.medium};
 `;
 
+const StyledDetailsToggleRow = styled.div`
+  border-top: 1px solid ${themeCssVariables.border.color.light};
+  padding: ${themeCssVariables.spacing[1]} ${themeCssVariables.spacing[2]};
+`;
+
 const StyledSyncActionsRow = styled.div`
   align-items: center;
   border-top: 1px solid ${themeCssVariables.border.color.light};
@@ -132,6 +140,7 @@ export const SettingsWorkspaceLinkedInChannelDetail = () => {
   const [formResetVersion, setFormResetVersion] = useState(0);
   const [syncRefreshCount, setSyncRefreshCount] = useState(0);
   const [shouldFocusProxySection, setShouldFocusProxySection] = useState(false);
+  const [isShowingSyncDetails, setIsShowingSyncDetails] = useState(false);
 
   const tabListComponentInstanceId = `${LINKEDIN_CHANNEL_TAB_LIST_ID}-${messageChannelId}`;
   const setActiveTabId = useSetAtomComponentState(
@@ -489,8 +498,8 @@ export const SettingsWorkspaceLinkedInChannelDetail = () => {
         : channel.lastProxyIp
       : (channel.proxyHostDisplay ?? t`Configured`);
   const sessionFingerprintLabel = channel.hasCompanionCookies
-    ? t`Full browser cookie jar`
-    : t`Core session cookies (reconnect to upgrade)`;
+    ? t`Full browser session`
+    : t`Basic (reconnect to upgrade)`;
   const hasThrottleBackoff =
     isDefined(channel.throttleRetryAfter) &&
     Date.parse(channel.throttleRetryAfter) > Date.now();
@@ -549,8 +558,8 @@ export const SettingsWorkspaceLinkedInChannelDetail = () => {
             title={t`LinkedIn session paused`}
             description={
               channel.authFailedReason
-                ? t`Sync paused automatically: ${channel.authFailedReason}. Sign in again to resume.`
-                : t`Sync paused automatically due to a LinkedIn session error or security checkpoint. Sign in again to resume.`
+                ? t`${channel.authFailedReason}. Sign in again to resume.`
+                : t`LinkedIn asked for a security check. Sign in again to resume.`
             }
             action={
               <Button
@@ -564,23 +573,19 @@ export const SettingsWorkspaceLinkedInChannelDetail = () => {
               </Button>
             }
           />
-        ) : null}
-
-        {isNonEmptyString(channel.proxyDriftWarning) ? (
+        ) : isNonEmptyString(channel.proxyDriftWarning) ? (
           <Callout
             status="warning"
             fullWidth
             title={t`Proxy location changed`}
             description={channel.proxyDriftWarning}
           />
-        ) : null}
-
-        {hasThrottleBackoff ? (
+        ) : hasThrottleBackoff ? (
           <Callout
             status="warning"
             fullWidth
-            title={t`Transient sync error backoff active`}
-            description={t`Attempt ${channel.throttleFailureCount}. Automatic polling resumes after ${throttleRetryLabel}.`}
+            title={t`Sync is retrying`}
+            description={t`Attempt ${channel.throttleFailureCount}. Next try at ${throttleRetryLabel}.`}
           />
         ) : null}
 
@@ -588,80 +593,104 @@ export const SettingsWorkspaceLinkedInChannelDetail = () => {
           <>
             <Section.Root>
               <Section.Header
-                title={t`Sync & Safety Status`}
-                description={t`Live sending quotas, warm-up ramp, queued deliveries, and proxy session health.`}
+                title={t`Sync status`}
+                description={t`Today's sending and sync activity`}
               />
               <Card.Root>
                 <StyledSyncMetaGrid>
                   <StyledSyncStatItem>
-                    <StyledSyncStatLabel>{t`Daily sends`}</StyledSyncStatLabel>
+                    <StyledSyncStatLabel>{t`Sent today`}</StyledSyncStatLabel>
                     <StyledSyncStatValue>
                       {`${channel.dailySendCount} / ${channel.effectiveDailySendLimit}`}
                     </StyledSyncStatValue>
                   </StyledSyncStatItem>
                   <StyledSyncStatItem>
-                    <StyledSyncStatLabel>{t`Hourly sends`}</StyledSyncStatLabel>
-                    <StyledSyncStatValue>
-                      {`${channel.hourlySendCount} / ${channel.hourlySendLimit}`}
-                    </StyledSyncStatValue>
-                  </StyledSyncStatItem>
-                  <StyledSyncStatItem>
-                    <StyledSyncStatLabel>{t`New conversations today`}</StyledSyncStatLabel>
-                    <StyledSyncStatValue>
-                      {`${channel.dailyNewConversationCount} / ${channel.effectiveDailyNewConversationLimit}`}
-                    </StyledSyncStatValue>
-                  </StyledSyncStatItem>
-                  <StyledSyncStatItem>
-                    <StyledSyncStatLabel>{t`Queued sends`}</StyledSyncStatLabel>
+                    <StyledSyncStatLabel>{t`Queued`}</StyledSyncStatLabel>
                     <StyledSyncStatValue>
                       {channel.queuedSendCount > 0
-                        ? t`${channel.queuedSendCount} queued (spaced 60–180s)`
+                        ? t`${channel.queuedSendCount} messages`
                         : t`None`}
                     </StyledSyncStatValue>
                   </StyledSyncStatItem>
                   <StyledSyncStatItem>
-                    <StyledSyncStatLabel>{t`Daily connections`}</StyledSyncStatLabel>
-                    <StyledSyncStatValue>
-                      {`${channel.dailyConnectionCount} / ${channel.effectiveDailyConnectionLimit}`}
-                    </StyledSyncStatValue>
-                  </StyledSyncStatItem>
-                  <StyledSyncStatItem>
-                    <StyledSyncStatLabel>{t`Weekly connections`}</StyledSyncStatLabel>
-                    <StyledSyncStatValue>
-                      {`${channel.weeklyConnectionCount} / ${channel.weeklyConnectionLimit}`}
-                    </StyledSyncStatValue>
-                  </StyledSyncStatItem>
-                  <StyledSyncStatItem>
-                    <StyledSyncStatLabel>{t`Queued connections`}</StyledSyncStatLabel>
-                    <StyledSyncStatValue>
-                      {channel.queuedConnectionCount > 0
-                        ? t`${channel.queuedConnectionCount} queued`
-                        : t`None`}
-                    </StyledSyncStatValue>
-                  </StyledSyncStatItem>
-                  <StyledSyncStatItem>
-                    <StyledSyncStatLabel>{t`Warm-up status`}</StyledSyncStatLabel>
+                    <StyledSyncStatLabel>{t`Warm-up`}</StyledSyncStatLabel>
                     <StyledSyncStatValue>{warmupLabel}</StyledSyncStatValue>
                   </StyledSyncStatItem>
                   <StyledSyncStatItem>
-                    <StyledSyncStatLabel>{t`Last synced / Next poll`}</StyledSyncStatLabel>
-                    <StyledSyncStatValue>
-                      {`${lastSyncedLabel} · ${nextPollLabel}`}
-                    </StyledSyncStatValue>
-                  </StyledSyncStatItem>
-                  <StyledSyncStatItem>
-                    <StyledSyncStatLabel>{t`Proxy health`}</StyledSyncStatLabel>
-                    <StyledSyncStatValue>
-                      {proxyHealthLabel}
-                    </StyledSyncStatValue>
-                  </StyledSyncStatItem>
-                  <StyledSyncStatItem>
-                    <StyledSyncStatLabel>{t`Session fingerprint`}</StyledSyncStatLabel>
-                    <StyledSyncStatValue>
-                      {sessionFingerprintLabel}
-                    </StyledSyncStatValue>
+                    <StyledSyncStatLabel>{t`Last synced`}</StyledSyncStatLabel>
+                    <StyledSyncStatValue>{lastSyncedLabel}</StyledSyncStatValue>
                   </StyledSyncStatItem>
                 </StyledSyncMetaGrid>
+                {isShowingSyncDetails && (
+                  <StyledSyncMetaGrid>
+                    <StyledSyncStatItem>
+                      <StyledSyncStatLabel>{t`Sent this hour`}</StyledSyncStatLabel>
+                      <StyledSyncStatValue>
+                        {`${channel.hourlySendCount} / ${channel.hourlySendLimit}`}
+                      </StyledSyncStatValue>
+                    </StyledSyncStatItem>
+                    <StyledSyncStatItem>
+                      <StyledSyncStatLabel>{t`New conversations today`}</StyledSyncStatLabel>
+                      <StyledSyncStatValue>
+                        {`${channel.dailyNewConversationCount} / ${channel.effectiveDailyNewConversationLimit}`}
+                      </StyledSyncStatValue>
+                    </StyledSyncStatItem>
+                    <StyledSyncStatItem>
+                      <StyledSyncStatLabel>{t`Connections today`}</StyledSyncStatLabel>
+                      <StyledSyncStatValue>
+                        {`${channel.dailyConnectionCount} / ${channel.effectiveDailyConnectionLimit}`}
+                      </StyledSyncStatValue>
+                    </StyledSyncStatItem>
+                    <StyledSyncStatItem>
+                      <StyledSyncStatLabel>{t`Connections this week`}</StyledSyncStatLabel>
+                      <StyledSyncStatValue>
+                        {`${channel.weeklyConnectionCount} / ${channel.weeklyConnectionLimit}`}
+                      </StyledSyncStatValue>
+                    </StyledSyncStatItem>
+                    <StyledSyncStatItem>
+                      <StyledSyncStatLabel>{t`Queued connections`}</StyledSyncStatLabel>
+                      <StyledSyncStatValue>
+                        {channel.queuedConnectionCount > 0
+                          ? t`${channel.queuedConnectionCount} queued`
+                          : t`None`}
+                      </StyledSyncStatValue>
+                    </StyledSyncStatItem>
+                    <StyledSyncStatItem>
+                      <StyledSyncStatLabel>{t`Next poll`}</StyledSyncStatLabel>
+                      <StyledSyncStatValue>{nextPollLabel}</StyledSyncStatValue>
+                    </StyledSyncStatItem>
+                    <StyledSyncStatItem>
+                      <StyledSyncStatLabel>{t`Proxy`}</StyledSyncStatLabel>
+                      <StyledSyncStatValue>
+                        {proxyHealthLabel}
+                      </StyledSyncStatValue>
+                    </StyledSyncStatItem>
+                    <StyledSyncStatItem>
+                      <StyledSyncStatLabel>{t`Session`}</StyledSyncStatLabel>
+                      <StyledSyncStatValue>
+                        {sessionFingerprintLabel}
+                      </StyledSyncStatValue>
+                    </StyledSyncStatItem>
+                  </StyledSyncMetaGrid>
+                )}
+                <StyledDetailsToggleRow>
+                  <Button
+                    startIcon={
+                      isShowingSyncDetails ? (
+                        <IconChevronUp />
+                      ) : (
+                        <IconChevronDown />
+                      )
+                    }
+                    variant="ghost"
+                    size="sm"
+                    onClick={() =>
+                      setIsShowingSyncDetails((isShowing) => !isShowing)
+                    }
+                  >
+                    {isShowingSyncDetails ? t`Hide details` : t`Show details`}
+                  </Button>
+                </StyledDetailsToggleRow>
                 <StyledSyncActionsRow>
                   <StyledSyncMetaLabel>
                     {t`Polling every ~${channel.pollIntervalMinutes} min`}
@@ -697,14 +726,14 @@ export const SettingsWorkspaceLinkedInChannelDetail = () => {
 
             <Section.Root>
               <Section.Header
-                title={t`Sync Controls`}
-                description={t`Pause or resume background DM polling for this LinkedIn account.`}
+                title={t`Sync`}
+                description={t`Pause or resume message sync for this account`}
               />
               <Card.Root>
                 <SettingsOptionCardContentSwitch
                   Icon={IconRefresh}
                   title={t`Enable LinkedIn sync`}
-                  description={t`Poll new LinkedIn DMs automatically and allow replies from Twenty's Inbox.`}
+                  description={t`Import new DMs and reply from the Inbox`}
                   checked={channel.isSyncEnabled}
                   disabled={updating || isDefined(channel.authFailedAt)}
                   onChange={handleToggleSyncEnabled}
@@ -716,8 +745,8 @@ export const SettingsWorkspaceLinkedInChannelDetail = () => {
           <>
             <Section.Root>
               <Section.Header
-                title={t`LinkedIn Profile`}
-                description={t`The verified LinkedIn profile URL linked to this workspace channel.`}
+                title={t`LinkedIn profile`}
+                description={t`The profile this account is signed in as`}
               />
               <SettingsTextInput
                 instanceId="linkedin-channel-handle"
@@ -762,16 +791,10 @@ export const SettingsWorkspaceLinkedInChannelDetail = () => {
         )}
       </SettingsPageContainer>
 
-      <ConfirmationDialog
+      <SettingsWorkspaceLinkedInProxyWarningDialog
         dialogId={RECONNECT_LINKEDIN_PROXY_WARNING_MODAL_ID}
-        title={t`Set up a Network Proxy first?`}
-        subtitle={t`This LinkedIn account has no active proxy configured. Signing in without a proxy will connect directly from your server's IP address, which can trigger LinkedIn security checkpoints.`}
-        onConfirmClick={() =>
-          openDialog(RECONNECT_LINKEDIN_BROWSER_LOGIN_MODAL_ID)
-        }
+        onConfirm={() => openDialog(RECONNECT_LINKEDIN_BROWSER_LOGIN_MODAL_ID)}
         onClose={focusDetailProxySection}
-        confirmButtonText={t`Sign in on server IP anyway`}
-        confirmButtonColor="danger"
       />
 
       <SettingsWorkspaceLinkedInLoginModal
@@ -786,7 +809,7 @@ export const SettingsWorkspaceLinkedInChannelDetail = () => {
       <ConfirmationDialog
         dialogId={DELETE_LINKEDIN_CHANNEL_MODAL_ID}
         title={t`Delete LinkedIn account`}
-        subtitle={t`Are you sure you want to disconnect ${channel.displayName || channel.handle}? Encrypted session cookies will be removed and DM syncing will stop.`}
+        subtitle={t`Disconnect ${channel.displayName || channel.handle}? Its saved session is removed and message sync stops.`}
         onConfirmClick={handleDelete}
         confirmButtonText={t`Delete`}
         confirmButtonColor="danger"

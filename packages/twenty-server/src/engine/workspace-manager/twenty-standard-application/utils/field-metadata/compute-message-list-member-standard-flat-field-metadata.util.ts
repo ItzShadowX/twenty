@@ -273,6 +273,230 @@ export const buildMessageListMemberStandardFlatFieldMetadatas = ({
     twentyStandardApplicationId,
     now,
   }),
+  campaignStatus: createStandardFieldFlatMetadata({
+    objectName,
+    workspaceId,
+    context: {
+      fieldName: 'campaignStatus',
+      type: FieldMetadataType.SELECT,
+      label: i18nLabel(
+        msg({ message: `Campaign status`, context: 'fieldMetadata.label' }),
+      ),
+      description: i18nLabel(
+        msg({
+          message: `Outcome of the latest campaign sent to this list`,
+          context: 'fieldMetadata.description',
+        }),
+      ),
+      icon: 'IconProgressCheck',
+      isNullable: false,
+      isUIEditable: false,
+      defaultValue: "'NOT_CONTACTED'",
+      options: [
+        {
+          id: '262b1230-4b7a-47d1-a9f2-23dda21ee0f8',
+          value: 'NOT_CONTACTED',
+          label: i18nLabel(
+            msg({ message: `Not contacted`, context: 'fieldMetadata.label' }),
+          ),
+          position: 0,
+          color: 'gray',
+        },
+        {
+          id: 'a16cee16-943d-482b-9162-9c8cd97c3d14',
+          value: 'IN_PROGRESS',
+          label: i18nLabel(
+            msg({ message: `In progress`, context: 'fieldMetadata.label' }),
+          ),
+          position: 1,
+          color: 'sky',
+        },
+        {
+          id: '9f230d9a-6b2b-4029-8d31-dfbb95b994dc',
+          value: 'CONTACTED',
+          label: i18nLabel(
+            msg({ message: `Contacted`, context: 'fieldMetadata.label' }),
+          ),
+          position: 2,
+          color: 'blue',
+        },
+        {
+          id: '5347a068-1984-4c30-a37c-65fd160caf1e',
+          value: 'ENGAGED',
+          label: i18nLabel(
+            msg({ message: `Engaged`, context: 'fieldMetadata.label' }),
+          ),
+          position: 3,
+          color: 'purple',
+        },
+        {
+          id: '381a3227-ea74-480a-9d80-8b0b2da4c0ad',
+          value: 'REPLIED',
+          label: i18nLabel(
+            msg({ message: `Replied`, context: 'fieldMetadata.label' }),
+          ),
+          position: 4,
+          color: 'green',
+        },
+        {
+          id: '3d8c8789-63f5-43ef-952b-5334998630f0',
+          value: 'BOUNCED',
+          label: i18nLabel(
+            msg({ message: `Bounced`, context: 'fieldMetadata.label' }),
+          ),
+          position: 5,
+          color: 'red',
+        },
+        {
+          id: '00bc39e5-ffcc-4bc8-a6e5-450238472279',
+          value: 'UNSUBSCRIBED',
+          label: i18nLabel(
+            msg({ message: `Unsubscribed`, context: 'fieldMetadata.label' }),
+          ),
+          position: 6,
+          color: 'orange',
+        },
+        {
+          id: '85b3baa7-7709-4f9c-b704-2b82f19fb205',
+          value: 'SKIPPED',
+          label: i18nLabel(
+            msg({ message: `Skipped`, context: 'fieldMetadata.label' }),
+          ),
+          position: 7,
+          color: 'gray',
+        },
+        {
+          id: '2989e537-2b86-4426-85dc-18b8cd930013',
+          value: 'FAILED',
+          label: i18nLabel(
+            msg({ message: `Failed`, context: 'fieldMetadata.label' }),
+          ),
+          position: 8,
+          color: 'red',
+        },
+        {
+          id: 'd7fb78d9-7723-4c69-b3b5-2585c113fbf7',
+          value: 'STOPPED',
+          label: i18nLabel(
+            msg({ message: `Stopped`, context: 'fieldMetadata.label' }),
+          ),
+          position: 9,
+          color: 'gray',
+        },
+      ],
+    },
+    standardObjectMetadataRelatedEntityIds,
+    dependencyFlatEntityMaps,
+    twentyStandardApplicationId,
+    now,
+  }),
+  lastCampaign: createStandardRelationFieldFlatMetadata({
+    objectName,
+    workspaceId,
+    context: {
+      type: FieldMetadataType.RELATION,
+      morphId: null,
+      fieldName: 'lastCampaign',
+      label: i18nLabel(
+        msg({ message: `Last campaign`, context: 'fieldMetadata.label' }),
+      ),
+      description: i18nLabel(
+        msg({
+          message: `Latest campaign sent to this list that reached the person`,
+          context: 'fieldMetadata.description',
+        }),
+      ),
+      icon: 'IconSend',
+      isNullable: true,
+      isUIEditable: false,
+      targetObjectName: 'messageCampaign',
+      targetFieldName: 'listMembers',
+      settings: {
+        relationType: RelationType.MANY_TO_ONE,
+        onDelete: RelationOnDeleteAction.SET_NULL,
+        joinColumnName: 'lastCampaignId',
+      },
+    },
+    standardObjectMetadataRelatedEntityIds,
+    dependencyFlatEntityMaps,
+    twentyStandardApplicationId,
+    now,
+  }),
+  lastContactedAt: createStandardFieldFlatMetadata({
+    objectName,
+    workspaceId,
+    context: {
+      fieldName: 'lastContactedAt',
+      type: FieldMetadataType.DATE_TIME,
+      label: i18nLabel(
+        msg({ message: `Last contacted`, context: 'fieldMetadata.label' }),
+      ),
+      description: i18nLabel(
+        msg({
+          message: `When the person was last sent a message from this list`,
+          context: 'fieldMetadata.description',
+        }),
+      ),
+      icon: 'IconSend',
+      isNullable: true,
+      isUIEditable: false,
+      settings: { displayFormat: DateDisplayFormat.RELATIVE },
+    },
+    standardObjectMetadataRelatedEntityIds,
+    dependencyFlatEntityMaps,
+    twentyStandardApplicationId,
+    now,
+  }),
+  repliedAt: createStandardFieldFlatMetadata({
+    objectName,
+    workspaceId,
+    context: {
+      fieldName: 'repliedAt',
+      type: FieldMetadataType.DATE_TIME,
+      label: i18nLabel(
+        msg({ message: `Replied`, context: 'fieldMetadata.label' }),
+      ),
+      description: i18nLabel(
+        msg({
+          message: `When the person first replied to a campaign sent to this list`,
+          context: 'fieldMetadata.description',
+        }),
+      ),
+      icon: 'IconMessageCircle',
+      isNullable: true,
+      isUIEditable: false,
+      settings: { displayFormat: DateDisplayFormat.RELATIVE },
+    },
+    standardObjectMetadataRelatedEntityIds,
+    dependencyFlatEntityMaps,
+    twentyStandardApplicationId,
+    now,
+  }),
+  campaignStatusUpdatedAt: createStandardFieldFlatMetadata({
+    objectName,
+    workspaceId,
+    context: {
+      fieldName: 'campaignStatusUpdatedAt',
+      type: FieldMetadataType.DATE_TIME,
+      label: i18nLabel(
+        msg({ message: `Status updated`, context: 'fieldMetadata.label' }),
+      ),
+      description: i18nLabel(
+        msg({
+          message: `When the campaign status last changed`,
+          context: 'fieldMetadata.description',
+        }),
+      ),
+      icon: 'IconClockHour4',
+      isNullable: true,
+      isUIEditable: false,
+      settings: { displayFormat: DateDisplayFormat.RELATIVE },
+    },
+    standardObjectMetadataRelatedEntityIds,
+    dependencyFlatEntityMaps,
+    twentyStandardApplicationId,
+    now,
+  }),
   searchVector: createStandardFieldFlatMetadata({
     objectName,
     workspaceId,

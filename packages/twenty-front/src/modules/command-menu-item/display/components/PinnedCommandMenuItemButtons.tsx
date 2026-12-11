@@ -214,8 +214,7 @@ export const PinnedCommandMenuItemButtons = ({
           shouldHideLabel={shouldHideCommandMenuItemLabel(item.id)}
           isPrimaryAction={
             item.engineComponentKey === EngineComponentKey.CREATE_NEW_RECORD ||
-            item.engineComponentKey === EngineComponentKey.COMPOSE_CAMPAIGN ||
-            item.engineComponentKey === EngineComponentKey.SEND_MESSAGE_CAMPAIGN
+            item.engineComponentKey === EngineComponentKey.COMPOSE_CAMPAIGN
           }
         />
       </StyledCommandMenuItemContainer>,

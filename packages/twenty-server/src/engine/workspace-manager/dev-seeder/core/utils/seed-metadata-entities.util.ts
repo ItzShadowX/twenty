@@ -1,12 +1,19 @@
 import { type QueryRunner } from 'typeorm';
 
+import { STANDARD_OBJECTS } from 'twenty-shared/metadata';
 import {
   CalendarChannelVisibility,
+  CommunicationChannelKind,
+  CommunicationRotationStickyScope,
+  CommunicationRotationStrategy,
   MessageChannelSyncStage,
+  MessageChannelSyncStatus,
   MessageChannelType,
   MessageChannelVisibility,
   MessageFolderPendingSyncAction,
 } from 'twenty-shared/types';
+
+import { EmailConnectionSecurity } from 'src/engine/core-modules/imap-smtp-caldav-connection/enums/email-connection-security.enum';
 
 import {
   SEED_APPLE_WORKSPACE_ID,
@@ -14,6 +21,7 @@ import {
 } from 'src/engine/workspace-manager/dev-seeder/core/constants/seeder-workspaces.constant';
 import { USER_WORKSPACE_DATA_SEED_IDS } from 'src/engine/workspace-manager/dev-seeder/core/utils/seed-user-workspaces.util';
 import { CALENDAR_CHANNEL_DATA_SEED_IDS } from 'src/engine/workspace-manager/dev-seeder/core/constants/calendar-channel-seed-ids.constant';
+import { getCommunicationSeedIds } from 'src/engine/workspace-manager/dev-seeder/core/constants/communication-seed-ids.constant';
 import { MESSAGE_CHANNEL_DATA_SEED_IDS } from 'src/engine/workspace-manager/dev-seeder/core/constants/message-channel-seed-ids.constant';
 import { MESSAGE_FOLDER_DATA_SEED_IDS } from 'src/engine/workspace-manager/dev-seeder/core/constants/message-folder-seed-ids.constant';
 import { getSeededEmailGroupDomains } from 'src/engine/workspace-manager/dev-seeder/core/utils/seed-emailing-domains.util';
@@ -23,7 +31,10 @@ type SeedMetadataEntitiesArgs = {
   queryRunner: QueryRunner;
   schemaName: string;
   workspaceId: string;
+  encryptSecret: (plaintext: string) => string;
 };
+
+const DAY_IN_MS = 24 * 60 * 60 * 1000;
 
 // YC workspace needs its own entity IDs since core tables have a single PK
 const YC_CONNECTED_ACCOUNT_IDS = {
@@ -96,31 +107,68 @@ const getSeedIds = (workspaceId: string) => {
   };
 };
 
-export const seedMetadataEntities = async ({
-  queryRunner,
-  schemaName,
-  workspaceId,
-}: SeedMetadataEntitiesArgs) => {
+export const seedMetadataEntities = async (args: SeedMetadataEntitiesArgs) => {
   if (
-    workspaceId !== SEED_APPLE_WORKSPACE_ID &&
-    workspaceId !== SEED_YCOMBINATOR_WORKSPACE_ID
+    args.workspaceId !== SEED_APPLE_WORKSPACE_ID &&
+    args.workspaceId !== SEED_YCOMBINATOR_WORKSPACE_ID
   ) {
     return;
   }
 
-  await seedConnectedAccounts({ queryRunner, schemaName, workspaceId });
-  await seedMessageChannels({ queryRunner, schemaName, workspaceId });
-  await seedCalendarChannels({ queryRunner, schemaName, workspaceId });
-  await seedMessageFolders({ queryRunner, schemaName, workspaceId });
+  await seedConnectedAccounts(args);
+  await seedMessageChannels(args);
+  await seedCalendarChannels(args);
+  await seedMessageFolders(args);
+  await seedRotationGroups(args);
 };
+
+const buildLinkedInChannelConfig = ({
+  dailySendLimit,
+  timezone,
+}: {
+  dailySendLimit: number;
+  timezone: string;
+}) => ({
+  userAgent: null,
+  secChUa: null,
+  secChUaPlatform: null,
+  encryptedExtraCookies: null,
+  encryptedProxyUrl: null,
+  proxyHostDisplay: null,
+  initialProxyIp: null,
+  initialProxyCountry: null,
+  lastProxyIp: null,
+  lastProxyCountry: null,
+  lastProxyCheckedAt: null,
+  proxyDriftWarning: null,
+  conversationsQueryId: null,
+  messagesQueryId: null,
+  vanityUrlByMailboxUrn: {},
+  dailySendLimit,
+  hourlySendLimit: 8,
+  dailyNewConversationLimit: 15,
+  isWarmupEnabled: true,
+  pollIntervalMinutes: 15,
+  activeHoursEnabled: true,
+  activeHoursStart: 8,
+  activeHoursEnd: 20,
+  timezone,
+  nextPollAfter: null,
+  lastSyncCursorMs: null,
+});
 
 const seedConnectedAccounts = async ({
   queryRunner,
   schemaName,
   workspaceId,
+  encryptSecret,
 }: SeedMetadataEntitiesArgs) => {
   const ids = getSeedIds(workspaceId);
+  const communicationIds = getCommunicationSeedIds(workspaceId);
   const emailGroupDomains = getSeededEmailGroupDomains(workspaceId);
+  const supportHandle = `support@${emailGroupDomains.verified}`;
+  const contactHandle = `contact@${emailGroupDomains.pending}`;
+  const seedPassword = encryptSecret('seed-mailbox-password');
 
   const connectedAccounts = [
     {
@@ -188,21 +236,84 @@ const seedConnectedAccounts = async ({
     },
     {
       id: ids.connectedAccountIds.SUPPORT_GROUP,
-      handle: `support@${emailGroupDomains.verified}`,
+      handle: supportHandle,
       provider: 'email_group',
       userWorkspaceId: ids.userWorkspaceIds.TIM,
       scope: 'WORKSPACE',
       archivedAt: null,
       workspaceId,
+      connectionParameters: {
+        name: 'Apple Support',
+        SMTP: {
+          host: `smtp.${emailGroupDomains.verified}`,
+          port: 587,
+          username: supportHandle,
+          password: seedPassword,
+          connectionSecurity: EmailConnectionSecurity.STARTTLS,
+        },
+        IMAP: {
+          host: `imap.${emailGroupDomains.verified}`,
+          port: 993,
+          username: supportHandle,
+          password: seedPassword,
+          connectionSecurity: EmailConnectionSecurity.SSL_TLS,
+        },
+      },
     },
     {
       id: ids.connectedAccountIds.CONTACT_GROUP,
-      handle: `contact@${emailGroupDomains.pending}`,
+      handle: contactHandle,
       provider: 'email_group',
       userWorkspaceId: ids.userWorkspaceIds.TIM,
       scope: 'WORKSPACE',
       archivedAt: null,
       workspaceId,
+      connectionParameters: {
+        name: 'Apple',
+        SMTP: {
+          host: `smtp.${emailGroupDomains.pending}`,
+          port: 465,
+          username: contactHandle,
+          password: seedPassword,
+          connectionSecurity: EmailConnectionSecurity.SSL_TLS,
+        },
+      },
+    },
+    // Placeholder tokens: the sync cron skips these accounts (paused or
+    // auth-failed), so nothing ever calls LinkedIn with them
+    {
+      id: communicationIds.linkedInConnectedAccounts.TIM,
+      handle: 'https://www.linkedin.com/in/seed-tim-apple',
+      provider: 'linkedin',
+      userWorkspaceId: ids.userWorkspaceIds.TIM,
+      scope: 'WORKSPACE',
+      archivedAt: null,
+      workspaceId,
+      accessToken: encryptSecret('seed-li-at'),
+      refreshToken: encryptSecret('seed-jsessionid'),
+      externalAccountId: 'urn:li:fsd_profile:seed-tim',
+      oidcTokenClaims: buildLinkedInChannelConfig({
+        dailySendLimit: 25,
+        timezone: 'America/Los_Angeles',
+      }),
+    },
+    {
+      id: communicationIds.linkedInConnectedAccounts.JONY,
+      handle: 'https://www.linkedin.com/in/seed-jony-ive',
+      provider: 'linkedin',
+      userWorkspaceId: ids.userWorkspaceIds.JONY,
+      scope: 'WORKSPACE',
+      archivedAt: null,
+      workspaceId,
+      accessToken: encryptSecret('seed-li-at'),
+      refreshToken: encryptSecret('seed-jsessionid'),
+      externalAccountId: 'urn:li:fsd_profile:seed-jony',
+      oidcTokenClaims: buildLinkedInChannelConfig({
+        dailySendLimit: 20,
+        timezone: 'Europe/London',
+      }),
+      authFailedAt: new Date(Date.now() - DAY_IN_MS).toISOString(),
+      authFailedReason: 'LinkedIn asked for a security check',
     },
   ];
 
@@ -217,6 +328,13 @@ const seedConnectedAccounts = async ({
       'scope',
       'archivedAt',
       'workspaceId',
+      'connectionParameters',
+      'accessToken',
+      'refreshToken',
+      'externalAccountId',
+      'oidcTokenClaims',
+      'authFailedAt',
+      'authFailedReason',
     ])
     .orIgnore()
     .values(connectedAccounts)
@@ -229,6 +347,22 @@ const seedMessageChannels = async ({
   workspaceId,
 }: SeedMetadataEntitiesArgs) => {
   const ids = getSeedIds(workspaceId);
+  const communicationIds = getCommunicationSeedIds(workspaceId);
+  const linkedInChannelDefaults = {
+    visibility: MessageChannelVisibility.SHARE_EVERYTHING,
+    type: MessageChannelType.APP,
+    syncStage: MessageChannelSyncStage.MESSAGE_LIST_FETCH_PENDING,
+    syncStatus: MessageChannelSyncStatus.ACTIVE,
+    isContactAutoCreationEnabled: false,
+    contactAutoCreationPolicy: 'NONE',
+    messageFolderImportPolicy: 'ALL_FOLDERS',
+    excludeNonProfessionalEmails: false,
+    excludeGroupEmails: false,
+    pendingGroupEmailsAction: 'NONE',
+    participantHandleFieldUniversalIdentifier:
+      STANDARD_OBJECTS.person.fields.linkedinLink.universalIdentifier,
+    workspaceId,
+  };
 
   const messageChannels = [
     {
@@ -339,7 +473,7 @@ const seedMessageChannels = async ({
       excludeNonProfessionalEmails: false,
       excludeGroupEmails: false,
       pendingGroupEmailsAction: 'NONE',
-      isSyncEnabled: false,
+      isSyncEnabled: true,
       connectedAccountId: ids.connectedAccountIds.SUPPORT_GROUP,
       workspaceId,
     },
@@ -358,6 +492,22 @@ const seedMessageChannels = async ({
       isSyncEnabled: false,
       connectedAccountId: ids.connectedAccountIds.CONTACT_GROUP,
       workspaceId,
+    },
+    {
+      ...linkedInChannelDefaults,
+      id: communicationIds.linkedInMessageChannels.TIM,
+      handle: 'https://www.linkedin.com/in/seed-tim-apple',
+      displayName: 'Tim Apple',
+      isSyncEnabled: false,
+      connectedAccountId: communicationIds.linkedInConnectedAccounts.TIM,
+    },
+    {
+      ...linkedInChannelDefaults,
+      id: communicationIds.linkedInMessageChannels.JONY,
+      handle: 'https://www.linkedin.com/in/seed-jony-ive',
+      displayName: 'Jony Ive',
+      isSyncEnabled: true,
+      connectedAccountId: communicationIds.linkedInConnectedAccounts.JONY,
     },
   ];
 
@@ -379,6 +529,9 @@ const seedMessageChannels = async ({
       'isSyncEnabled',
       'connectedAccountId',
       'workspaceId',
+      'displayName',
+      'syncStatus',
+      'participantHandleFieldUniversalIdentifier',
     ])
     .orIgnore()
     .values(messageChannels)
@@ -540,5 +693,145 @@ const seedMessageFolders = async ({
     ])
     .orIgnore()
     .values(messageFolders)
+    .execute();
+};
+
+const seedRotationGroups = async ({
+  queryRunner,
+  schemaName,
+  workspaceId,
+}: SeedMetadataEntitiesArgs) => {
+  const ids = getSeedIds(workspaceId);
+  const communicationIds = getCommunicationSeedIds(workspaceId);
+
+  await queryRunner.manager
+    .createQueryBuilder()
+    .insert()
+    .into(`${schemaName}.communicationRotationGroup`, [
+      'id',
+      'workspaceId',
+      'name',
+      'description',
+      'channelKind',
+      'strategy',
+      'stickyPerRecipient',
+      'stickyScope',
+      'espMatchingEnabled',
+      'bounceRateQuarantineThreshold',
+      'quarantineMinSampleSize',
+      'failoverEnabled',
+      'autoAddNewChannels',
+      'isActive',
+    ])
+    .orIgnore()
+    .values([
+      {
+        id: communicationIds.rotationGroups.EMAIL_OUTBOUND,
+        workspaceId,
+        name: 'Outbound inboxes',
+        description: 'Shared and personal inboxes used for cold outreach',
+        channelKind: CommunicationChannelKind.EMAIL,
+        strategy: CommunicationRotationStrategy.ROUND_ROBIN,
+        stickyPerRecipient: true,
+        stickyScope: CommunicationRotationStickyScope.COMPANY_DOMAIN,
+        espMatchingEnabled: true,
+        bounceRateQuarantineThreshold: 5,
+        quarantineMinSampleSize: 20,
+        failoverEnabled: true,
+        autoAddNewChannels: false,
+        isActive: true,
+      },
+      {
+        id: communicationIds.rotationGroups.LINKEDIN_SDR,
+        workspaceId,
+        name: 'SDR LinkedIn accounts',
+        description: null,
+        channelKind: CommunicationChannelKind.LINKEDIN,
+        strategy: CommunicationRotationStrategy.LEAST_USED_TODAY,
+        stickyPerRecipient: true,
+        stickyScope: CommunicationRotationStickyScope.RECIPIENT,
+        espMatchingEnabled: false,
+        bounceRateQuarantineThreshold: null,
+        quarantineMinSampleSize: 20,
+        failoverEnabled: true,
+        autoAddNewChannels: true,
+        isActive: true,
+      },
+    ])
+    .execute();
+
+  const memberDefaults = {
+    workspaceId,
+    dailySendCapOverride: null,
+    warmupEnabled: false,
+    warmupStartCap: null,
+    warmupIncrement: null,
+    warmupIntervalDays: null,
+    warmupStartedAt: null,
+    isEnabled: true,
+  };
+
+  await queryRunner.manager
+    .createQueryBuilder()
+    .insert()
+    .into(`${schemaName}.communicationRotationGroupMember`, [
+      'id',
+      'workspaceId',
+      'rotationGroupId',
+      'messageChannelId',
+      'position',
+      'dailySendCapOverride',
+      'warmupEnabled',
+      'warmupStartCap',
+      'warmupIncrement',
+      'warmupIntervalDays',
+      'warmupStartedAt',
+      'isEnabled',
+    ])
+    .orIgnore()
+    .values([
+      {
+        ...memberDefaults,
+        id: communicationIds.rotationGroupMembers.EMAIL_SUPPORT,
+        rotationGroupId: communicationIds.rotationGroups.EMAIL_OUTBOUND,
+        messageChannelId: ids.messageChannelIds.SUPPORT_GROUP,
+        position: 0,
+        dailySendCapOverride: 80,
+      },
+      {
+        ...memberDefaults,
+        id: communicationIds.rotationGroupMembers.EMAIL_CONTACT,
+        rotationGroupId: communicationIds.rotationGroups.EMAIL_OUTBOUND,
+        messageChannelId: ids.messageChannelIds.CONTACT_GROUP,
+        position: 1,
+        dailySendCapOverride: 40,
+      },
+      {
+        ...memberDefaults,
+        id: communicationIds.rotationGroupMembers.EMAIL_TIM,
+        rotationGroupId: communicationIds.rotationGroups.EMAIL_OUTBOUND,
+        messageChannelId: ids.messageChannelIds.TIM,
+        position: 2,
+        warmupEnabled: true,
+        warmupStartCap: 10,
+        warmupIncrement: 5,
+        warmupIntervalDays: 2,
+        warmupStartedAt: new Date(Date.now() - 3 * DAY_IN_MS).toISOString(),
+      },
+      {
+        ...memberDefaults,
+        id: communicationIds.rotationGroupMembers.LINKEDIN_TIM,
+        rotationGroupId: communicationIds.rotationGroups.LINKEDIN_SDR,
+        messageChannelId: communicationIds.linkedInMessageChannels.TIM,
+        position: 0,
+      },
+      {
+        ...memberDefaults,
+        id: communicationIds.rotationGroupMembers.LINKEDIN_JONY,
+        rotationGroupId: communicationIds.rotationGroups.LINKEDIN_SDR,
+        messageChannelId: communicationIds.linkedInMessageChannels.JONY,
+        position: 1,
+      },
+    ])
     .execute();
 };

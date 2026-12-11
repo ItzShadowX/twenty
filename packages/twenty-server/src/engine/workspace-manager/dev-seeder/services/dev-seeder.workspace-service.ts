@@ -366,7 +366,16 @@ export class DevSeederWorkspaceService {
         await seedBillingEntitlements({ queryRunner, schemaName, workspaceId });
       }
 
-      await seedMetadataEntities({ queryRunner, schemaName, workspaceId });
+      await seedMetadataEntities({
+        queryRunner,
+        schemaName,
+        workspaceId,
+        encryptSecret: (plaintext) =>
+          this.secretEncryptionService.encryptVersioned(
+            plaintext as PlaintextString,
+            { workspaceId },
+          ),
+      });
 
       await this.upgradeMigrationService.markAsWorkspaceInitial({
         name: initialCursor.name,

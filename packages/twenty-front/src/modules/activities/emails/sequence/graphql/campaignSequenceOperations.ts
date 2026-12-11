@@ -67,6 +67,17 @@ export const CANCEL_MESSAGE_CAMPAIGN_SEQUENCE = gql`
   }
 `;
 
+export const SET_MESSAGE_CAMPAIGN_ENROLLMENT_MODE = gql`
+  mutation SetMessageCampaignEnrollmentMode(
+    $input: SetMessageCampaignEnrollmentModeInput!
+  ) {
+    setMessageCampaignEnrollmentMode(input: $input) {
+      campaignId
+      enrollmentMode
+    }
+  }
+`;
+
 export const STOP_CAMPAIGN_ENROLLMENT = gql`
   mutation StopCampaignEnrollment($input: StopCampaignEnrollmentInput!) {
     stopCampaignEnrollment(input: $input)
@@ -140,6 +151,16 @@ export const GET_MESSAGE_CAMPAIGN_LAUNCH_CHECK = gql`
       recipientCount
       stepCount
       issues
+    }
+  }
+`;
+
+export const SEND_MESSAGE_CAMPAIGN_STEP_TEST = gql`
+  mutation SendMessageCampaignStepTest(
+    $input: SendMessageCampaignStepTestInput!
+  ) {
+    sendMessageCampaignStepTest(input: $input) {
+      success
     }
   }
 `;

@@ -2513,6 +2513,9 @@ exports[`STANDARD_OBJECTS universal identifiers should never change without an e
       "enrolledCount": {
         "universalIdentifier": "b3986ce3-8784-4e7d-8fd2-deeda6f0e640",
       },
+      "enrollmentMode": {
+        "universalIdentifier": "1d3391cd-9636-4ecc-8b14-af9303c8438f",
+      },
       "failedCount": {
         "universalIdentifier": "d373fcd7-b1ce-4c77-8031-a5785c475028",
       },
@@ -2525,11 +2528,11 @@ exports[`STANDARD_OBJECTS universal identifiers should never change without an e
       "list": {
         "universalIdentifier": "cb24dcdf-f0e8-4c71-8cff-70b714e86530",
       },
+      "listMembers": {
+        "universalIdentifier": "037c177f-2124-4a56-8be2-63383748cfda",
+      },
       "messages": {
         "universalIdentifier": "e5a177a7-512b-4778-928e-69777a528f7c",
-      },
-      "mode": {
-        "universalIdentifier": "ee7793c1-95cd-4796-b6a5-ebe3d3526d43",
       },
       "name": {
         "universalIdentifier": "dc8bca0e-37c4-4b78-814d-2e91124274e3",
@@ -3015,6 +3018,12 @@ exports[`STANDARD_OBJECTS universal identifiers should never change without an e
   },
   "messageListMember": {
     "fields": {
+      "campaignStatus": {
+        "universalIdentifier": "14063f41-e6d5-4f29-80ea-e1c3267e005a",
+      },
+      "campaignStatusUpdatedAt": {
+        "universalIdentifier": "daa03554-c176-4a68-b9c9-1f1434be9286",
+      },
       "createdAt": {
         "universalIdentifier": "7b66141b-bac5-57ff-a174-4aa0c013b511",
       },
@@ -3027,6 +3036,12 @@ exports[`STANDARD_OBJECTS universal identifiers should never change without an e
       "id": {
         "universalIdentifier": "3cbf8893-6445-52bc-94ac-b90ac21920d4",
       },
+      "lastCampaign": {
+        "universalIdentifier": "d346b31c-f189-4238-bad3-252026f61c03",
+      },
+      "lastContactedAt": {
+        "universalIdentifier": "30ee5a34-4a25-4326-8d58-4b4c75216099",
+      },
       "list": {
         "universalIdentifier": "d5402005-e8f9-4fbe-8696-b6723cd85018",
       },
@@ -3035,6 +3050,9 @@ exports[`STANDARD_OBJECTS universal identifiers should never change without an e
       },
       "position": {
         "universalIdentifier": "cb0d1e81-9c74-5b47-87f1-0aa31561d326",
+      },
+      "repliedAt": {
+        "universalIdentifier": "e255fe57-522e-4f58-ab45-cd5eddf70d38",
       },
       "searchVector": {
         "universalIdentifier": "3f37f76b-9f76-5e43-bae7-2c0fda383c60",
@@ -3047,6 +3065,9 @@ exports[`STANDARD_OBJECTS universal identifiers should never change without an e
       },
     },
     "indexes": {
+      "lastCampaignIdIndex": {
+        "universalIdentifier": "b5f35f2e-0331-4555-a491-5649c6fe9d7f",
+      },
       "listIdIndex": {
         "universalIdentifier": "61188470-6dcb-4b2a-b1a9-baeb688bccae",
       },
@@ -3070,6 +3091,31 @@ exports[`STANDARD_OBJECTS universal identifiers should never change without an e
           },
           "person": {
             "universalIdentifier": "d3bd59ad-04b8-55b1-8322-d7bd90be4064",
+          },
+        },
+      },
+      "listRecordPageMembers": {
+        "universalIdentifier": "c7261004-09a7-4ab4-9642-f2ef12f6d20b",
+        "viewFields": {
+          "campaignStatus": {
+            "universalIdentifier": "8f7558ef-c58a-4c7a-bec4-c94a66bcb7c4",
+          },
+          "lastCampaign": {
+            "universalIdentifier": "3b0c645f-c7ab-4d77-b6d7-3fae0a7beb13",
+          },
+          "lastContactedAt": {
+            "universalIdentifier": "fe6dc16c-36e6-4eaa-b036-71692befeb1a",
+          },
+          "person": {
+            "universalIdentifier": "fbce9116-7214-44a0-9636-6825287c7281",
+          },
+          "repliedAt": {
+            "universalIdentifier": "470034cc-0d3b-4adb-b12d-678e0e77efd5",
+          },
+        },
+        "viewFilters": {
+          "listIsCurrentRecord": {
+            "universalIdentifier": "bdc6e6c5-5686-41cb-9088-34b182e34819",
           },
         },
       },

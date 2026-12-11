@@ -1,9 +1,18 @@
 import { Field, InputType, Int, ObjectType } from '@nestjs/graphql';
 
-import { IsDate, IsOptional, IsUUID } from 'class-validator';
+import {
+  IsDate,
+  IsEmail,
+  IsIn,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  IsUUID,
+} from 'class-validator';
 import GraphQLJSON from 'graphql-type-json';
 import {
   type CampaignActivityType,
+  type CampaignEnrollmentMode,
   type CampaignSendingSchedule,
   type CampaignSequenceDefinition,
   type CampaignStepType,
@@ -43,6 +52,58 @@ export class MessageCampaignSequenceActionInput {
   @Field(() => UUIDScalarType)
   @IsUUID()
   campaignId: string;
+}
+
+@InputType()
+export class SetMessageCampaignEnrollmentModeInput {
+  @Field(() => UUIDScalarType)
+  @IsUUID()
+  campaignId: string;
+
+  @Field(() => String)
+  @IsIn(['AT_LAUNCH', 'CONTINUOUS'])
+  enrollmentMode: CampaignEnrollmentMode;
+}
+
+@ObjectType('SetMessageCampaignEnrollmentModeOutput')
+export class SetMessageCampaignEnrollmentModeOutputDTO {
+  @Field(() => UUIDScalarType)
+  campaignId: string;
+
+  @Field(() => String)
+  enrollmentMode: CampaignEnrollmentMode;
+}
+
+@InputType()
+export class SendMessageCampaignStepTestInput {
+  @Field(() => UUIDScalarType)
+  @IsUUID()
+  campaignId: string;
+
+  @Field(() => String)
+  @IsString()
+  @IsNotEmpty()
+  stepId: string;
+
+  @Field(() => String)
+  @IsEmail()
+  toAddress: string;
+
+  @Field(() => String, { nullable: true })
+  @IsOptional()
+  @IsString()
+  subject?: string;
+
+  @Field(() => String, { nullable: true })
+  @IsOptional()
+  @IsString()
+  body?: string;
+}
+
+@ObjectType('SendMessageCampaignStepTestOutput')
+export class SendMessageCampaignStepTestOutputDTO {
+  @Field(() => Boolean)
+  success: boolean;
 }
 
 @InputType()

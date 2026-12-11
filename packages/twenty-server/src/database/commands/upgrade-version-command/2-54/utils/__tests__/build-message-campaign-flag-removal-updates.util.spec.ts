@@ -5,6 +5,7 @@ import {
 import { STANDARD_OBJECTS } from 'twenty-shared/metadata';
 import { CommandMenuItemAvailabilityType } from 'twenty-shared/types';
 
+import { LEGACY_MESSAGE_CAMPAIGN_COMMAND_MENU_ITEMS } from 'src/database/commands/upgrade-version-command/utils/legacy-message-campaign-command-menu-items.constant';
 import { buildMessageCampaignFlagRemovalUpdates } from 'src/database/commands/upgrade-version-command/2-54/utils/build-message-campaign-flag-removal-updates.util';
 import { EngineComponentKey } from 'src/engine/metadata-modules/command-menu-item/enums/engine-component-key.enum';
 import { type FlatCommandMenuItem } from 'src/engine/metadata-modules/flat-command-menu-item/types/flat-command-menu-item.type';
@@ -86,7 +87,8 @@ describe('buildMessageCampaignFlagRemovalUpdates', () => {
         }),
         buildCommandMenuItem({
           universalIdentifier:
-            STANDARD_COMMAND_MENU_ITEMS.sendMessageCampaign.universalIdentifier,
+            LEGACY_MESSAGE_CAMPAIGN_COMMAND_MENU_ITEMS.sendMessageCampaign
+              .universalIdentifier,
           conditionalAvailabilityExpression: FLAGGED_SEND_CAMPAIGN_EXPRESSION,
         }),
         buildCommandMenuItem({
@@ -109,7 +111,7 @@ describe('buildMessageCampaignFlagRemovalUpdates', () => {
     ).toEqual(
       [
         STANDARD_COMMAND_MENU_ITEMS.composeCampaign,
-        STANDARD_COMMAND_MENU_ITEMS.sendMessageCampaign,
+        LEGACY_MESSAGE_CAMPAIGN_COMMAND_MENU_ITEMS.sendMessageCampaign,
         STANDARD_COMMAND_MENU_ITEMS.addToMessageList,
       ].map(({ universalIdentifier, conditionalAvailabilityExpression }) => ({
         universalIdentifier,
@@ -131,15 +133,17 @@ describe('buildMessageCampaignFlagRemovalUpdates', () => {
           .conditionalAvailabilityExpression,
       ],
       [
-        STANDARD_COMMAND_MENU_ITEMS.sendMessageCampaignTest.universalIdentifier,
+        LEGACY_MESSAGE_CAMPAIGN_COMMAND_MENU_ITEMS.sendMessageCampaignTest
+          .universalIdentifier,
         FLAGGED_SEND_CAMPAIGN_EXPRESSION,
-        STANDARD_COMMAND_MENU_ITEMS.sendMessageCampaignTest
+        LEGACY_MESSAGE_CAMPAIGN_COMMAND_MENU_ITEMS.sendMessageCampaignTest
           .conditionalAvailabilityExpression,
       ],
       [
-        STANDARD_COMMAND_MENU_ITEMS.cancelMessageCampaign.universalIdentifier,
+        LEGACY_MESSAGE_CAMPAIGN_COMMAND_MENU_ITEMS.cancelMessageCampaign
+          .universalIdentifier,
         `numberOfSelectedRecords == 1 and (everyEquals(selectedRecords, "status", "SCHEDULED") or everyEquals(selectedRecords, "status", "SENDING")) and noneDefined(selectedRecords, "deletedAt") and ${FLAG}`,
-        STANDARD_COMMAND_MENU_ITEMS.cancelMessageCampaign
+        LEGACY_MESSAGE_CAMPAIGN_COMMAND_MENU_ITEMS.cancelMessageCampaign
           .conditionalAvailabilityExpression,
       ],
       [
@@ -237,7 +241,8 @@ describe('buildMessageCampaignFlagRemovalUpdates', () => {
       flatCommandMenuItemMaps: buildMaps([
         buildCommandMenuItem({
           universalIdentifier:
-            STANDARD_COMMAND_MENU_ITEMS.sendMessageCampaign.universalIdentifier,
+            LEGACY_MESSAGE_CAMPAIGN_COMMAND_MENU_ITEMS.sendMessageCampaign
+              .universalIdentifier,
           conditionalAvailabilityExpression: `${olderDraftOnlyExpression} and ${FLAG}`,
         }),
       ]),
@@ -255,12 +260,13 @@ describe('buildMessageCampaignFlagRemovalUpdates', () => {
       flatCommandMenuItemMaps: buildMaps([
         buildCommandMenuItem({
           universalIdentifier:
-            STANDARD_COMMAND_MENU_ITEMS.sendMessageCampaign.universalIdentifier,
+            LEGACY_MESSAGE_CAMPAIGN_COMMAND_MENU_ITEMS.sendMessageCampaign
+              .universalIdentifier,
           conditionalAvailabilityExpression: `not ${FLAG} and numberOfSelectedRecords == 1`,
         }),
         buildCommandMenuItem({
           universalIdentifier:
-            STANDARD_COMMAND_MENU_ITEMS.cancelMessageCampaign
+            LEGACY_MESSAGE_CAMPAIGN_COMMAND_MENU_ITEMS.cancelMessageCampaign
               .universalIdentifier,
           conditionalAvailabilityExpression: `numberOfSelectedRecords == 1 or ${FLAG}`,
         }),
@@ -282,7 +288,8 @@ describe('buildMessageCampaignFlagRemovalUpdates', () => {
         }),
         buildCommandMenuItem({
           universalIdentifier:
-            STANDARD_COMMAND_MENU_ITEMS.sendMessageCampaign.universalIdentifier,
+            LEGACY_MESSAGE_CAMPAIGN_COMMAND_MENU_ITEMS.sendMessageCampaign
+              .universalIdentifier,
           conditionalAvailabilityExpression: FLAGGED_SEND_CAMPAIGN_EXPRESSION,
           applicationUniversalIdentifier:
             '20202020-3333-4333-8333-333333333333',
@@ -307,7 +314,8 @@ describe('buildMessageCampaignFlagRemovalUpdates', () => {
         }),
         buildCommandMenuItem({
           universalIdentifier:
-            STANDARD_COMMAND_MENU_ITEMS.sendMessageCampaign.universalIdentifier,
+            LEGACY_MESSAGE_CAMPAIGN_COMMAND_MENU_ITEMS.sendMessageCampaign
+              .universalIdentifier,
           conditionalAvailabilityExpression: 'numberOfSelectedRecords == 1',
         }),
       ]),

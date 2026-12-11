@@ -328,42 +328,12 @@ export const buildMessageCampaignStandardFlatFieldMetadatas = ({
             color: 'blue',
           },
           {
-            id: '575b9ed5-1123-480c-9821-c73410841347',
-            value: 'SENDING',
-            label: i18nLabel(
-              msg({ message: `Sending`, context: 'fieldMetadata.label' }),
-            ),
-            position: 2,
-            color: 'yellow',
-          },
-          {
-            id: '0c311eae-0892-4319-84e6-b30e921dc01a',
-            value: 'SENT',
-            label: i18nLabel(
-              msg({ message: `Sent`, context: 'fieldMetadata.label' }),
-            ),
-            position: 3,
-            color: 'green',
-          },
-          {
-            id: 'c309536c-ceb7-4510-8481-c2cbd88ffe96',
-            value: 'SENT_WITH_ERRORS',
-            label: i18nLabel(
-              msg({
-                message: `Sent with errors`,
-                context: 'fieldMetadata.label',
-              }),
-            ),
-            position: 4,
-            color: 'orange',
-          },
-          {
             id: '3f0d9c41-6a52-4e88-9b74-5c2ad83f1e60',
             value: 'CANCELED',
             label: i18nLabel(
               msg({ message: `Canceled`, context: 'fieldMetadata.label' }),
             ),
-            position: 5,
+            position: 2,
             color: 'red',
           },
           {
@@ -372,7 +342,7 @@ export const buildMessageCampaignStandardFlatFieldMetadatas = ({
             label: i18nLabel(
               msg({ message: `Active`, context: 'fieldMetadata.label' }),
             ),
-            position: 6,
+            position: 3,
             color: 'blue',
           },
           {
@@ -381,7 +351,7 @@ export const buildMessageCampaignStandardFlatFieldMetadatas = ({
             label: i18nLabel(
               msg({ message: `Paused`, context: 'fieldMetadata.label' }),
             ),
-            position: 7,
+            position: 4,
             color: 'amber',
           },
           {
@@ -390,7 +360,7 @@ export const buildMessageCampaignStandardFlatFieldMetadatas = ({
             label: i18nLabel(
               msg({ message: `Completed`, context: 'fieldMetadata.label' }),
             ),
-            position: 8,
+            position: 5,
             color: 'green',
           },
         ],
@@ -667,49 +637,6 @@ export const buildMessageCampaignStandardFlatFieldMetadatas = ({
         isUIEditable: false,
       },
     }),
-    mode: createStandardFieldFlatMetadata({
-      ...base,
-      context: {
-        fieldName: 'mode',
-        type: FieldMetadataType.SELECT,
-        label: i18nLabel(
-          msg({ message: `Mode`, context: 'fieldMetadata.label' }),
-        ),
-        description: i18nLabel(
-          msg({
-            message: `Campaign authoring and execution mode`,
-            context: 'fieldMetadata.description',
-          }),
-        ),
-        icon: 'IconSettingsAutomation',
-        isNullable: false,
-        isUIEditable: false,
-        defaultValue: "'SEQUENCE'",
-        options: [
-          {
-            id: '250c3860-2e46-404a-94b3-db238308468d',
-            value: 'SINGLE_MESSAGE',
-            label: i18nLabel(
-              msg({
-                message: `Single message`,
-                context: 'fieldMetadata.label',
-              }),
-            ),
-            position: 0,
-            color: 'gray',
-          },
-          {
-            id: '0227ef02-3d9a-45fc-aa02-02536930a9ef',
-            value: 'SEQUENCE',
-            label: i18nLabel(
-              msg({ message: `Sequence`, context: 'fieldMetadata.label' }),
-            ),
-            position: 1,
-            color: 'blue',
-          },
-        ],
-      },
-    }),
     coreWorkflowId: createStandardFieldFlatMetadata({
       ...base,
       context: {
@@ -938,6 +865,71 @@ export const buildMessageCampaignStandardFlatFieldMetadatas = ({
         isNullable: false,
         isUIEditable: false,
         defaultValue: 0,
+      },
+    }),
+    enrollmentMode: createStandardFieldFlatMetadata({
+      ...base,
+      context: {
+        fieldName: 'enrollmentMode',
+        type: FieldMetadataType.SELECT,
+        label: i18nLabel(
+          msg({ message: `Enrollment`, context: 'fieldMetadata.label' }),
+        ),
+        description: i18nLabel(
+          msg({
+            message: `Whether people added to the list after launch join the sequence`,
+            context: 'fieldMetadata.description',
+          }),
+        ),
+        icon: 'IconUserPlus',
+        isNullable: false,
+        isUIEditable: false,
+        defaultValue: "'AT_LAUNCH'",
+        options: [
+          {
+            id: '8abe3216-94b0-4e05-ad1b-99212066ca2c',
+            value: 'AT_LAUNCH',
+            label: i18nLabel(
+              msg({ message: `At launch`, context: 'fieldMetadata.label' }),
+            ),
+            position: 0,
+            color: 'gray',
+          },
+          {
+            id: '5175789e-4696-424a-8347-e03cdae59ca9',
+            value: 'CONTINUOUS',
+            label: i18nLabel(
+              msg({ message: `Continuous`, context: 'fieldMetadata.label' }),
+            ),
+            position: 1,
+            color: 'green',
+          },
+        ],
+      },
+    }),
+    listMembers: createStandardRelationFieldFlatMetadata({
+      ...base,
+      context: {
+        type: FieldMetadataType.RELATION,
+        morphId: null,
+        fieldName: 'listMembers',
+        label: i18nLabel(
+          msg({ message: `List members`, context: 'fieldMetadata.label' }),
+        ),
+        description: i18nLabel(
+          msg({
+            message: `List members whose latest campaign is this one`,
+            context: 'fieldMetadata.description',
+          }),
+        ),
+        icon: 'IconUsersGroup',
+        isNullable: true,
+        isUIEditable: false,
+        targetObjectName: 'messageListMember',
+        targetFieldName: 'lastCampaign',
+        settings: {
+          relationType: RelationType.ONE_TO_MANY,
+        },
       },
     }),
     list: createStandardRelationFieldFlatMetadata({

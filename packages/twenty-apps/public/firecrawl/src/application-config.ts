@@ -13,7 +13,7 @@ export default defineApplication({
   displayName: APP_DISPLAY_NAME,
   description: APP_DESCRIPTION,
   logo: 'public/firecrawl-logo.svg',
-  author: 'Twenty',
+  author: 'ItzShadowX',
   category: 'Enrichment',
   websiteUrl: 'https://docs.firecrawl.dev',
   applicationVariables: {

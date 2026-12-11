@@ -18,7 +18,7 @@ const StyledIconCustomizer = styled.div<{ zoom: number; rotate: number }>`
 export const SettingsOptionIconCustomizer = ({
   Icon,
   zoom = 1,
-  rotate = -4,
+  rotate = 0,
 }: SettingsOptionIconCustomizerProps) => {
   const theme = useTheme();
 

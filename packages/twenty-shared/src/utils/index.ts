@@ -67,6 +67,7 @@ export type {
 export {
   CAMPAIGN_DELEGATED_WORKFLOW_ACTION_TYPES,
   CAMPAIGN_SUPPORTED_WORKFLOW_ACTION_TYPES,
+  convertWorkflowEmailBodyToBodyTemplate,
   findUnsupportedCampaignWorkflowSteps,
   convertWorkflowVersionToCampaignSequence,
   buildCampaignTriggerSettings,

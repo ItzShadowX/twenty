@@ -47,7 +47,7 @@ export class AlignMessageCampaignCommandsCommand extends ProvisionedWorkspaceCom
 
     const commandMenuItemsToCreate =
       buildMissingStandardCommandMenuItemsToCreate({
-        commandMenuItemNames: ['cancelMessageCampaign'],
+        commandMenuItemNames: [],
         flatCommandMenuItemByUniversalIdentifier:
           flatCommandMenuItemMaps.byUniversalIdentifier,
         flatObjectMetadataMaps,

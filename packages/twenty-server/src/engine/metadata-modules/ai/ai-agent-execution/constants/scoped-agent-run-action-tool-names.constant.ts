@@ -8,5 +8,4 @@ export const SCOPED_AGENT_RUN_ACTION_TOOL_NAMES: ReadonlySet<string> =
     'draft_email',
     'find_connected_accounts',
     'create_calendar_event',
-    'save_campaign',
   ]);

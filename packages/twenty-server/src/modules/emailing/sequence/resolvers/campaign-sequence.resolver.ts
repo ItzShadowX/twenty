@@ -32,10 +32,15 @@ import {
   LaunchMessageCampaignSequenceInput,
   MessageCampaignSequenceActionInput,
   SaveMessageCampaignSequenceInput,
+  SendMessageCampaignStepTestInput,
+  SendMessageCampaignStepTestOutputDTO,
   StopCampaignEnrollmentInput,
+  SetMessageCampaignEnrollmentModeInput,
+  SetMessageCampaignEnrollmentModeOutputDTO,
 } from 'src/modules/emailing/sequence/dtos/campaign-sequence.dto';
 import { CampaignSequenceLifecycleService } from 'src/modules/emailing/sequence/services/campaign-sequence-lifecycle.service';
 import { CampaignSequenceReportService } from 'src/modules/emailing/sequence/services/campaign-sequence-report.service';
+import { CampaignStepTestSendService } from 'src/modules/emailing/sequence/services/campaign-step-test-send.service';
 import { CampaignEnrollmentWorkspaceEntity } from 'src/modules/emailing/standard-objects/campaign-enrollment.workspace-entity';
 
 @UseFilters(
@@ -50,6 +55,7 @@ export class CampaignSequenceResolver {
   constructor(
     private readonly lifecycleService: CampaignSequenceLifecycleService,
     private readonly reportService: CampaignSequenceReportService,
+    private readonly campaignStepTestSendService: CampaignStepTestSendService,
     private readonly workspaceOrmManager: WorkspaceOrmManager,
   ) {}
 
@@ -112,6 +118,40 @@ export class CampaignSequenceResolver {
     return this.lifecycleService.pauseSequence({
       workspaceId: currentWorkspace.id,
       campaignId: input.campaignId,
+    });
+  }
+
+  @Mutation(() => SendMessageCampaignStepTestOutputDTO)
+  @UseGuards(AccessPolicyGuard(MESSAGE_CAMPAIGN_WRITE_ACCESS_POLICY))
+  async sendMessageCampaignStepTest(
+    @Args('input') input: SendMessageCampaignStepTestInput,
+    @AuthWorkspace() currentWorkspace: WorkspaceEntity,
+    @AuthUserWorkspaceId({ allowUndefined: true })
+    userWorkspaceId: string | undefined,
+  ): Promise<SendMessageCampaignStepTestOutputDTO> {
+    await this.campaignStepTestSendService.sendStepTest({
+      workspaceId: currentWorkspace.id,
+      userWorkspaceId,
+      campaignId: input.campaignId,
+      stepId: input.stepId,
+      toAddress: input.toAddress,
+      subject: input.subject,
+      body: input.body,
+    });
+
+    return { success: true };
+  }
+
+  @Mutation(() => SetMessageCampaignEnrollmentModeOutputDTO)
+  @UseGuards(AccessPolicyGuard(MESSAGE_CAMPAIGN_SEND_ACCESS_POLICY))
+  async setMessageCampaignEnrollmentMode(
+    @Args('input') input: SetMessageCampaignEnrollmentModeInput,
+    @AuthWorkspace() currentWorkspace: WorkspaceEntity,
+  ): Promise<SetMessageCampaignEnrollmentModeOutputDTO> {
+    return this.lifecycleService.setEnrollmentMode({
+      workspaceId: currentWorkspace.id,
+      campaignId: input.campaignId,
+      enrollmentMode: input.enrollmentMode,
     });
   }
 

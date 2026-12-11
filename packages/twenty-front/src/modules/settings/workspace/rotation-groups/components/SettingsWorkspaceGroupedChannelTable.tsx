@@ -1,12 +1,8 @@
 import { styled } from '@linaria/react';
 import { useLingui } from '@lingui/react/macro';
 import { type DragEvent, type ReactNode, useEffect, useState } from 'react';
-import {
-  type CommunicationChannelKind,
-  CommunicationRotationStrategy,
-} from 'twenty-shared/types';
-import { isDefined } from 'twenty-shared/utils';
-import { Callout, useToast } from 'twenty-ui/components/feedback';
+import { type CommunicationChannelKind } from 'twenty-shared/types';
+import { useToast } from 'twenty-ui/components/feedback';
 import { Section } from 'twenty-ui/components/layout';
 import {
   IconAlertTriangle,
@@ -36,10 +32,6 @@ import { TableRow } from '@/ui/layout/table/components/TableRow';
 const CHEVRON_COLUMN_WIDTH = themeCssVariables.spacing[8];
 const HEADER_PADDING = `0 ${themeCssVariables.spacing[2]} 0 ${themeCssVariables.spacing[2]}`;
 const GRID_COLUMNS = `1fr auto ${CHEVRON_COLUMN_WIDTH}`;
-
-const StyledBannerWrapper = styled.div`
-  margin-bottom: ${themeCssVariables.spacing[3]};
-`;
 
 const StyledTableBody = styled.div`
   display: flex;
@@ -184,25 +176,19 @@ const StyledRowActions = styled.div`
   justify-content: flex-end;
 `;
 
-const StyledGroupSelect = styled.select`
-  background-color: transparent;
-  border: 1px solid ${themeCssVariables.border.color.medium};
-  border-radius: ${themeCssVariables.border.radius.sm};
-  color: ${themeCssVariables.font.color.secondary};
-  cursor: pointer;
-  font-size: ${themeCssVariables.font.size.xs};
-  height: 24px;
-  max-width: 132px;
-  padding: 0 ${themeCssVariables.spacing[1.5]};
-
-  &:hover {
-    border-color: ${themeCssVariables.border.color.strong};
-    color: ${themeCssVariables.font.color.primary};
-  }
-`;
-
 const StyledEmptyGroupRow = styled.div`
   padding: ${themeCssVariables.spacing[2]} ${themeCssVariables.spacing[2]};
+`;
+
+const StyledEmptyState = styled.div`
+  align-items: center;
+  border: 1px dashed ${themeCssVariables.border.color.medium};
+  border-radius: ${themeCssVariables.border.radius.md};
+  display: flex;
+  flex-direction: column;
+  gap: ${themeCssVariables.spacing[3]};
+  padding: ${themeCssVariables.spacing[6]} ${themeCssVariables.spacing[4]};
+  text-align: center;
 `;
 
 const StyledFooter = styled.div`
@@ -267,6 +253,7 @@ type SettingsWorkspaceGroupedChannelTableProps<
   onAddChannelClick: () => void;
   addGroupLabel: string;
   onAddGroupClick: () => void;
+  emptyStateDescription: string;
 };
 
 export const SettingsWorkspaceGroupedChannelTable = <
@@ -290,6 +277,7 @@ export const SettingsWorkspaceGroupedChannelTable = <
   onAddChannelClick,
   addGroupLabel,
   onAddGroupClick,
+  emptyStateDescription,
 }: SettingsWorkspaceGroupedChannelTableProps<TChannel>) => {
   const { t } = useLingui();
   const theme = useTheme();
@@ -299,7 +287,6 @@ export const SettingsWorkspaceGroupedChannelTable = <
     moveChannelToRotationGroup,
     toggleRotationGroupMemberEnabled,
     updating,
-    movingChannel,
     togglingMemberEnabled,
   } = useCommunicationRotationGroupMutations();
 
@@ -336,19 +323,9 @@ export const SettingsWorkspaceGroupedChannelTable = <
     (channel) => !groupedChannelIds.has(channel.id),
   );
 
-  const degradedGroups = rotationGroups.filter(
-    (group) =>
-      group.isActive &&
-      (group.activeMemberCount === 0 ||
-        group.members.some(
-          (member) =>
-            member.isEnabled &&
-            (!member.isHealthy || isMemberQuarantined(member)),
-        )),
-  );
-  const firstDegradedGroup = degradedGroups[0];
-
   const hasAnyContent = channels.length > 0 || rotationGroups.length > 0;
+  const canCreateRotationGroup =
+    channels.length >= 2 || rotationGroups.length > 0;
   const isDraggingGroupedChannel =
     draggedChannelId !== null && groupedChannelIds.has(draggedChannelId);
 
@@ -403,23 +380,6 @@ export const SettingsWorkspaceGroupedChannelTable = <
     }
   };
 
-  const handleGroupSelectChange = async (
-    messageChannelId: string,
-    nextValue: string,
-  ) => {
-    const targetGroupId = nextValue === '__ungrouped__' ? null : nextValue;
-
-    try {
-      await moveChannelToRotationGroup(messageChannelId, targetGroupId);
-    } catch (error) {
-      enqueueToast({
-        status: 'error',
-        children:
-          error instanceof Error ? error.message : t`Failed to move account`,
-      });
-    }
-  };
-
   const handleToggleGroupActive = async (group: CommunicationRotationGroup) => {
     try {
       await updateRotationGroup({
@@ -454,65 +414,9 @@ export const SettingsWorkspaceGroupedChannelTable = <
     }
   };
 
-  const renderGroupMoveSelect = (
-    messageChannelId: string,
-    currentGroupId: string | null,
-  ) => {
-    if (rotationGroups.length === 0) {
-      return null;
-    }
-
-    return (
-      <StyledGroupSelect
-        aria-label={t`Move account to rotation group`}
-        value={currentGroupId ?? '__ungrouped__'}
-        disabled={movingChannel}
-        onClick={(event) => event.stopPropagation()}
-        onChange={(event) => {
-          event.stopPropagation();
-          void handleGroupSelectChange(messageChannelId, event.target.value);
-        }}
-      >
-        <option value="__ungrouped__">{t`Ungrouped`}</option>
-        {rotationGroups.map((groupOption) => (
-          <option key={groupOption.id} value={groupOption.id}>
-            {groupOption.name}
-          </option>
-        ))}
-      </StyledGroupSelect>
-    );
-  };
-
   return (
     <Section.Root>
       <Section.Header title={title} description={description} />
-      {isDefined(firstDegradedGroup) && (
-        <StyledBannerWrapper>
-          <Callout
-            status="warning"
-            fullWidth
-            title={
-              degradedGroups.length === 1
-                ? t`Rotation group "${firstDegradedGroup.name}" needs attention`
-                : t`${degradedGroups.length} rotation groups need attention`
-            }
-            description={
-              firstDegradedGroup.activeMemberCount === 0
-                ? t`No healthy accounts are available to send. Review account connections or quarantine status.`
-                : t`One or more enabled accounts are unhealthy or quarantined.`
-            }
-            action={
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => onRotationGroupClick(firstDegradedGroup)}
-              >
-                {t`Review group`}
-              </Button>
-            }
-          />
-        </StyledBannerWrapper>
-      )}
       {hasAnyContent && (
         <Table>
           <TableRow gridAutoColumns={GRID_COLUMNS}>
@@ -527,11 +431,6 @@ export const SettingsWorkspaceGroupedChannelTable = <
           <StyledTableBody>
             {rotationGroups.map((group) => {
               const isCollapsed = Boolean(collapsedGroupIds[group.id]);
-              const strategyLabel =
-                group.strategy ===
-                CommunicationRotationStrategy.LEAST_USED_TODAY
-                  ? t`Least used today`
-                  : t`Round robin`;
 
               const enabledMembers = group.members.filter(
                 (member) => member.isEnabled,
@@ -608,14 +507,6 @@ export const SettingsWorkspaceGroupedChannelTable = <
                           <Text weight="medium">
                             {group.name} ({group.totalMemberCount})
                           </Text>
-                          <Text size="sm" color="tertiary">
-                            · {strategyLabel}
-                          </Text>
-                          {group.autoAddNewChannels && (
-                            <Text size="xs" color="tertiary">
-                              · {t`Auto-add`}
-                            </Text>
-                          )}
                           {hasWarningMember && (
                             <IconAlertTriangle
                               size={theme.icon.size.sm}
@@ -757,10 +648,6 @@ export const SettingsWorkspaceGroupedChannelTable = <
                                 </TableCell>
                                 <TableCell align="right">
                                   <StyledRowActions>
-                                    {renderGroupMoveSelect(
-                                      member.messageChannelId,
-                                      group.id,
-                                    )}
                                     <span
                                       onClick={(event) =>
                                         event.stopPropagation()
@@ -880,7 +767,6 @@ export const SettingsWorkspaceGroupedChannelTable = <
                         </TableCell>
                         <TableCell align="right">
                           <StyledRowActions>
-                            {renderGroupMoveSelect(channel.id, null)}
                             {renderChannelStatus(channel)}
                           </StyledRowActions>
                         </TableCell>
@@ -899,24 +785,41 @@ export const SettingsWorkspaceGroupedChannelTable = <
           </StyledTableBody>
         </Table>
       )}
-      <StyledFooter>
-        <Button
-          startIcon={<IconPlus />}
-          size="sm"
-          onClick={onAddGroupClick}
-          variant="outline"
-        >
-          {addGroupLabel}
-        </Button>
-        <Button
-          startIcon={<IconPlus />}
-          size="sm"
-          onClick={onAddChannelClick}
-          variant="outline"
-        >
-          {addChannelLabel}
-        </Button>
-      </StyledFooter>
+      {hasAnyContent ? (
+        <StyledFooter>
+          {canCreateRotationGroup && (
+            <Button
+              startIcon={<IconPlus />}
+              size="sm"
+              onClick={onAddGroupClick}
+              variant="outline"
+            >
+              {addGroupLabel}
+            </Button>
+          )}
+          <Button
+            startIcon={<IconPlus />}
+            size="sm"
+            onClick={onAddChannelClick}
+            variant="outline"
+          >
+            {addChannelLabel}
+          </Button>
+        </StyledFooter>
+      ) : (
+        <StyledEmptyState>
+          <Text color="secondary">{emptyStateDescription}</Text>
+          <Button
+            startIcon={<IconPlus />}
+            size="sm"
+            onClick={onAddChannelClick}
+            variant="solid"
+            color="accent"
+          >
+            {addChannelLabel}
+          </Button>
+        </StyledEmptyState>
+      )}
     </Section.Root>
   );
 };

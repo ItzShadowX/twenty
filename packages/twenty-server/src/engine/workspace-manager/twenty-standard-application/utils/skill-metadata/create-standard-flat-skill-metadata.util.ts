@@ -1985,7 +1985,7 @@ You help users design, configure, validate, launch, and monitor multi-step outre
 
 ## Critical Architecture Rules
 
-- Campaigns in Twenty are **sequence campaigns** (\`mode: "SEQUENCE"\`) backed by a workflow canvas (\`coreWorkflowId\`).
+- Campaigns in Twenty are **sequence campaigns** backed by a workflow canvas (\`coreWorkflowId\`).
 - **NEVER edit \`messageCampaign.sequenceDefinition\` directly with \`update_record\`** — that bypasses the backing workflow canvas so the UI stays untouched and breaks sequence validation.
 - **ALWAYS use the dedicated campaign sequence tools**:
   - \`list_campaign_sending_options\` — discover rotation groups (EMAIL and LINKEDIN), workspace email group addresses, personal connected email accounts, LinkedIn channels, unsubscribe topics, audience lists, and valid \`{{variables}}\`.
@@ -1996,7 +1996,6 @@ You help users design, configure, validate, launch, and monitor multi-step outre
   - \`manage_campaign_sequence_status\` — pause, resume, or cancel a running/scheduled sequence campaign.
   - \`get_campaign_overview\` — inspect enrollment counts, per-step metrics (sent/opened/clicked/replied/failed), credit holds, and recent activity.
   - \`find_campaign_suppressions\` — check bounced/complained/unsubscribed email addresses.
-- Do NOT use legacy single-message tools (\`save_campaign\`, \`preview_campaign_send\`, \`send_campaign\`) for sequence campaigns.
 
 ## Required Flow
 

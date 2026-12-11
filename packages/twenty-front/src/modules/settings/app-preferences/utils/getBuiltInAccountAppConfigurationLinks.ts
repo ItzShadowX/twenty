@@ -1,4 +1,5 @@
 import { type MessageDescriptor } from '@lingui/core';
+import { msg } from '@lingui/core/macro';
 import { SettingsPath } from 'twenty-shared/types';
 import { getSettingsPath } from 'twenty-shared/utils';
 import { IconForbid, IconRefresh, type IconComponent } from 'twenty-ui/icon';
@@ -31,9 +32,8 @@ export const getBuiltInAccountAppConfigurationLinks =
       ),
     },
     {
-      id: SETTINGS_COMMUNICATION_SECTION_IDS.BLOCKLIST,
-      title:
-        EMAILS_TAB.sections[SETTINGS_COMMUNICATION_SECTION_IDS.BLOCKLIST].label,
+      id: 'blocklist',
+      title: msg`Blocklist`,
       Icon: IconForbid,
       to: getSettingsPath(SettingsPath.WorkspaceBlocklist),
     },

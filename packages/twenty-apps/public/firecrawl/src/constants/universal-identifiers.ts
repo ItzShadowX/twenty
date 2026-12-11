@@ -556,7 +556,6 @@ export const TIMELINE_ACTIVITY_TYPE_IDS = {
 
 export const VIEW_AND_NAV_IDS = {
   webScrapesView: 'e12e6990-8c68-4676-bc95-b1a33fe448dd',
-  webScrapesNavItem: 'c3073a75-c33d-4d3d-8b63-a8e26380e0a8',
   viewFieldName: '626d8ffc-e57b-45b4-9ad7-724a4b397c2d',
   viewFieldOperation: '4eb0232a-fa99-4416-85d9-41018a4fa5b0',
   viewFieldStatus: 'ce9f9622-4b20-4d3c-9a9a-cf8ae0d7b6ed',
@@ -565,7 +564,6 @@ export const VIEW_AND_NAV_IDS = {
   viewFieldPageCount: 'e98abf7e-db98-4e14-82e1-a86553963b01',
   viewFieldScrapedAt: '52d99526-9332-4846-8e5a-19943b55daf2',
   webSignalsView: '55cf6a27-f5ca-4752-979d-00fb988b1fe0',
-  webSignalsNavItem: 'a72cecb9-d72e-40bb-86ba-ba57b4a00ce7',
   webSignalsViewFieldName: 'c0730f36-cf83-47c9-9d19-29fda1583680',
   webSignalsViewFieldType: 'fa29f446-1fc2-4f6a-b403-7684b9e2992b',
   webSignalsViewFieldImportance: '0c40b751-4744-4932-bdf5-296cbe6f51ea',

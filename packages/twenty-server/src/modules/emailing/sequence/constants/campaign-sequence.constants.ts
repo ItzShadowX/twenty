@@ -7,6 +7,11 @@ export const ADVANCE_CAMPAIGN_ENROLLMENT_JOB = 'AdvanceCampaignEnrollmentJob';
 export const MATERIALIZE_CAMPAIGN_ENROLLMENTS_JOB =
   'MaterializeCampaignEnrollmentsJob';
 
+export const STOP_REMOVED_LIST_MEMBER_ENROLLMENTS_JOB =
+  'StopRemovedListMemberEnrollmentsJob';
+
+export const CAMPAIGN_LIST_SYNC_DELAY_MS = 5_000;
+
 export const RECOVER_WORKSPACE_CAMPAIGN_ENROLLMENTS_JOB =
   'RecoverWorkspaceCampaignEnrollmentsJob';
 

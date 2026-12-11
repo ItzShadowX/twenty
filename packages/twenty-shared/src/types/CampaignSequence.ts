@@ -1,6 +1,18 @@
 import { type StepFilter, type StepFilterGroup } from './StepFilters';
 
-export type CampaignMode = 'SINGLE_MESSAGE' | 'SEQUENCE';
+export type CampaignEnrollmentMode = 'AT_LAUNCH' | 'CONTINUOUS';
+
+export type MessageListMemberCampaignStatus =
+  | 'NOT_CONTACTED'
+  | 'IN_PROGRESS'
+  | 'CONTACTED'
+  | 'ENGAGED'
+  | 'REPLIED'
+  | 'BOUNCED'
+  | 'UNSUBSCRIBED'
+  | 'SKIPPED'
+  | 'FAILED'
+  | 'STOPPED';
 
 export type CampaignDayOfWeek = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 

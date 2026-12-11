@@ -5,6 +5,7 @@ import {
   IconPlayerPause,
   IconPlayerPlay,
   IconPlayerStop,
+  IconUserOff,
 } from 'twenty-ui/icon';
 import { Status } from 'twenty-ui/primitives/data-display';
 import { Button } from 'twenty-ui/primitives/input';
@@ -25,12 +26,9 @@ const STATUS_COLORS: Record<
 > = {
   [MessageCampaignStatus.DRAFT]: 'gray',
   [MessageCampaignStatus.SCHEDULED]: 'blue',
-  [MessageCampaignStatus.SENDING]: 'blue',
   [MessageCampaignStatus.ACTIVE]: 'green',
   [MessageCampaignStatus.PAUSED]: 'orange',
-  [MessageCampaignStatus.SENT]: 'green',
   [MessageCampaignStatus.COMPLETED]: 'green',
-  [MessageCampaignStatus.SENT_WITH_ERRORS]: 'red',
   [MessageCampaignStatus.CANCELED]: 'red',
 };
 
@@ -46,24 +44,25 @@ export const CampaignHeaderActions = ({
     pauseSequence,
     resumeSequence,
     cancelSequence,
+    setEnrollmentMode,
     isPausing,
     isResuming,
     isCanceling,
+    isSettingEnrollmentMode,
   } = useCampaignSequenceActions();
 
   const isActive = campaign.status === MessageCampaignStatus.ACTIVE;
   const isPaused = campaign.status === MessageCampaignStatus.PAUSED;
   const isScheduled = campaign.status === MessageCampaignStatus.SCHEDULED;
+  const isEnrollingNewPeople =
+    (isActive || isPaused) && campaign.enrollmentMode === 'CONTINUOUS';
 
   const statusLabels: Record<MessageCampaignStatus, string> = {
     [MessageCampaignStatus.DRAFT]: t`Draft`,
     [MessageCampaignStatus.SCHEDULED]: t`Scheduled`,
-    [MessageCampaignStatus.SENDING]: t`Sending`,
     [MessageCampaignStatus.ACTIVE]: t`Active`,
     [MessageCampaignStatus.PAUSED]: t`Paused`,
-    [MessageCampaignStatus.SENT]: t`Sent`,
     [MessageCampaignStatus.COMPLETED]: t`Completed`,
-    [MessageCampaignStatus.SENT_WITH_ERRORS]: t`Sent with errors`,
     [MessageCampaignStatus.CANCELED]: t`Canceled`,
   };
 
@@ -72,6 +71,25 @@ export const CampaignHeaderActions = ({
       <Status color={STATUS_COLORS[campaign.status] ?? 'gray'}>
         {statusLabels[campaign.status]}
       </Status>
+      {isEnrollingNewPeople && (
+        <Status color="blue">{t`Enrolling new people`}</Status>
+      )}
+      {isEnrollingNewPeople && (
+        <Button
+          size="sm"
+          variant="outline"
+          startIcon={<IconUserOff size={14} />}
+          disabled={isSettingEnrollmentMode}
+          onClick={() => {
+            void setEnrollmentMode({
+              campaignId: campaign.id,
+              enrollmentMode: 'AT_LAUNCH',
+            });
+          }}
+        >
+          {t`Stop enrolling`}
+        </Button>
+      )}
       {isActive && (
         <Button
           size="sm"

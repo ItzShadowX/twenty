@@ -28,16 +28,16 @@ export const SETTINGS_COMMUNICATION_PAGE = {
           label: msg`Sync`,
           keywords: [msg`Internal emails`],
         },
-        [SETTINGS_COMMUNICATION_SECTION_IDS.BLOCKLIST]: {
-          label: msg`Blocklist`,
-        },
-        [SETTINGS_COMMUNICATION_SECTION_IDS.TRACKING]: {
-          label: msg`Tracking`,
-          keywords: [msg`Track opens`, msg`Track link clicks`],
-        },
-        [SETTINGS_COMMUNICATION_SECTION_IDS.UNSUBSCRIBE]: {
-          label: msg`Unsubscribe`,
-          keywords: [msg`Opt-out`],
+        [SETTINGS_COMMUNICATION_SECTION_IDS.SENDING_POLICIES]: {
+          label: msg`Sending policies`,
+          keywords: [
+            msg`Blocklist`,
+            msg`Tracking`,
+            msg`Track opens`,
+            msg`Track link clicks`,
+            msg`Unsubscribe`,
+            msg`Opt-out`,
+          ],
         },
       },
     },

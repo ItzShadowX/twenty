@@ -654,6 +654,9 @@ export const STANDARD_OBJECTS = {
       personListUniqueIndex: {
         universalIdentifier: 'e5497dc2-1d72-418c-a389-a0645ca0195a',
       },
+      lastCampaignIdIndex: {
+        universalIdentifier: 'b5f35f2e-0331-4555-a491-5649c6fe9d7f',
+      },
     },
     views: {
       allMessageListMembers: buildStandardObjectIndexView({
@@ -662,6 +665,31 @@ export const STANDARD_OBJECTS = {
         fields: STANDARD_OBJECT_FIELDS.messageListMember,
         viewFieldNames: ['id', 'person', 'list', 'createdAt'],
       }),
+      listRecordPageMembers: {
+        universalIdentifier: 'c7261004-09a7-4ab4-9642-f2ef12f6d20b',
+        viewFields: {
+          person: {
+            universalIdentifier: 'fbce9116-7214-44a0-9636-6825287c7281',
+          },
+          campaignStatus: {
+            universalIdentifier: '8f7558ef-c58a-4c7a-bec4-c94a66bcb7c4',
+          },
+          lastCampaign: {
+            universalIdentifier: '3b0c645f-c7ab-4d77-b6d7-3fae0a7beb13',
+          },
+          lastContactedAt: {
+            universalIdentifier: 'fe6dc16c-36e6-4eaa-b036-71692befeb1a',
+          },
+          repliedAt: {
+            universalIdentifier: '470034cc-0d3b-4adb-b12d-678e0e77efd5',
+          },
+        },
+        viewFilters: {
+          listIsCurrentRecord: {
+            universalIdentifier: 'bdc6e6c5-5686-41cb-9088-34b182e34819',
+          },
+        },
+      },
     },
   },
   messageChannelMessageAssociation: {

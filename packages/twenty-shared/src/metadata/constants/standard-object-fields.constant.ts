@@ -1122,9 +1122,6 @@ export const STANDARD_OBJECT_FIELDS = {
     unsubscribeTopicId: {
       universalIdentifier: '0648e7ad-1769-4ff6-a4d5-72da79ef169c',
     },
-    mode: {
-      universalIdentifier: 'ee7793c1-95cd-4796-b6a5-ebe3d3526d43',
-    },
     coreWorkflowId: {
       universalIdentifier: 'f3b72e19-6c44-4d8a-9b21-8e5c0a4d7192',
     },
@@ -1157,6 +1154,12 @@ export const STANDARD_OBJECT_FIELDS = {
     },
     unsubscribedCount: {
       universalIdentifier: '136db3fc-9306-4931-8cd5-9100b44e8475',
+    },
+    enrollmentMode: {
+      universalIdentifier: '1d3391cd-9636-4ecc-8b14-af9303c8438f',
+    },
+    listMembers: {
+      universalIdentifier: '037c177f-2124-4a56-8be2-63383748cfda',
     },
     list: { universalIdentifier: 'cb24dcdf-f0e8-4c71-8cff-70b714e86530' },
     timelineActivities: {
@@ -1206,6 +1209,21 @@ export const STANDARD_OBJECT_FIELDS = {
     person: { universalIdentifier: '34288425-8805-42fb-8b98-ee13d09be3d3' },
     list: {
       universalIdentifier: 'd5402005-e8f9-4fbe-8696-b6723cd85018',
+    },
+    campaignStatus: {
+      universalIdentifier: '14063f41-e6d5-4f29-80ea-e1c3267e005a',
+    },
+    lastCampaign: {
+      universalIdentifier: 'd346b31c-f189-4238-bad3-252026f61c03',
+    },
+    lastContactedAt: {
+      universalIdentifier: '30ee5a34-4a25-4326-8d58-4b4c75216099',
+    },
+    repliedAt: {
+      universalIdentifier: 'e255fe57-522e-4f58-ab45-cd5eddf70d38',
+    },
+    campaignStatusUpdatedAt: {
+      universalIdentifier: 'daa03554-c176-4a68-b9c9-1f1434be9286',
     },
   },
   messageChannelMessageAssociation: {
