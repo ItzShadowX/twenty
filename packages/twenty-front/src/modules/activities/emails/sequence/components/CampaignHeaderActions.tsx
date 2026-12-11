@@ -56,7 +56,10 @@ export const CampaignHeaderActions = ({
 
   const isActive = campaign.status === MessageCampaignStatus.ACTIVE;
   const isPaused = campaign.status === MessageCampaignStatus.PAUSED;
-  const isScheduled = campaign.status === MessageCampaignStatus.SCHEDULED;
+  // A scheduled single message is canceled from the command menu instead.
+  const isScheduledSequence =
+    campaign.status === MessageCampaignStatus.SCHEDULED &&
+    campaign.mode !== 'SINGLE_MESSAGE';
   const isEnrollingNewPeople =
     (isActive || isPaused) && campaign.enrollmentMode === 'CONTINUOUS';
 
@@ -123,7 +126,7 @@ export const CampaignHeaderActions = ({
           {t`Resume`}
         </Button>
       )}
-      {(isScheduled || isActive || isPaused) && (
+      {(isScheduledSequence || isActive || isPaused) && (
         <Button
           size="sm"
           variant="outline"
