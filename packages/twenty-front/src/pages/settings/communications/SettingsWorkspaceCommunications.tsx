@@ -24,6 +24,8 @@ import { Button } from 'twenty-ui/primitives/input';
 import { Card } from 'twenty-ui/primitives/surfaces';
 import coverDark from '~/pages/settings/communications/assets/cover-dark.png';
 import coverLight from '~/pages/settings/communications/assets/cover-light.png';
+import linkedInCoverDark from '~/pages/settings/communications/assets/linkedin-cover-dark.png';
+import linkedInCoverLight from '~/pages/settings/communications/assets/linkedin-cover-light.png';
 import { SettingsCardSeparator } from '@/settings/components/SettingsCardSeparator';
 import { SettingsOptionCardContentButton } from '@/settings/components/SettingsOptions/SettingsOptionCardContentButton';
 import { SettingsSectionAnchor } from '@/settings/components/SettingsSectionAnchor';
@@ -81,6 +83,9 @@ export const SettingsWorkspaceCommunications = () => {
     ],
   );
 
+  const isLinkedInTab =
+    activeTabId === SETTINGS_COMMUNICATION_TABS.TABS_IDS.LINKEDIN;
+
   return (
     <SettingsPageLayout
       title={pageLabel}
@@ -104,13 +109,13 @@ export const SettingsWorkspaceCommunications = () => {
       <SettingsPageContainer>
         <Section.Root>
           <SettingsDiscoveryHeroCard
-            lightSrc={coverLight}
-            darkSrc={coverDark}
+            lightSrc={isLinkedInTab ? linkedInCoverLight : coverLight}
+            darkSrc={isLinkedInTab ? linkedInCoverDark : coverDark}
             instanceIdPrefix="settings-communications-hero"
             tabs={[]}
           />
         </Section.Root>
-        {activeTabId === SETTINGS_COMMUNICATION_TABS.TABS_IDS.LINKEDIN ? (
+        {isLinkedInTab ? (
           <SettingsWorkspaceLinkedInSection />
         ) : (
           <>
