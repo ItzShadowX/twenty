@@ -789,7 +789,8 @@ export const WorkflowEditActionEmailBase = ({
             <CampaignEmailStepTestSend
               campaignId={campaignWorkflow.campaignId}
               stepId={action.id}
-              onBeforeSend={() => saveAction.flush()}
+              subject={formData.subject}
+              body={formData.body}
             />
           )}
         </WorkflowStepBody>

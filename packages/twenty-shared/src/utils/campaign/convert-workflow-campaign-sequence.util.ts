@@ -91,7 +91,9 @@ const isNonEmptyStr = (value: unknown): value is string =>
   typeof value === 'string' && value.trim().length > 0;
 
 // The workflow editor saves unversioned documents, which the campaign renderer rejects.
-const toVersionedEmailBody = (body: unknown): string => {
+export const convertWorkflowEmailBodyToBodyTemplate = (
+  body: unknown,
+): string => {
   if (typeof body !== 'string') {
     return '';
   }
@@ -425,7 +427,7 @@ export const convertWorkflowVersionToCampaignSequence = ({
             ? input.replyToPreviousStepId
             : null,
           subject: typeof input.subject === 'string' ? input.subject : '',
-          bodyTemplate: toVersionedEmailBody(input.body),
+          bodyTemplate: convertWorkflowEmailBodyToBodyTemplate(input.body),
           trackOpens:
             typeof input.trackOpens === 'boolean' ? input.trackOpens : true,
           trackClicks:

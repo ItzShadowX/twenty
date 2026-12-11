@@ -126,7 +126,8 @@ export class CampaignSequenceResolver {
   async sendMessageCampaignStepTest(
     @Args('input') input: SendMessageCampaignStepTestInput,
     @AuthWorkspace() currentWorkspace: WorkspaceEntity,
-    @AuthUserWorkspaceId() userWorkspaceId: string,
+    @AuthUserWorkspaceId({ allowUndefined: true })
+    userWorkspaceId: string | undefined,
   ): Promise<SendMessageCampaignStepTestOutputDTO> {
     await this.campaignStepTestSendService.sendStepTest({
       workspaceId: currentWorkspace.id,
@@ -134,6 +135,8 @@ export class CampaignSequenceResolver {
       campaignId: input.campaignId,
       stepId: input.stepId,
       toAddress: input.toAddress,
+      subject: input.subject,
+      body: input.body,
     });
 
     return { success: true };

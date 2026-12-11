@@ -32,11 +32,7 @@ import { MATERIALIZE_CAMPAIGN_ENROLLMENTS_JOB } from 'src/modules/emailing/seque
 import { type MaterializeCampaignEnrollmentsJobData } from 'src/modules/emailing/sequence/types/advance-campaign-enrollment-job-data.type';
 import { MessageCampaignWorkspaceEntity } from 'src/modules/emailing/standard-objects/message-campaign.workspace-entity';
 
-// Literal because the mode field leaves the standard metadata in this release.
-const CAMPAIGN_MODE_FIELD_UNIVERSAL_IDENTIFIER =
-  'ee7793c1-95cd-4796-b6a5-ebe3d3526d43';
-
-const LEGACY_SENT_STATUSES = ['SENT', 'SENT_WITH_ERRORS'];
+const LEGACY_SENT_STATUSES = ['SENDING', 'SENT', 'SENT_WITH_ERRORS'];
 
 type LegacyCampaignRow = {
   id: string;
@@ -92,21 +88,6 @@ export class ConvertSingleMessageCampaignsToSequencesCommand extends Provisioned
     workspaceId,
     options,
   }: RunOnWorkspaceArgs): Promise<void> {
-    const { flatFieldMetadataMaps } =
-      await this.workspaceCacheService.getOrRecompute(workspaceId, [
-        'flatFieldMetadataMaps',
-      ]);
-
-    if (
-      !isDefined(
-        flatFieldMetadataMaps.byUniversalIdentifier[
-          CAMPAIGN_MODE_FIELD_UNIVERSAL_IDENTIFIER
-        ],
-      )
-    ) {
-      return;
-    }
-
     const schemaName = escapeIdentifier(getWorkspaceSchemaName(workspaceId));
     const authContext = buildSystemAuthContext(workspaceId);
 
@@ -117,30 +98,37 @@ export class ConvertSingleMessageCampaignsToSequencesCommand extends Provisioned
           { shouldSkipEventEmission: true },
         );
 
+      // Workspaces upgrading straight from 2.71 never got the mode column.
+      const [{ hasModeColumn }] = await campaignRepository.executeRaw<{
+        hasModeColumn: boolean;
+      }>(
+        `SELECT EXISTS (
+           SELECT 1 FROM pg_attribute
+           WHERE "attrelid" = to_regclass(:tableName)
+             AND "attname" = 'mode' AND NOT "attisdropped"
+         ) AS "hasModeColumn"`,
+        { tableName: `${schemaName}."messageCampaign"` },
+      );
+
       const legacyCampaigns =
         await campaignRepository.executeRaw<LegacyCampaignRow>(
           `SELECT "id", "status"::text AS "status", "subject", "bodyTemplate",
              "fromAddressPrimaryEmail" AS "fromAddress", "unsubscribeTopicId",
              "scheduledAt", "sendingSchedule", "sequenceDefinition"
-           FROM ${schemaName}."messageCampaign"
-           WHERE "mode"::text = 'SINGLE_MESSAGE'
-             OR "sequenceDefinition" IS NULL
-             OR "status"::text IN ('SENDING', 'SENT', 'SENT_WITH_ERRORS')`,
-          {},
+           FROM ${schemaName}."messageCampaign" AS "campaign"
+           WHERE "sequenceDefinition" IS NULL
+             OR "status"::text IN ('SENDING', 'SENT', 'SENT_WITH_ERRORS')
+             ${hasModeColumn ? `OR "mode"::text = 'SINGLE_MESSAGE'` : ''}
+             OR EXISTS (
+               SELECT 1 FROM ${schemaName}."campaignDelivery" AS "delivery"
+               WHERE "delivery"."campaignId" = "campaign"."id"
+                 AND "delivery"."stepId" = :legacyStepId
+             )`,
+          { legacyStepId: LEGACY_SINGLE_STEP_ID },
         );
 
       if (legacyCampaigns.length === 0) {
         return;
-      }
-
-      const sendingCampaign = legacyCampaigns.find(
-        (campaign) => campaign.status === 'SENDING',
-      );
-
-      if (isDefined(sendingCampaign)) {
-        throw new Error(
-          `Campaign ${sendingCampaign.id} in workspace ${workspaceId} is still sending. Let it finish on the previous version, then rerun the upgrade.`,
-        );
       }
 
       if (options.dryRun) {
@@ -155,11 +143,13 @@ export class ConvertSingleMessageCampaignsToSequencesCommand extends Provisioned
         await this.convertCampaign({ campaign, schemaName, workspaceId });
       }
 
-      await campaignRepository.executeRaw(
-        `UPDATE ${schemaName}."messageCampaign" SET "mode" = 'SEQUENCE'
-         WHERE "id" IN (:...campaignIds)`,
-        { campaignIds: legacyCampaigns.map(({ id }) => id) },
-      );
+      if (hasModeColumn) {
+        await campaignRepository.executeRaw(
+          `UPDATE ${schemaName}."messageCampaign" SET "mode" = 'SEQUENCE'
+           WHERE "id" IN (:...campaignIds)`,
+          { campaignIds: legacyCampaigns.map(({ id }) => id) },
+        );
+      }
 
       this.logger.log(
         `Converted ${legacyCampaigns.length} single-message campaign(s) to sequences for workspace ${workspaceId}`,
@@ -240,15 +230,34 @@ export class ConvertSingleMessageCampaignsToSequencesCommand extends Provisioned
       parameters,
     );
 
+    // The legacy send workers are gone, so nothing will finish these rows.
+    // Claimed rows may or may not have reached the provider.
+    await campaignRepository.executeRaw(
+      `UPDATE ${schemaName}."campaignDelivery"
+       SET "state" = 'SKIPPED', "skipReason" = 'CAMPAIGN_CANCELED',
+         "claimToken" = NULL, "claimExpiresAt" = NULL
+       WHERE "campaignId" = :campaignId AND "stepId" = :stepId
+         AND "state"::text = 'QUEUED'`,
+      parameters,
+    );
+
+    await campaignRepository.executeRaw(
+      `UPDATE ${schemaName}."campaignDelivery"
+       SET "state" = 'FAILED', "failureReason" = 'CLAIM_EXPIRED',
+         "claimToken" = NULL, "claimExpiresAt" = NULL
+       WHERE "campaignId" = :campaignId AND "stepId" = :stepId
+         AND "state"::text = 'SENDING'`,
+      parameters,
+    );
+
     await campaignRepository.executeRaw(
       `INSERT INTO ${schemaName}."campaignEnrollment"
          ("campaignId", "personId", "sequenceVersionNumber", "status",
           "enrolledAt", "completedAt", "stepHistory")
        SELECT "campaignId", "personId", 1,
-         CASE "state"
-           WHEN 'FAILED' THEN 'FAILED'
-           WHEN 'QUEUED' THEN 'CANCELED'
-           WHEN 'SENDING' THEN 'CANCELED'
+         CASE
+           WHEN "state"::text = 'FAILED' THEN 'FAILED'
+           WHEN "skipReason"::text = 'CAMPAIGN_CANCELED' THEN 'CANCELED'
            ELSE 'COMPLETED'
          END,
          "createdAt",

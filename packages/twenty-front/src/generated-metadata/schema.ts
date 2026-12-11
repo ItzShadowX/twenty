@@ -8318,8 +8318,10 @@ export type SendLinkedInConnectionRequestOutput = {
 };
 
 export type SendMessageCampaignStepTestInput = {
+  body?: InputMaybe<Scalars['String']['input']>;
   campaignId: Scalars['UUID']['input'];
   stepId: Scalars['String']['input'];
+  subject?: InputMaybe<Scalars['String']['input']>;
   toAddress: Scalars['String']['input'];
 };
 

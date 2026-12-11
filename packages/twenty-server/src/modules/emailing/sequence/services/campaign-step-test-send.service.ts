@@ -11,6 +11,7 @@ import {
 } from 'twenty-shared/types';
 import {
   convertEmailBodyInputToEmailDocument,
+  convertWorkflowEmailBodyToBodyTemplate,
   isDefined,
 } from 'twenty-shared/utils';
 import { Repository } from 'typeorm';
@@ -70,23 +71,31 @@ export class CampaignStepTestSendService {
     campaignId,
     stepId,
     toAddress,
+    subject,
+    body,
   }: {
     workspaceId: string;
-    userWorkspaceId: string;
+    userWorkspaceId: string | undefined;
     campaignId: string;
     stepId: string;
     toAddress: string;
+    // Unsaved editor content, so a test never waits on the debounced step save.
+    subject?: string;
+    body?: string;
   }): Promise<{ messageId: string | null }> {
     const step = await this.findEmailStepOrThrow({
       workspaceId,
       campaignId,
       stepId,
     });
+    const subjectTemplate = isNonEmptyString(subject)
+      ? subject
+      : step.settings.subject;
+    const bodyTemplate = isDefined(body)
+      ? convertWorkflowEmailBodyToBodyTemplate(body)
+      : step.settings.bodyTemplate;
 
-    if (
-      !isNonEmptyString(step.settings.subject) ||
-      !isNonEmptyString(step.settings.bodyTemplate)
-    ) {
+    if (!isNonEmptyString(subjectTemplate) || !isNonEmptyString(bodyTemplate)) {
       throw new EmailingDomainException(
         `Step ${stepId} needs a subject and a body before a test send`,
         EmailingDomainExceptionCode.MESSAGE_CAMPAIGN_NOT_SENDABLE,
@@ -96,7 +105,22 @@ export class CampaignStepTestSendService {
       );
     }
 
-    const sender = await this.resolveSenderOrThrow({ workspaceId, step });
+    const resolvedSender = await this.resolveSenderOrThrow({
+      workspaceId,
+      step,
+    });
+    const spenders = { userWorkspaceId };
+    const sender =
+      resolvedSender.type === 'EMAIL_GROUP'
+        ? {
+            ...resolvedSender,
+            messageChannel: await this.validateEmailGroupSendOrThrow({
+              workspaceId,
+              spenders,
+              fromAddress: resolvedSender.fromAddress,
+            }),
+          }
+        : resolvedSender;
 
     await this.throttlerService.tokenBucketThrottleOrThrow(
       `message-campaign-test-send:throttler:${workspaceId}`,
@@ -118,8 +142,8 @@ export class CampaignStepTestSendService {
       }),
     ]);
     const rendered = await renderCampaignEmail({
-      subjectTemplate: step.settings.subject,
-      bodyTemplate: step.settings.bodyTemplate,
+      subjectTemplate,
+      bodyTemplate,
       variables: { ...personVariables, ...senderVariables },
     });
 
@@ -132,23 +156,9 @@ export class CampaignStepTestSendService {
       });
     }
 
-    this.emailGroupAccessService.validateEmailGroupAccessOrThrow();
-
-    const spenders = { userWorkspaceId };
-
-    await this.emailBillingService.validateEmailSendOrThrow({
-      workspaceId,
-      spenders,
-    });
-
-    const messageChannel = await this.findSendReadyEmailGroupChannelOrThrow({
-      workspaceId,
-      fromAddress: sender.fromAddress,
-    });
-
     const result = await this.emailingDomainSenderService.sendEmail(
       workspaceId,
-      messageChannel.id,
+      sender.messageChannel.id,
       {
         from: sender.fromAddress,
         to: [toAddress],
@@ -176,6 +186,28 @@ export class CampaignStepTestSendService {
       });
 
     return { messageId: result.messageId };
+  }
+
+  private async validateEmailGroupSendOrThrow({
+    workspaceId,
+    spenders,
+    fromAddress,
+  }: {
+    workspaceId: string;
+    spenders: { userWorkspaceId: string | undefined };
+    fromAddress: string;
+  }): Promise<MessageChannelEntity> {
+    this.emailGroupAccessService.validateEmailGroupAccessOrThrow();
+
+    await this.emailBillingService.validateEmailSendOrThrow({
+      workspaceId,
+      spenders,
+    });
+
+    return this.findSendReadyEmailGroupChannelOrThrow({
+      workspaceId,
+      fromAddress,
+    });
   }
 
   private async findEmailStepOrThrow({

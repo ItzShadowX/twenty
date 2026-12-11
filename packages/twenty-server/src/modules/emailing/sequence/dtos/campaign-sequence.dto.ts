@@ -88,6 +88,16 @@ export class SendMessageCampaignStepTestInput {
   @Field(() => String)
   @IsEmail()
   toAddress: string;
+
+  @Field(() => String, { nullable: true })
+  @IsOptional()
+  @IsString()
+  subject?: string;
+
+  @Field(() => String, { nullable: true })
+  @IsOptional()
+  @IsString()
+  body?: string;
 }
 
 @ObjectType('SendMessageCampaignStepTestOutput')

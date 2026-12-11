@@ -25,13 +25,15 @@ const StyledInput = styled.div`
 type CampaignEmailStepTestSendProps = {
   campaignId: string;
   stepId: string;
-  onBeforeSend: () => void;
+  subject: string;
+  body: string;
 };
 
 export const CampaignEmailStepTestSend = ({
   campaignId,
   stepId,
-  onBeforeSend,
+  subject,
+  body,
 }: CampaignEmailStepTestSendProps) => {
   const { t } = useLingui();
   const currentUser = useAtomStateValue(currentUserState);
@@ -46,8 +48,13 @@ export const CampaignEmailStepTestSend = ({
       return;
     }
 
-    onBeforeSend();
-    void sendMessageCampaignStepTest({ campaignId, stepId, toAddress });
+    void sendMessageCampaignStepTest({
+      campaignId,
+      stepId,
+      toAddress,
+      subject,
+      body,
+    });
   };
 
   return (

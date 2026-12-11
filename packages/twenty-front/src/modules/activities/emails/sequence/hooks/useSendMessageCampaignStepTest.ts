@@ -5,26 +5,30 @@ import { useToast } from 'twenty-ui/components/feedback';
 import { SEND_MESSAGE_CAMPAIGN_STEP_TEST } from '@/activities/emails/sequence/graphql/campaignSequenceOperations';
 import { getToastOptionsFromError } from '@/error-handler/utils/getToastOptionsFromError';
 
+type SendMessageCampaignStepTestInput = {
+  campaignId: string;
+  stepId: string;
+  toAddress: string;
+  subject: string;
+  body: string;
+};
+
 export const useSendMessageCampaignStepTest = () => {
   const { t } = useLingui();
   const { enqueueToast } = useToast();
   const [sendMessageCampaignStepTestMutation, { loading }] = useMutation<
     { sendMessageCampaignStepTest: { success: boolean } },
-    { input: { campaignId: string; stepId: string; toAddress: string } }
+    { input: SendMessageCampaignStepTestInput }
   >(SEND_MESSAGE_CAMPAIGN_STEP_TEST);
 
-  const sendMessageCampaignStepTest = async ({
-    campaignId,
-    stepId,
-    toAddress,
-  }: {
-    campaignId: string;
-    stepId: string;
-    toAddress: string;
-  }) => {
+  const sendMessageCampaignStepTest = async (
+    input: SendMessageCampaignStepTestInput,
+  ) => {
+    const { toAddress } = input;
+
     try {
       const result = await sendMessageCampaignStepTestMutation({
-        variables: { input: { campaignId, stepId, toAddress } },
+        variables: { input },
       });
 
       if (result.data?.sendMessageCampaignStepTest?.success !== true) {

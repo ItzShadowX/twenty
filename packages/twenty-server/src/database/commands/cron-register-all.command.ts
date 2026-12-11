@@ -46,6 +46,7 @@ const LEGACY_CRON_JOB_NAMES = [
   'ApplicationRecurringChargeCronJob',
   'WorkflowRunEnqueueCronJob',
   'CheckEmailingDomainVerificationCronJob',
+  'EmailingOngoingStaleCronJob',
 ];
 
 @Command({
