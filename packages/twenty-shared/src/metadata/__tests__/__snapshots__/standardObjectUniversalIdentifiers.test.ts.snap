@@ -2534,9 +2534,6 @@ exports[`STANDARD_OBJECTS universal identifiers should never change without an e
       "messages": {
         "universalIdentifier": "e5a177a7-512b-4778-928e-69777a528f7c",
       },
-      "mode": {
-        "universalIdentifier": "ee7793c1-95cd-4796-b6a5-ebe3d3526d43",
-      },
       "name": {
         "universalIdentifier": "dc8bca0e-37c4-4b78-814d-2e91124274e3",
       },
