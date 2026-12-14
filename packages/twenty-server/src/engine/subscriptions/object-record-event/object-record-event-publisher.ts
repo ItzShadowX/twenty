@@ -32,6 +32,7 @@ import {
 import { type EventStreamPayload } from 'src/engine/subscriptions/types/event-stream-payload.type';
 import { ObjectRecordSubscriptionEvent } from 'src/engine/subscriptions/types/object-record-subscription-event.type';
 import { isRecordMatchingFilter } from 'src/engine/permissions/utils/is-record-matching-filter.util';
+import { omitFieldsSentOnlyAfterFromUpdateEvent } from 'src/engine/subscriptions/utils/omit-fields-sent-only-after-from-update-event.util';
 import { UserWorkspaceAuthContextService } from 'src/engine/core-modules/user-workspace/services/user-workspace-auth-context.service';
 import { WorkspaceOrmManager } from 'src/engine/twenty-orm/workspace-orm.manager';
 import { type PermissionsAuthContext } from 'src/engine/permissions/principal/types/permissions-auth-context.type';
@@ -247,7 +248,12 @@ export class ObjectRecordEventPublisher {
       }
 
       const payload: EventStreamPayload = {
-        objectRecordEventsWithQueryIds: matchedEvents,
+        objectRecordEventsWithQueryIds: matchedEvents.map((matchedEvent) => ({
+          ...matchedEvent,
+          objectRecordEvent: omitFieldsSentOnlyAfterFromUpdateEvent(
+            matchedEvent.objectRecordEvent,
+          ),
+        })),
         metadataEvents: [],
       };
 

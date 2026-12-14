@@ -3,6 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { isDefined } from 'twenty-shared/utils';
 
 import { RedisClientService } from 'src/engine/core-modules/redis-client/redis-client.service';
+import { EVENT_STREAM_MAX_BUFFERED_PAYLOADS } from 'src/engine/subscriptions/constants/event-stream-max-buffered-payloads.constant';
 import { SubscriptionChannel } from 'src/engine/subscriptions/enums/subscription-channel.enum';
 import { filterMapAsyncIterator } from 'src/engine/subscriptions/utils/filter-map-async-iterator';
 import { subscribeToChannel } from 'src/engine/subscriptions/utils/subscribe-to-channel';
@@ -51,18 +52,21 @@ export class SubscriptionService {
       : iterator;
   }
 
-  async subscribeToEventStream({
+  async subscribeToEventStream<TPayload>({
     workspaceId,
     eventStreamChannelId,
   }: {
     workspaceId: string;
     eventStreamChannelId: string;
   }) {
-    const client = this.redisClient.getPubSubClient();
-
-    return client.asyncIterator(
-      this.getEventStreamChannel({ workspaceId, eventStreamChannelId }),
-    );
+    return subscribeToChannel<TPayload>({
+      pubSub: this.redisClient.getPubSubClient(),
+      channel: this.getEventStreamChannel({
+        workspaceId,
+        eventStreamChannelId,
+      }),
+      maxBufferedPayloads: EVENT_STREAM_MAX_BUFFERED_PAYLOADS,
+    });
   }
 
   async publish<T>({
