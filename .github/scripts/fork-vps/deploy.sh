@@ -112,5 +112,8 @@ trap - ERR
 log "Deployed $NEW_TAG"
 
 ls -1dt "$BACKUP_ROOT"/pre-deploy-* | tail -n +$((BACKUPS_TO_KEEP + 1)) | xargs -r rm -rf
+docker images --format '{{.Repository}}:{{.Tag}}' "${IMAGE%:*}" \
+  | grep -vxF -e "$IMAGE" -e "${IMAGE%:*}:$PREVIOUS_TAG" \
+  | xargs -r docker rmi >/dev/null 2>&1 || true
 docker image prune -f >/dev/null 2>&1 || true
 docker compose ps
