@@ -147,6 +147,7 @@ export type { EmailRecipients } from './types/EmailRecipients';
 export type { FunctionInput } from './types/FunctionInput';
 export type {
   RecordSchemaType,
+  FilesSchemaType,
   InputSchemaPropertyType,
   InputSchemaProperty,
   InputSchema,
@@ -174,6 +175,7 @@ export type {
   AiAgentStepLogDetails,
 } from './types/WorkflowRunStepLog';
 export type { WorkflowStepWait } from './types/WorkflowStepWait';
+export { addInputSchemaPropertyPositions } from './utils/addInputSchemaPropertyPositions';
 export { canObjectBeManagedByAutomation } from './utils/canObjectBeManagedByAutomation';
 export { extractRawVariableNamePart } from './utils/extractRawVariableNameParts';
 export { getDefaultMcpToolInputFromJsonSchema } from './utils/getDefaultMcpToolInputFromJsonSchema';

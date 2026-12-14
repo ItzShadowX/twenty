@@ -150,6 +150,7 @@ describe('convertPageLayoutDraftToUpdateInput', () => {
         type: PageLayoutFilterType.DATE,
         label: 'Reporting period',
         icon: null,
+        fieldMetadataId: null,
         position: 4,
         defaultValue: { operand: ViewFilterOperand.IS, value: '2026-12-04' },
         bindings: [
@@ -159,38 +160,39 @@ describe('convertPageLayoutDraftToUpdateInput', () => {
     ]);
   });
 
-  it('should send a null default and leave out bindings to widgets that are not saved', () => {
+  it('should send the source field of a select filter', () => {
     const draft = {
-      ...makeDraft([
-        makeTab('tab-1', [makeDashboardChart('bar-chart')]),
-        makeTab(
-          'inactive-tab',
-          [makeDashboardChart('inactive-tab-chart')],
-          undefined,
-          { isActive: false },
-        ),
-      ]),
+      ...makeDraft([makeTab('tab-1', [makeDashboardChart('bar-chart')])]),
       filters: [
         {
           ...savedDateFilter,
-          defaultValue: null,
-          bindings: [
-            ...savedDateFilter.bindings,
-            {
-              __typename: 'PageLayoutFilterBinding' as const,
-              id: 'inactive-tab-binding',
-              pageLayoutWidgetId: 'inactive-tab-chart',
-              fieldMetadataId: 'close-date',
-            },
-            {
-              __typename: 'PageLayoutFilterBinding' as const,
-              id: 'removed-widget-binding',
-              pageLayoutWidgetId: 'removed-chart',
-              fieldMetadataId: 'close-date',
-            },
-          ],
+          type: PageLayoutFilterType.SELECT,
+          fieldMetadataId: 'stage',
+          defaultValue: {
+            __typename: 'PageLayoutFilterDefaultValue' as const,
+            operand: ViewFilterOperand.IS,
+            value: '["PROPOSAL"]',
+          },
         },
       ],
+    };
+
+    expect(
+      convertPageLayoutDraftToUpdateInput({
+        pageLayoutDraft: draft,
+        isDashboardFiltersEnabled: true,
+      }).filters?.[0],
+    ).toMatchObject({
+      type: PageLayoutFilterType.SELECT,
+      fieldMetadataId: 'stage',
+      defaultValue: { operand: ViewFilterOperand.IS, value: '["PROPOSAL"]' },
+    });
+  });
+
+  it('should send a null default when the filter has none', () => {
+    const draft = {
+      ...makeDraft([makeTab('tab-1', [makeDashboardChart('bar-chart')])]),
+      filters: [{ ...savedDateFilter, defaultValue: null }],
     };
 
     const [filter] =
@@ -200,9 +202,6 @@ describe('convertPageLayoutDraftToUpdateInput', () => {
       }).filters ?? [];
 
     expect(filter.defaultValue).toBeNull();
-    expect(filter.bindings).toEqual([
-      { pageLayoutWidgetId: 'bar-chart', fieldMetadataId: 'close-date' },
-    ]);
   });
 
   it('should send an empty list once every filter is removed', () => {
@@ -219,15 +218,17 @@ describe('convertPageLayoutDraftToUpdateInput', () => {
     ).toEqual([]);
   });
 
-  it('should send the visibility rules the draft holds', () => {
-    const conditionalDisplay = { '===': [{ var: 'device' }, 'MOBILE'] };
+  it('should send only the visibility tree the draft holds', () => {
     const conditionalAvailability: ConditionalEvaluationNode = {
       type: 'VARIABLE',
       path: 'featureFlags.A',
     };
     const draft = makeDraft([
       makeTab('tab-1', [
-        makeWidget({ id: 'w1', conditionalDisplay }),
+        makeWidget({
+          id: 'w1',
+          conditionalDisplay: { '===': [{ var: 'device' }, 'MOBILE'] },
+        }),
         makeWidget({ id: 'w2', conditionalAvailability }),
       ]),
     ]);
@@ -236,14 +237,9 @@ describe('convertPageLayoutDraftToUpdateInput', () => {
       pageLayoutDraft: draft,
     }).tabs[0].widgets;
 
-    expect(firstWidget).toMatchObject({
-      conditionalDisplay,
-      conditionalAvailability: null,
-    });
-    expect(secondWidget).toMatchObject({
-      conditionalDisplay: null,
-      conditionalAvailability,
-    });
+    expect(firstWidget).not.toHaveProperty('conditionalDisplay');
+    expect(firstWidget).toMatchObject({ conditionalAvailability: null });
+    expect(secondWidget).toMatchObject({ conditionalAvailability });
   });
 
   it('should send the tab visibility rule, and null for a tab without one', () => {

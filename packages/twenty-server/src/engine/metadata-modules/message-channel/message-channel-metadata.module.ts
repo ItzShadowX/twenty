@@ -4,9 +4,8 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { CacheLockModule } from 'src/engine/core-modules/cache-lock/cache-lock.module';
 import { EmailingDomainModule } from 'src/engine/core-modules/emailing-domain/emailing-domain.module';
 import { ImapSmtpCaldavModule } from 'src/engine/core-modules/imap-smtp-caldav-connection/imap-smtp-caldav-connection.module';
-import { FileEntity } from 'src/engine/core-modules/file/entities/file.entity';
 import { FileEmailAttachmentModule } from 'src/engine/core-modules/file/file-email-attachment/file-email-attachment.module';
-import { FileUrlModule } from 'src/engine/core-modules/file/file-url/file-url.module';
+import { FileModule } from 'src/engine/core-modules/file/file.module';
 import { FilesFieldModule } from 'src/engine/core-modules/file/files-field/files-field.module';
 import { CalendarChannelEntity } from 'src/engine/metadata-modules/calendar-channel/entities/calendar-channel.entity';
 import { ConnectedAccountMetadataModule } from 'src/engine/metadata-modules/connected-account/connected-account-metadata.module';
@@ -48,7 +47,6 @@ import { ChannelVisibilityModule } from 'src/engine/permissions/channel-visibili
       MessageFolderEntity,
       CalendarChannelEntity,
       ConnectedAccountEntity,
-      FileEntity,
     ]),
     CacheLockModule,
     PermissionsModule,
@@ -64,7 +62,7 @@ import { ChannelVisibilityModule } from 'src/engine/permissions/channel-visibili
     EmailingDomainModule,
     WorkspaceCacheModule,
     MessagingProviderModule,
-    FileUrlModule,
+    FileModule,
     FilesFieldModule,
     FileEmailAttachmentModule,
   ],
@@ -84,7 +82,6 @@ import { ChannelVisibilityModule } from 'src/engine/permissions/channel-visibili
     ApplicationThreadLatestMessagesService,
     ApplicationMessageSendResolver,
     provideWorkspaceScopedRepository(MessageFolderEntity),
-    provideWorkspaceScopedRepository(FileEntity),
   ],
   exports: [MessageChannelMetadataService],
 })

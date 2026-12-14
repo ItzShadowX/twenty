@@ -88,41 +88,61 @@ export class ImapSmtpMessageOutboundService implements MessageOutboundDriver {
     });
 
     if (isDefined(connectionParameters?.IMAP)) {
-      const imapClient = await this.imapClientProvider.getClient(
-        connectedAccount.id,
+      await this.appendToSentFolder({
+        connectedAccount,
+        messageChannel,
+        messageBuffer,
+      }).catch((error) =>
+        this.logger.warn(
+          `Failed to copy a sent message to the Sent folder of connected account ${connectedAccount.id}: ${error}`,
+        ),
       );
-
-      try {
-        let sentFolder: MessageFolderEntity | null = null;
-
-        if (isDefined(messageChannel)) {
-          sentFolder = await this.messageFolderRepository.findOne(
-            connectedAccount.workspaceId,
-            {
-              where: {
-                messageChannelId: messageChannel.id,
-                isSentFolder: true,
-              },
-            },
-          );
-        }
-
-        const sentFolderPath = getImapFolderPath(
-          sentFolder?.externalId,
-          imapClient,
-        );
-
-        if (isDefined(sentFolderPath)) {
-          await imapClient.append(sentFolderPath, messageBuffer);
-        }
-      } finally {
-        await this.imapClientProvider.closeClient(imapClient);
-      }
     }
 
     return {
       headerMessageId: extractMessageIdFromBuffer(messageBuffer),
     };
+  }
+
+  private async appendToSentFolder({
+    connectedAccount,
+    messageChannel,
+    messageBuffer,
+  }: {
+    connectedAccount: Pick<ConnectedAccountEntity, 'id' | 'workspaceId'>;
+    messageChannel: MessageChannelEntity | null;
+    messageBuffer: Buffer;
+  }): Promise<void> {
+    const imapClient = await this.imapClientProvider.getClient(
+      connectedAccount.id,
+    );
+
+    try {
+      let sentFolder: MessageFolderEntity | null = null;
+
+      if (isDefined(messageChannel)) {
+        sentFolder = await this.messageFolderRepository.findOne(
+          connectedAccount.workspaceId,
+          {
+            where: {
+              messageChannelId: messageChannel.id,
+              isSentFolder: true,
+            },
+          },
+        );
+      }
+
+      const sentFolderPath = getImapFolderPath(
+        sentFolder?.externalId,
+        imapClient,
+      );
+
+      if (isDefined(sentFolderPath)) {
+        await imapClient.append(sentFolderPath, messageBuffer);
+      }
+    } finally {
+      await this.imapClientProvider.closeClient(imapClient);
+    }
   }
 
   async createDraft(
