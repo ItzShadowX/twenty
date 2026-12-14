@@ -3,10 +3,10 @@ import { InjectDataSource } from '@nestjs/typeorm';
 
 import { DataSource } from 'typeorm';
 
+import { UpgradeMigrationService } from 'src/engine/core-modules/upgrade/services/upgrade-migration.service';
 import { UpgradeSequenceReaderService } from 'src/engine/core-modules/upgrade/services/upgrade-sequence-reader.service';
 import {
   findSkippedUpgradeSteps,
-  type LatestUpgradeMigrationRecord,
   type SkippedUpgradeStep,
 } from 'src/engine/core-modules/upgrade/utils/find-skipped-upgrade-steps.util';
 import { UpgradeAwareEntityMetadataAdapter } from 'src/engine/twenty-orm/upgrade-aware/upgrade-aware-entity-metadata.adapter';
@@ -29,6 +29,7 @@ export class UpgradeVerificationService {
     @InjectDataSource()
     private readonly coreDataSource: DataSource,
     private readonly upgradeSequenceReaderService: UpgradeSequenceReaderService,
+    private readonly upgradeMigrationService: UpgradeMigrationService,
     private readonly upgradeAwareEntityMetadataAdapter: UpgradeAwareEntityMetadataAdapter,
     private readonly workspaceVersionService: WorkspaceVersionService,
   ) {}
@@ -44,18 +45,10 @@ export class UpgradeVerificationService {
     const workspaceIds =
       await this.workspaceVersionService.getProvisionedWorkspaceIds();
 
-    const latestRecords = await this.coreDataSource.query<
-      LatestUpgradeMigrationRecord[]
-    >(
-      `
-        SELECT DISTINCT ON (name, "workspaceId")
-          name, "workspaceId", status, "isInitial"
-        FROM core."upgradeMigration"
-        WHERE "workspaceId" IS NULL OR "workspaceId" = ANY($1::uuid[])
-        ORDER BY name, "workspaceId", attempt DESC
-      `,
-      [workspaceIds],
-    );
+    const latestRecords =
+      await this.upgradeMigrationService.getLatestUpgradeMigrationRecords(
+        workspaceIds,
+      );
 
     return findSkippedUpgradeSteps({
       sequence: this.upgradeSequenceReaderService.getUpgradeSequence(),

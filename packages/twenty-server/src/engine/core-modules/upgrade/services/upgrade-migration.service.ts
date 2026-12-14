@@ -10,6 +10,7 @@ import {
   UpgradeMigrationStatus,
 } from 'src/engine/core-modules/upgrade/upgrade-migration.entity';
 import { formatUpgradeErrorForStorage } from 'src/engine/core-modules/upgrade/utils/format-upgrade-error-for-storage.util';
+import { type LatestUpgradeMigrationRecord } from 'src/engine/core-modules/upgrade/utils/find-skipped-upgrade-steps.util';
 
 export type WorkspaceLastAttemptedCommand = {
   workspaceId: string;
@@ -22,6 +23,16 @@ export type WorkspaceLastAttemptedCommand = {
 };
 
 const UPGRADE_MIGRATION_SAVE_BATCH_SIZE = 1000;
+
+export type UpgradeCursorRecord = {
+  name: string;
+  workspaceId: string | null;
+  status: UpgradeMigrationStatus;
+  executedByVersion: string;
+  errorMessage: string | null;
+  isInitial: boolean;
+  createdAt: Date;
+};
 
 @Injectable()
 export class UpgradeMigrationService {
@@ -169,6 +180,66 @@ export class UpgradeMigrationService {
       executedByVersion,
       workspaceId,
     });
+  }
+
+  async getLatestUpgradeMigrationRecords(
+    workspaceIds: string[],
+  ): Promise<LatestUpgradeMigrationRecord[]> {
+    return this.upgradeMigrationRepository.manager.query<
+      LatestUpgradeMigrationRecord[]
+    >(
+      `
+        SELECT DISTINCT ON (name, "workspaceId")
+          name, "workspaceId", status, "isInitial"
+        FROM core."upgradeMigration"
+        WHERE "workspaceId" IS NULL OR "workspaceId" = ANY($1::uuid[])
+        ORDER BY name, "workspaceId", attempt DESC
+      `,
+      [workspaceIds],
+    );
+  }
+
+  async getUpgradeCursors(
+    workspaceIds: string[],
+  ): Promise<UpgradeCursorRecord[]> {
+    const instanceCursor = await this.getLastAttemptedInstanceCommand();
+    const workspaceCursors =
+      await this.getWorkspaceLastAttemptedCommandName(workspaceIds);
+
+    return [
+      ...(isDefined(instanceCursor)
+        ? [{ ...instanceCursor, workspaceId: null, isInitial: false }]
+        : []),
+      ...[...workspaceCursors.values()],
+    ];
+  }
+
+  // Cursors are the latest record by createdAt, so steps run out of order move
+  // them back; re-recording the earlier cursors, oldest first, restores them.
+  async restoreUpgradeCursors(cursors: UpgradeCursorRecord[]): Promise<void> {
+    const cursorsInRecordingOrder = [...cursors].sort(
+      (cursorA, cursorB) =>
+        cursorA.createdAt.getTime() - cursorB.createdAt.getTime(),
+    );
+
+    for (const cursor of cursorsInRecordingOrder) {
+      const previousAttempts = await this.upgradeMigrationRepository.count({
+        where: {
+          name: cursor.name,
+          workspaceId: cursor.workspaceId ?? IsNull(),
+        },
+      });
+
+      await this.upgradeMigrationRepository.save({
+        name: cursor.name,
+        status: cursor.status,
+        attempt: previousAttempts + 1,
+        executedByVersion: cursor.executedByVersion,
+        errorMessage: cursor.errorMessage,
+        isInitial: cursor.isInitial,
+        workspaceId: cursor.workspaceId,
+      });
+    }
   }
 
   // Returns the most recently attempted command (by createdAt)
