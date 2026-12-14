@@ -1,4 +1,8 @@
-import { Injectable, Logger, type OnModuleInit } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  type OnApplicationBootstrap,
+} from '@nestjs/common';
 import {
   DiscoveryService,
   MetadataScanner,
@@ -34,7 +38,7 @@ interface ProcessorGroup {
 }
 
 @Injectable()
-export class MessageQueueExplorer implements OnModuleInit {
+export class MessageQueueExplorer implements OnApplicationBootstrap {
   private readonly logger = new Logger('MessageQueueModule');
   private readonly injector = new Injector();
 
@@ -48,7 +52,9 @@ export class MessageQueueExplorer implements OnModuleInit {
     private readonly eventLoopStallMonitorService: EventLoopStallMonitorService,
   ) {}
 
-  onModuleInit() {
+  // Global modules init first, so starting workers in onModuleInit would run
+  // jobs before the upgrade-aware entity metadata has been applied.
+  onApplicationBootstrap() {
     this.explore();
   }
 
