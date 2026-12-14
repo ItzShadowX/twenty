@@ -48,6 +48,17 @@ export const findSkippedUpgradeSteps = ({
     recordsByScope.set(record.workspaceId, scopeRecords);
   }
 
+  // A workspace step only runs once every instance step before it has run, so
+  // workspace progress also bounds the instance steps that should have run.
+  const furthestExecutedIndex = Math.max(
+    -1,
+    ...[...recordsByScope.values()].flatMap((scopeRecords) =>
+      [...scopeRecords.values()]
+        .filter((record) => !record.isInitial)
+        .map((record) => record.index),
+    ),
+  );
+
   const skippedSteps: SkippedUpgradeStep[] = [];
 
   for (const [workspaceId, scopeRecords] of recordsByScope) {
@@ -73,7 +84,9 @@ export const findSkippedUpgradeSteps = ({
       initialIndexes.length > 0
         ? Math.max(...initialIndexes) + 1
         : Math.min(...records.map((record) => record.index));
-    const upperBound = Math.max(...executedIndexes);
+    const upperBound = isInstanceScope
+      ? furthestExecutedIndex
+      : Math.max(...executedIndexes);
 
     for (let index = lowerBound; index < upperBound; index++) {
       const step = sequence[index];

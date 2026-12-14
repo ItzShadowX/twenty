@@ -18,6 +18,7 @@ import {
   UpgradeSequenceReaderService,
 } from 'src/engine/core-modules/upgrade/services/upgrade-sequence-reader.service';
 import { WorkspaceCommandRunnerService } from 'src/engine/core-modules/upgrade/services/workspace-command-runner.service';
+import { findSkippedUpgradeSteps } from 'src/engine/core-modules/upgrade/utils/find-skipped-upgrade-steps.util';
 import { formatUpgradeLog } from 'src/engine/core-modules/upgrade/utils/format-upgrade-log.util';
 import { isUpgradeWorkspaceCursorValidForSegment } from 'src/engine/core-modules/upgrade/utils/is-upgrade-workspace-cursor-valid-for-segment.util';
 import { UpgradeAwareEntityMetadataAdapter } from 'src/engine/twenty-orm/upgrade-aware/upgrade-aware-entity-metadata.adapter';
@@ -88,6 +89,15 @@ export class UpgradeSequenceRunnerService {
       allProvisionedWorkspaceIds,
     });
 
+    if (!options.dryRun && !this.hasWorkspaceFilter(options)) {
+      await this.runSkippedSteps({
+        sequence,
+        startCursor,
+        allProvisionedWorkspaceIds,
+        options,
+      });
+    }
+
     let totalSuccesses = 0;
     let totalFailures = 0;
     let cursor = startCursor;
@@ -116,12 +126,7 @@ export class UpgradeSequenceRunnerService {
       }
 
       if (step.kind === 'fast-instance' || step.kind === 'slow-instance') {
-        if (
-          (isDefined(options.workspaceIds) &&
-            options.workspaceIds.length > 0) ||
-          isDefined(options.startFromWorkspaceId) ||
-          isDefined(options.workspaceCountLimit)
-        ) {
+        if (this.hasWorkspaceFilter(options)) {
           this.logger.log(
             formatUpgradeLog({
               humanMessage:
@@ -244,6 +249,154 @@ export class UpgradeSequenceRunnerService {
     }
 
     return { totalSuccesses, totalFailures };
+  }
+
+  private hasWorkspaceFilter(options: ParsedUpgradeCommandOptions): boolean {
+    return (
+      (isDefined(options.workspaceIds) && options.workspaceIds.length > 0) ||
+      isDefined(options.startFromWorkspaceId) ||
+      isDefined(options.workspaceCountLimit)
+    );
+  }
+
+  // The runner resumes after its cursor, so steps that sort before it but never
+  // ran (commands added to a version after a later step was applied) run here
+  // first, instance steps before workspace steps.
+  private async runSkippedSteps({
+    sequence,
+    startCursor,
+    allProvisionedWorkspaceIds,
+    options,
+  }: {
+    sequence: UpgradeStep[];
+    startCursor: number;
+    allProvisionedWorkspaceIds: string[];
+    options: ParsedUpgradeCommandOptions;
+  }): Promise<void> {
+    const latestRecords =
+      await this.upgradeMigrationService.getLatestUpgradeMigrationRecords(
+        allProvisionedWorkspaceIds,
+      );
+
+    const skippedSteps = findSkippedUpgradeSteps({ sequence, latestRecords });
+
+    if (skippedSteps.length === 0) {
+      return;
+    }
+
+    const indexByName = new Map(
+      sequence.map((step, index) => [step.name, index]),
+    );
+
+    const skippedInstanceSteps = skippedSteps
+      .filter((skippedStep) => skippedStep.workspaceId === null)
+      .map((skippedStep) => indexByName.get(skippedStep.name))
+      .filter(
+        (index): index is number => isDefined(index) && index < startCursor,
+      )
+      .sort((indexA, indexB) => indexA - indexB)
+      .map((index) => sequence[index])
+      .filter((step): step is InstanceUpgradeStep => step.kind !== 'workspace');
+
+    const skippedWorkspaceCommandsByWorkspaceId = new Map<
+      string,
+      WorkspaceUpgradeStep[]
+    >();
+
+    for (const skippedStep of skippedSteps) {
+      const index = indexByName.get(skippedStep.name);
+
+      if (skippedStep.workspaceId === null || !isDefined(index)) {
+        continue;
+      }
+
+      const step = sequence[index];
+
+      if (step.kind !== 'workspace') {
+        continue;
+      }
+
+      skippedWorkspaceCommandsByWorkspaceId.set(skippedStep.workspaceId, [
+        ...(skippedWorkspaceCommandsByWorkspaceId.get(
+          skippedStep.workspaceId,
+        ) ?? []),
+        step,
+      ]);
+    }
+
+    if (
+      skippedInstanceSteps.length === 0 &&
+      skippedWorkspaceCommandsByWorkspaceId.size === 0
+    ) {
+      return;
+    }
+
+    this.logger.warn(
+      formatUpgradeLog({
+        humanMessage:
+          `Running ${skippedInstanceSteps.length} skipped instance step(s) and ` +
+          `skipped workspace steps for ${skippedWorkspaceCommandsByWorkspaceId.size} workspace(s) ` +
+          'that sort before the upgrade cursor',
+        event: 'sequence.skipped-steps',
+        logFields: {
+          instanceSteps: skippedInstanceSteps
+            .map((step) => step.name)
+            .join(','),
+          workspaces: skippedWorkspaceCommandsByWorkspaceId.size,
+        },
+      }),
+    );
+
+    const cursors = await this.upgradeMigrationService.getUpgradeCursors(
+      allProvisionedWorkspaceIds,
+    );
+
+    try {
+      for (const instanceStep of skippedInstanceSteps) {
+        await this.runInstanceStep({
+          instanceStep,
+          skipDataMigration: allProvisionedWorkspaceIds.length === 0,
+        });
+
+        await this.upgradeAwareEntityMetadataAdapter.refresh();
+      }
+
+      if (skippedWorkspaceCommandsByWorkspaceId.size === 0) {
+        return;
+      }
+
+      const report = await this.workspaceIteratorService.iterate({
+        workspaceIds: [...skippedWorkspaceCommandsByWorkspaceId.keys()],
+        dryRun: false,
+        callback: async (context) => {
+          const workspaceCommands = [
+            ...(skippedWorkspaceCommandsByWorkspaceId.get(
+              context.workspaceId,
+            ) ?? []),
+          ].sort(
+            (commandA, commandB) =>
+              (indexByName.get(commandA.name) ?? 0) -
+              (indexByName.get(commandB.name) ?? 0),
+          );
+
+          await this.workspaceCommandRunnerService.runWorkspaceCommands({
+            iteratorContext: context,
+            options,
+            workspaceCommands,
+          });
+        },
+      });
+
+      if (report.fail.length > 0 || report.interrupted) {
+        throw new Error(
+          `Skipped workspace steps did not complete for ${report.fail.length} workspace(s)` +
+            (report.interrupted ? ' (interrupted)' : ''),
+        );
+      }
+    } finally {
+      await this.upgradeMigrationService.restoreUpgradeCursors(cursors);
+      await this.upgradeAwareEntityMetadataAdapter.refresh();
+    }
   }
 
   private async resolveStartCursor({

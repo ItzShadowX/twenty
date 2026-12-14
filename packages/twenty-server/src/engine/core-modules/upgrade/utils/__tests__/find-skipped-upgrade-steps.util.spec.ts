@@ -64,6 +64,26 @@ describe('findSkippedUpgradeSteps', () => {
     ]);
   });
 
+  it('flags an instance step between the last instance record and the workspace cursor', () => {
+    expect(
+      findSkippedUpgradeSteps({
+        sequence: SEQUENCE,
+        latestRecords: [
+          completed('fast-a'),
+          completed('fast-b'),
+          completed('workspace-e', WORKSPACE_ID),
+        ],
+      }),
+    ).toEqual([
+      {
+        name: 'slow-c',
+        kind: 'slow-instance',
+        workspaceId: null,
+        reason: 'missing',
+      },
+    ]);
+  });
+
   it('flags a skipped workspace step for the affected workspace', () => {
     expect(
       findSkippedUpgradeSteps({
