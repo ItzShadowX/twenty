@@ -40,7 +40,7 @@ run_rehearsal() (
   work_dir="$(mktemp -d)"
 
   cleanup() {
-    docker rm -f "$name-db" "$name-redis" >/dev/null 2>&1 || true
+    docker rm -fv "$name-db" "$name-redis" >/dev/null 2>&1 || true
     docker network rm "$name" >/dev/null 2>&1 || true
     rm -rf "$work_dir"
   }
