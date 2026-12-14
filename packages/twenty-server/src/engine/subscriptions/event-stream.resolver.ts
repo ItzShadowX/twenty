@@ -144,12 +144,13 @@ export class EventStreamResolver {
     let iterator: AsyncIterableIterator<EventStreamPayload>;
 
     try {
-      const rawIterator = await this.subscriptionService.subscribeToEventStream(
-        {
-          workspaceId: workspace.id,
-          eventStreamChannelId,
-        },
-      );
+      const rawIterator =
+        await this.subscriptionService.subscribeToEventStream<EventStreamPayload>(
+          {
+            workspaceId: workspace.id,
+            eventStreamChannelId,
+          },
+        );
 
       // Events are published once per workspace, so the locale is applied per subscriber here
       iterator = mapAsyncIterator(rawIterator, async (payload) => ({

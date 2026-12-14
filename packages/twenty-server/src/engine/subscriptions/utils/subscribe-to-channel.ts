@@ -5,9 +5,11 @@ import { isDefined } from 'twenty-shared/utils';
 export const subscribeToChannel = async <TPayload>({
   pubSub,
   channel,
+  maxBufferedPayloads,
 }: {
   pubSub: Pick<RedisPubSub, 'subscribe' | 'unsubscribe'>;
   channel: string;
+  maxBufferedPayloads?: number;
 }): Promise<AsyncIterableIterator<TPayload>> => {
   const receivedResults: IteratorResult<TPayload>[] = [];
   const pendingReads: ((result: IteratorResult<TPayload>) => void)[] = [];
@@ -16,10 +18,24 @@ export const subscribeToChannel = async <TPayload>({
   const subscriptionId = await pubSub.subscribe<TPayload>(
     channel,
     (payload) => {
+      if (isClosed) {
+        return;
+      }
+
       const pendingRead = pendingReads.shift();
 
       if (isDefined(pendingRead)) {
         pendingRead({ done: false, value: payload });
+
+        return;
+      }
+
+      // A reader this far behind has stalled; ending lets it reconnect and resync instead of the buffer growing without bound
+      if (
+        isDefined(maxBufferedPayloads) &&
+        receivedResults.length >= maxBufferedPayloads
+      ) {
+        void close();
 
         return;
       }

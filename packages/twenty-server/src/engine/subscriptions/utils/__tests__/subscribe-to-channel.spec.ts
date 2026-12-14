@@ -81,6 +81,55 @@ describe('subscribeToChannel', () => {
     });
   });
 
+  it('ends and drops what it buffered once a reader falls too far behind', async () => {
+    const { pubSub, deliver, acknowledgeSubscription } = buildPubSub();
+    const subscription = subscribeToChannel<string>({
+      pubSub: pubSub as never,
+      channel: 'channel',
+      maxBufferedPayloads: 2,
+    });
+
+    acknowledgeSubscription();
+
+    const iterator = await subscription;
+
+    deliver('first');
+    deliver('second');
+    deliver('third');
+    deliver('fourth');
+
+    await expect(iterator.next()).resolves.toEqual({
+      done: true,
+      value: undefined,
+    });
+    expect(pubSub.unsubscribe).toHaveBeenCalledTimes(1);
+    expect(pubSub.unsubscribe).toHaveBeenCalledWith(7);
+  });
+
+  it('keeps delivering to a reader that keeps up', async () => {
+    const { pubSub, deliver, acknowledgeSubscription } = buildPubSub();
+    const subscription = subscribeToChannel<string>({
+      pubSub: pubSub as never,
+      channel: 'channel',
+      maxBufferedPayloads: 1,
+    });
+
+    acknowledgeSubscription();
+
+    const iterator = await subscription;
+
+    for (const payload of ['first', 'second', 'third']) {
+      const pendingRead = iterator.next();
+
+      deliver(payload);
+      await expect(pendingRead).resolves.toEqual({
+        done: false,
+        value: payload,
+      });
+    }
+    expect(pubSub.unsubscribe).not.toHaveBeenCalled();
+  });
+
   it('unsubscribes and ends a pending read on return', async () => {
     const { pubSub, acknowledgeSubscription } = buildPubSub();
     const subscription = subscribeToChannel<string>({
