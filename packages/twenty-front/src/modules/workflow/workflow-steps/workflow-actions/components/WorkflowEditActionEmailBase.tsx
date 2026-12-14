@@ -33,7 +33,7 @@ import { type WorkflowEmailAction } from '@/workflow/types/WorkflowEmailAction';
 import { getWorkflowStepDisplayName } from '@/workflow/utils/getWorkflowStepDisplayName';
 import { WorkflowStepBody } from '@/workflow/workflow-steps/components/WorkflowStepBody';
 import { WorkflowStepFooter } from '@/workflow/workflow-steps/components/WorkflowStepFooter';
-import { WorkflowSendEmailAttachments } from '@/workflow/workflow-steps/workflow-actions/components/WorkflowSendEmailAttachments';
+import { WorkflowFilesInput } from '@/workflow/workflow-steps/workflow-actions/components/WorkflowFilesInput';
 import { CAMPAIGN_WORKFLOW_EMAIL_BODY_EDITOR_PROFILE } from '@/workflow/workflow-steps/workflow-actions/constants/CampaignWorkflowEmailBodyEditorProfile';
 import { WORKFLOW_EMAIL_BODY_EDITOR_PROFILE } from '@/workflow/workflow-steps/workflow-actions/constants/WorkflowEmailBodyEditorProfile';
 import { useEmailForm } from '@/workflow/workflow-steps/workflow-actions/hooks/useEmailForm';
@@ -775,7 +775,7 @@ export const WorkflowEditActionEmailBase = ({
             </>
           )}
           {!isCampaignWorkflow && (
-            <WorkflowSendEmailAttachments
+            <WorkflowFilesInput
               label={t`Attachments`}
               files={formData.files}
               readonly={actionOptions.readonly}

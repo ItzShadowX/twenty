@@ -388,6 +388,16 @@ import { AddFaceToAgentFastInstanceCommand } from 'src/database/commands/upgrade
 import { ReplaceSleepyAssistantAvatarFaceSlowInstanceCommand } from 'src/database/commands/upgrade-version-command/2-72/2-72-instance-command-slow-1796758830053-replace-sleepy-assistant-avatar-face';
 import { SetMarcelAsDefaultAssistantProfileSlowInstanceCommand } from 'src/database/commands/upgrade-version-command/2-72/2-72-instance-command-slow-1796758831053-set-marcel-as-default-assistant-profile';
 import { AddCommunicationRotationGroupsFastInstanceCommand } from 'src/database/commands/upgrade-version-command/2-72/2-72-instance-command-fast-1796809700000-add-communication-rotation-groups';
+import { BackfillInboxPushPreferencesFromNotificationLevelSlowInstanceCommand } from 'src/database/commands/upgrade-version-command/2-72/2-72-instance-command-slow-1796820217945-backfill-inbox-push-preferences-from-notification-level';
+import { AddPageLayoutIsFullWidthFastInstanceCommand } from 'src/database/commands/upgrade-version-command/2-72/2-72-instance-command-fast-1796827704000-add-page-layout-is-full-width';
+import { AddConditionalRulesToCommandMenuItemFastInstanceCommand } from 'src/database/commands/upgrade-version-command/2-72/2-72-instance-command-fast-1796904882949-add-conditional-rules-to-command-menu-item';
+import { AddSelectPageLayoutFilterTypeFastInstanceCommand } from 'src/database/commands/upgrade-version-command/2-72/2-72-instance-command-fast-1796921582783-add-select-page-layout-filter-type';
+import { AddPreCreatedWorkspaceActivationStatusSlowInstanceCommand } from 'src/database/commands/upgrade-version-command/2-72/2-72-instance-command-slow-1796986891836-add-pre-created-workspace-activation-status';
+import { AddPageLayoutWidthFastInstanceCommand } from 'src/database/commands/upgrade-version-command/2-72/2-72-instance-command-fast-1796996058978-add-page-layout-width';
+import { BackfillPageLayoutWidthSlowInstanceCommand } from 'src/database/commands/upgrade-version-command/2-72/2-72-instance-command-slow-1796996059978-backfill-page-layout-width';
+import { AddNoneChannelVisibilityFastInstanceCommand } from 'src/database/commands/upgrade-version-command/2-72/2-72-instance-command-fast-1797008996038-add-none-channel-visibility';
+import { AddRelationPageLayoutFilterTypeFastInstanceCommand } from 'src/database/commands/upgrade-version-command/2-73/2-73-instance-command-fast-1797249569499-add-relation-page-layout-filter-type';
+import { AddPageLayoutFilterTargetObjectConstraintsFastInstanceCommand } from 'src/database/commands/upgrade-version-command/2-73/2-73-instance-command-fast-1797249570499-add-page-layout-filter-target-object-constraints';
 
 export const INSTANCE_COMMANDS = [
   AddViewFieldGroupIdIndexOnViewFieldFastInstanceCommand,
@@ -778,4 +788,14 @@ export const INSTANCE_COMMANDS = [
   ReplaceSleepyAssistantAvatarFaceSlowInstanceCommand,
   SetMarcelAsDefaultAssistantProfileSlowInstanceCommand,
   AddCommunicationRotationGroupsFastInstanceCommand,
+  BackfillInboxPushPreferencesFromNotificationLevelSlowInstanceCommand,
+  AddPageLayoutIsFullWidthFastInstanceCommand,
+  AddConditionalRulesToCommandMenuItemFastInstanceCommand,
+  AddSelectPageLayoutFilterTypeFastInstanceCommand,
+  AddPreCreatedWorkspaceActivationStatusSlowInstanceCommand,
+  AddPageLayoutWidthFastInstanceCommand,
+  BackfillPageLayoutWidthSlowInstanceCommand,
+  AddNoneChannelVisibilityFastInstanceCommand,
+  AddRelationPageLayoutFilterTypeFastInstanceCommand,
+  AddPageLayoutFilterTargetObjectConstraintsFastInstanceCommand,
 ];

@@ -205,7 +205,14 @@ const workflowTriggerManifestOptions = [
     settings: z
       .strictObject({
         objectUniversalIdentifier: z.uuid(),
-        action: z.enum(['created', 'updated', 'deleted', 'upserted']),
+        action: z.enum([
+          'created',
+          'updated',
+          'deleted',
+          'destroyed',
+          'restored',
+          'upserted',
+        ]),
         fieldUniversalIdentifiers: z.array(z.uuid()).optional(),
         filter: workflowTriggerFilterManifestSchema.optional(),
       })
@@ -236,7 +243,7 @@ const workflowTriggerManifestOptions = [
     ...baseTriggerShape,
     type: z.literal('APP_EVENT'),
     settings: workflowAppEventTriggerSchema.shape.settings
-      .omit({ outputSchema: true, filter: true })
+      .omit({ outputSchema: true, filter: true, connectedAccountId: true })
       .extend({ filter: workflowTriggerFilterManifestSchema.optional() })
       .strict()
       .superRefine((settings, context) =>
