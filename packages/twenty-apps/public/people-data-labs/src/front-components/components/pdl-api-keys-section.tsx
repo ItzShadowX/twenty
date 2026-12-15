@@ -95,7 +95,7 @@ export const PdlApiKeysSection = () => {
             />
             <Button
               type="button"
-              size="sm"
+              size="md"
               loading={isSaving}
               disabled={!canAddApiKey || !isNonEmptyString(trimmedNewApiKey)}
               onClick={() => void handleAdd()}
