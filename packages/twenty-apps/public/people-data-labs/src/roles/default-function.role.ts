@@ -39,6 +39,6 @@ export default defineApplicationRole({
   fieldPermissions: [],
   permissionFlagUniversalIdentifiers: [
     SystemPermissionFlag.WORKFLOWS,
-    SystemPermissionFlag.WORKSPACE_APPS,
+    SystemPermissionFlag.APPLICATIONS,
   ],
 });
