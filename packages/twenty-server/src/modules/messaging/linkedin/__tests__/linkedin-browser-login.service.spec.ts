@@ -4,7 +4,10 @@ import { type Repository } from 'typeorm';
 import { type I18nService } from 'src/engine/core-modules/i18n/i18n.service';
 import { type MessageChannelEntity } from 'src/engine/metadata-modules/message-channel/entities/message-channel.entity';
 import { type LinkedInChannelDTO } from 'src/modules/messaging/linkedin/dtos/linkedin-channel.dto';
-import { LinkedInChannelExceptionCode } from 'src/modules/messaging/linkedin/linkedin.exception';
+import {
+  LinkedInChannelException,
+  LinkedInChannelExceptionCode,
+} from 'src/modules/messaging/linkedin/linkedin.exception';
 import {
   buildChromiumEnvironment,
   classifyBrowserLaunchError,
@@ -31,6 +34,7 @@ import {
 jest.mock('playwright-core', () => ({
   chromium: {
     launch: jest.fn(),
+    connect: jest.fn(),
   },
 }));
 
@@ -390,6 +394,7 @@ describe('LinkedInBrowserLoginService', () => {
       };
 
       (chromium.launch as jest.Mock).mockResolvedValue(mockBrowser);
+      (chromium.connect as jest.Mock).mockResolvedValue(mockBrowser);
 
       createChannelMock = jest.fn().mockResolvedValue({
         id: 'channel-1',
@@ -667,6 +672,45 @@ describe('LinkedInBrowserLoginService', () => {
 
       expect(state.status).toBe(LinkedInLoginSessionStatus.AUTHENTICATED);
       expect(createChannelMock).toHaveBeenCalledTimes(1);
+    });
+
+    describe('with a remote browser endpoint', () => {
+      const remoteEndpoint = 'ws://linkedin-browser:3000/secret-token';
+      const previousEndpoint = process.env.LINKEDIN_BROWSER_WS_ENDPOINT;
+
+      beforeEach(() => {
+        process.env.LINKEDIN_BROWSER_WS_ENDPOINT = remoteEndpoint;
+      });
+
+      afterEach(() => {
+        if (previousEndpoint === undefined) {
+          delete process.env.LINKEDIN_BROWSER_WS_ENDPOINT;
+        } else {
+          process.env.LINKEDIN_BROWSER_WS_ENDPOINT = previousEndpoint;
+        }
+      });
+
+      it('connects to it instead of launching Chromium', async () => {
+        await startSession();
+
+        expect(chromium.connect).toHaveBeenCalledWith(
+          remoteEndpoint,
+          expect.objectContaining({ timeout: expect.any(Number) }),
+        );
+        expect(chromium.launch).not.toHaveBeenCalled();
+      });
+
+      it('reports an unreachable browser service without leaking the endpoint', async () => {
+        (chromium.connect as jest.Mock).mockRejectedValueOnce(
+          new Error(`connect ECONNREFUSED ${remoteEndpoint}`),
+        );
+
+        const error = await startSession().catch((caught) => caught);
+
+        expect(error).toBeInstanceOf(LinkedInChannelException);
+        expect(error.message).toContain('sign-in browser is unreachable');
+        expect(error.message).not.toContain('secret-token');
+      });
     });
 
     it('reuses one browser process across sessions and isolates sessions by owner', async () => {

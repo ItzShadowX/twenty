@@ -82,6 +82,7 @@ const SUBMIT_BUTTON_LABEL_PATTERN = /^(sign in|submit|verify|continue|next)$/i;
 const CAPTCHA_CLICK_SETTLE_DELAY_MS = 700;
 const CAPTCHA_CAPTURE_ATTEMPTS = 15;
 const BUSY_SESSION_WAIT_MS = 3_000;
+const REMOTE_BROWSER_CONNECT_TIMEOUT_MS = 15_000;
 
 export const resolveChromiumExecutablePath = (
   env: NodeJS.ProcessEnv = process.env,
@@ -1038,6 +1039,26 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
     }
   }
 
+  private async connectRemoteBrowser(endpoint: string): Promise<Browser> {
+    try {
+      return await chromium.connect(endpoint, {
+        timeout: REMOTE_BROWSER_CONNECT_TIMEOUT_MS,
+      });
+    } catch (error) {
+      const rawMessage = describeError(error)
+        .split(endpoint)
+        .join('<LINKEDIN_BROWSER_WS_ENDPOINT>');
+
+      throw new LinkedInChannelException(
+        `LinkedIn sign-in browser is unreachable: ${rawMessage}`,
+        LinkedInChannelExceptionCode.API_ERROR,
+        {
+          userFriendlyMessage: msg`The LinkedIn sign-in browser service is unavailable. Try again later or contact your administrator.`,
+        },
+      );
+    }
+  }
+
   private async getBrowser(): Promise<Browser> {
     if (isDefined(this.browserIdleTimer)) {
       clearTimeout(this.browserIdleTimer);
@@ -1045,21 +1066,23 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
     }
 
     if (!isDefined(this.browserPromise)) {
-      const executablePath = resolveChromiumExecutablePath();
+      const remoteEndpoint = process.env.LINKEDIN_BROWSER_WS_ENDPOINT?.trim();
 
-      const launchPromise = this.launchChromium(executablePath).then(
-        (browser) => {
-          browser.on('disconnected', () => {
-            if (this.browserPromise === launchPromise) {
-              this.browserPromise = null;
-            }
+      const launchPromise = (
+        isNonEmptyString(remoteEndpoint)
+          ? this.connectRemoteBrowser(remoteEndpoint)
+          : this.launchChromium(resolveChromiumExecutablePath())
+      ).then((browser) => {
+        browser.on('disconnected', () => {
+          if (this.browserPromise === launchPromise) {
+            this.browserPromise = null;
+          }
 
-            this.handleBrowserDisconnected();
-          });
+          this.handleBrowserDisconnected();
+        });
 
-          return browser;
-        },
-      );
+        return browser;
+      });
 
       this.browserPromise = launchPromise;
       launchPromise.catch(() => {
