@@ -1,8 +1,15 @@
 {
-  "name": "@twentyhq/people-data-labs",
-  "version": "1.5.1",
+  "name": "twenty-people-data-labs",
+  "version": "1.6.0",
   "description": "People Data Labs enrichment app for Twenty",
+  "author": "ItzShadowX",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ItzShadowX/twenty.git",
+    "directory": "packages/twenty-apps/public/people-data-labs"
+  },
+  "homepage": "https://github.com/ItzShadowX/twenty/tree/main/packages/twenty-apps/public/people-data-labs#readme",
   "engines": {
     "node": "^26.5.1",
     "npm": "please-use-yarn",

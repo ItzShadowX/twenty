@@ -2,6 +2,16 @@
 
 All notable changes to this application are documented in this file.
 
+## 1.6.0
+
+- Published as `twenty-people-data-labs`, which replaces
+  `@twentyhq/people-data-labs` as the source of this app.
+- Add a **People Data Labs** settings page to manage several API keys. Requests
+  move to the next key when one is rejected, out of credits or rate limited,
+  and a key that failed rests for a while before it is tried again.
+- **Enrich** on a Select all selection runs page by page in the background.
+  A page is never enriched twice when a run is retried.
+
 ## 1.5.1
 
 - **Enrich IP** steps now default **Minimum confidence** to `low`. They used to
