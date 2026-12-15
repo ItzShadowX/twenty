@@ -2,7 +2,7 @@
 
 Used by `.github/workflows/fork-build-deploy.yaml`. Every push to `main`:
 
-1. **build-and-push** builds `ghcr.io/itzshadowx/twenty:sha-<commit>`.
+1. **build-and-push** builds `ghcr.io/shadowx-hq/twenty:sha-<commit>`.
 2. **rehearse-upgrade** dumps production into a throwaway Postgres on the VPS and runs the new image's `upgrade` and `upgrade:verify` against it. Production is not touched. A red run here means the deploy would have broken something.
 3. **deploy-vps** waits for approval on the `production` environment, then repeats the rehearsal, backs up the database to `/opt/twenty-backups/pre-deploy-*` (last 5 kept), pins `TAG` in `.env`, restarts server and worker, and verifies the result. If any check fails it rolls back to the previous image and restores the backup when the upgrade changed the database.
 

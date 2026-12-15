@@ -26,7 +26,7 @@ defaults:
 
 jobs:
   build-and-push:
-    if: github.repository == 'ItzShadowX/twenty'
+    if: github.repository == 'ShadowX-HQ/twenty'
     timeout-minutes: 45
     runs-on: ubuntu-latest
     outputs:
@@ -93,7 +93,7 @@ jobs:
 
   rehearse-upgrade:
     needs: build-and-push
-    if: github.repository == 'ItzShadowX/twenty' && (github.event_name != 'workflow_dispatch' || inputs.deploy)
+    if: github.repository == 'ShadowX-HQ/twenty' && (github.event_name != 'workflow_dispatch' || inputs.deploy)
     timeout-minutes: 30
     runs-on: ubuntu-latest
     steps:
@@ -117,7 +117,7 @@ jobs:
 
   deploy-vps:
     needs: [build-and-push, rehearse-upgrade]
-    if: github.repository == 'ItzShadowX/twenty' && (github.event_name != 'workflow_dispatch' || inputs.deploy)
+    if: github.repository == 'ShadowX-HQ/twenty' && (github.event_name != 'workflow_dispatch' || inputs.deploy)
     environment: production
     concurrency:
       group: fork-vps-production

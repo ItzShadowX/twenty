@@ -2,7 +2,7 @@ name: twenty
 
 services:
   server:
-    image: ${TWENTY_IMAGE:-ghcr.io/itzshadowx/twenty}:${TAG:-latest}
+    image: ${TWENTY_IMAGE:-ghcr.io/shadowx-hq/twenty}:${TAG:-latest}
     stop_grace_period: 120s
     volumes:
       - server-local-data:/app/packages/twenty-server/.local-storage
@@ -64,7 +64,7 @@ services:
     restart: always
 
   worker:
-    image: ${TWENTY_IMAGE:-ghcr.io/itzshadowx/twenty}:${TAG:-latest}
+    image: ${TWENTY_IMAGE:-ghcr.io/shadowx-hq/twenty}:${TAG:-latest}
     volumes:
       - server-local-data:/app/packages/twenty-server/.local-storage
     command: ["yarn", "worker:prod"]
