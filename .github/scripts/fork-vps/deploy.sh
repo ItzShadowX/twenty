@@ -16,7 +16,11 @@ fi
 log "Pulling $IMAGE"
 docker pull -q "$IMAGE" >/dev/null
 
-run_rehearsal "$IMAGE"
+if rehearsal_is_fresh "$IMAGE"; then
+  log "Skipping rehearsal, this image already passed one within the last $((REHEARSAL_MAX_AGE_SECONDS / 3600))h"
+else
+  run_rehearsal "$IMAGE"
+fi
 
 set_env_tag() {
   if grep -q '^TAG=' .env; then
