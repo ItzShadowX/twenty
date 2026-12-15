@@ -6,10 +6,12 @@ import { type MessageChannelEntity } from 'src/engine/metadata-modules/message-c
 import { type LinkedInChannelDTO } from 'src/modules/messaging/linkedin/dtos/linkedin-channel.dto';
 import { LinkedInChannelExceptionCode } from 'src/modules/messaging/linkedin/linkedin.exception';
 import {
+  buildChromiumEnvironment,
   classifyBrowserLaunchError,
   deriveClientHintsFromUserAgent,
   extractLinkedInQueryIdsFromUrl,
   isAllowedLoginRequestUrl,
+  isChromiumSandboxUnavailableError,
   LinkedInBrowserLoginService,
   parsePlaywrightProxyConfig,
   resolveChromiumExecutablePath,
@@ -181,6 +183,32 @@ describe('LinkedInBrowserLoginService', () => {
     });
   });
 
+  describe('Chromium launch hardening', () => {
+    it('passes only non-secret variables to the browser', () => {
+      expect(
+        buildChromiumEnvironment({
+          PATH: '/usr/bin',
+          HOME: '/home/app',
+          PG_DATABASE_URL: 'postgres://secret',
+          APP_SECRET: 'secret',
+        }),
+      ).toEqual({ PATH: '/usr/bin', HOME: '/home/app' });
+    });
+
+    it('recognizes a missing sandbox but not other launch failures', () => {
+      expect(
+        isChromiumSandboxUnavailableError(
+          new Error('No usable sandbox! Update your kernel'),
+        ),
+      ).toBe(true);
+      expect(
+        isChromiumSandboxUnavailableError(
+          new Error("Executable doesn't exist at /ms-playwright/chromium"),
+        ),
+      ).toBe(false);
+    });
+  });
+
   describe('parsePlaywrightProxyConfig', () => {
     it('separates credentials from proxy server URL', () => {
       expect(
@@ -190,6 +218,21 @@ describe('LinkedInBrowserLoginService', () => {
         username: 'myUser',
         password: 'my@Pass',
       });
+    });
+
+    it('pins plain-HTTP proxies to the validated address but keeps HTTPS hostnames', () => {
+      expect(
+        parsePlaywrightProxyConfig('http://proxy.test:8080', '203.0.113.7')
+          .server,
+      ).toBe('http://203.0.113.7:8080');
+      expect(
+        parsePlaywrightProxyConfig('http://proxy.test:8080', '2001:db8::7')
+          .server,
+      ).toBe('http://[2001:db8::7]:8080');
+      expect(
+        parsePlaywrightProxyConfig('https://proxy.test:8443', '203.0.113.7')
+          .server,
+      ).toBe('https://proxy.test:8443');
     });
 
     it('rejects unsupported proxy protocols and internal IP addresses', () => {

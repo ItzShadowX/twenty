@@ -763,7 +763,7 @@ export class CommunicationRotationGroupMetadataService {
           quarantinedUntil: member.quarantinedUntil ?? null,
           quarantineReason: member.quarantineReason ?? null,
           allowWorkspaceRotation:
-            connectedAccount?.allowWorkspaceRotation ?? true,
+            connectedAccount?.allowWorkspaceRotation ?? false,
           isEnabled: member.isEnabled,
           isHealthy: eligibility.isHealthy,
           healthReason: eligibility.isHealthy ? null : eligibility.reason,

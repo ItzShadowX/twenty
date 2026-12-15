@@ -119,6 +119,33 @@ export const resolveChromiumExecutablePath = (
   return isNonEmptyString(configuredPath) ? configuredPath : undefined;
 };
 
+const CHROMIUM_ENVIRONMENT_VARIABLE_NAMES = [
+  'PATH',
+  'HOME',
+  'TMPDIR',
+  'TZ',
+  'LANG',
+  'LC_ALL',
+  'FONTCONFIG_PATH',
+];
+
+// The browser renders third-party pages, so it never inherits server secrets.
+export const buildChromiumEnvironment = (
+  env: NodeJS.ProcessEnv,
+): Record<string, string> =>
+  Object.fromEntries(
+    CHROMIUM_ENVIRONMENT_VARIABLE_NAMES.flatMap((name) => {
+      const value = env[name];
+
+      return isNonEmptyString(value) ? [[name, value]] : [];
+    }),
+  );
+
+export const isChromiumSandboxUnavailableError = (error: unknown): boolean =>
+  /no usable sandbox|sandbox_host_linux|namespace|setuid sandbox|zygote/i.test(
+    error instanceof Error ? error.message : String(error),
+  );
+
 export const deriveClientHintsFromUserAgent = (
   userAgent: string,
 ): { secChUa: string; secChUaPlatform: string } => {
@@ -324,13 +351,23 @@ type LoginErrorMessage = MessageDescriptor | string;
 const wait = (delayMs: number) =>
   new Promise((resolve) => setTimeout(resolve, delayMs));
 
+// Chromium resolves the proxy host again on connect, so plain-HTTP proxies are
+// pinned to the address that passed the SSRF check to defeat DNS rebinding.
+// HTTPS proxies keep the hostname because their certificate must match it.
 export const parsePlaywrightProxyConfig = (
   proxyUrl: string,
+  pinnedAddress?: string,
 ): PlaywrightProxyConfig => {
   const parsed = parseAndValidateProxyUrlSync(proxyUrl);
 
   const portSuffix = isNonEmptyString(parsed.port) ? `:${parsed.port}` : '';
-  const server = `${parsed.protocol}//${parsed.hostname}${portSuffix}`;
+  const host =
+    parsed.protocol === 'http:' && isNonEmptyString(pinnedAddress)
+      ? pinnedAddress.includes(':')
+        ? `[${pinnedAddress}]`
+        : pinnedAddress
+      : parsed.hostname;
+  const server = `${parsed.protocol}//${host}${portSuffix}`;
 
   const decodedUsername = isNonEmptyString(parsed.username)
     ? (safeDecodeURIComponent(parsed.username) ?? parsed.username)
@@ -906,8 +943,14 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
     let playwrightProxy: PlaywrightProxyConfig | undefined;
 
     if (isDefined(session.proxyUrl)) {
-      await validateProxyUrlSsrfOrThrow(session.proxyUrl);
-      playwrightProxy = parsePlaywrightProxyConfig(session.proxyUrl);
+      const { resolvedAddress } = await validateProxyUrlSsrfOrThrow(
+        session.proxyUrl,
+      );
+
+      playwrightProxy = parsePlaywrightProxyConfig(
+        session.proxyUrl,
+        resolvedAddress,
+      );
     }
 
     const browser = await this.getBrowser();
@@ -965,6 +1008,36 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
     return page;
   }
 
+  // The sandbox needs unprivileged user namespaces, which default Docker
+  // seccomp profiles deny, so fall back rather than break LinkedIn sign-in.
+  private async launchChromium(
+    executablePath: string | undefined,
+  ): Promise<Browser> {
+    const launchOptions = {
+      headless: true,
+      ...(isDefined(executablePath) ? { executablePath } : {}),
+      env: buildChromiumEnvironment(process.env),
+      args: [
+        '--disable-dev-shm-usage',
+        '--disable-blink-features=AutomationControlled',
+      ],
+    };
+
+    try {
+      return await chromium.launch({ ...launchOptions, chromiumSandbox: true });
+    } catch (error) {
+      if (!isChromiumSandboxUnavailableError(error)) {
+        throw error;
+      }
+
+      this.logger.warn(
+        'Chromium sandbox is unavailable on this host; launching LinkedIn sign-in without it',
+      );
+
+      return chromium.launch({ ...launchOptions, chromiumSandbox: false });
+    }
+  }
+
   private async getBrowser(): Promise<Browser> {
     if (isDefined(this.browserIdleTimer)) {
       clearTimeout(this.browserIdleTimer);
@@ -974,18 +1047,8 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
     if (!isDefined(this.browserPromise)) {
       const executablePath = resolveChromiumExecutablePath();
 
-      const launchPromise = chromium
-        .launch({
-          headless: true,
-          ...(isDefined(executablePath) ? { executablePath } : {}),
-          args: [
-            '--no-sandbox',
-            '--disable-setuid-sandbox',
-            '--disable-dev-shm-usage',
-            '--disable-blink-features=AutomationControlled',
-          ],
-        })
-        .then((browser) => {
+      const launchPromise = this.launchChromium(executablePath).then(
+        (browser) => {
           browser.on('disconnected', () => {
             if (this.browserPromise === launchPromise) {
               this.browserPromise = null;
@@ -995,7 +1058,8 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
           });
 
           return browser;
-        });
+        },
+      );
 
       this.browserPromise = launchPromise;
       launchPromise.catch(() => {

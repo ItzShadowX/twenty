@@ -24,6 +24,8 @@ concurrency:
 
 jobs:
   evaluate:
+    # The approver list is upstream's maintainers; the fork relies on main branch protection instead.
+    if: github.repository == 'twentyhq/twenty'
     runs-on: ${{ github.event_name == 'merge_group' && 'ubuntu-latest-2-cores' || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:

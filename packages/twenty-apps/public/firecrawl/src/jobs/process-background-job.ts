@@ -1,4 +1,5 @@
 import { isNonEmptyString } from '@sniptt/guards';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { isDefined } from 'twenty-sdk/utils';
 
 import { enrichCompany } from 'src/enrichment/enrich-company';
@@ -188,6 +189,12 @@ const handlePoll = async (jobId: string, attempt: number) => {
   return { ...result, nextAttempt: attempt + 1 };
 };
 
+const isSameSecret = (candidate: string, expected: string): boolean =>
+  timingSafeEqual(
+    createHash('sha256').update(candidate).digest(),
+    createHash('sha256').update(expected).digest(),
+  );
+
 const handleWebhook = async (payload: {
   jobId: string;
   eventType?: string;
@@ -195,7 +202,10 @@ const handleWebhook = async (payload: {
 }) => {
   const secret = await getWebhookSecret();
 
-  if (!isNonEmptyString(payload.token) || payload.token !== secret) {
+  if (
+    !isNonEmptyString(payload.token) ||
+    !isSameSecret(payload.token, secret)
+  ) {
     return { outcome: 'rejected', reason: 'Invalid webhook token.' };
   }
 

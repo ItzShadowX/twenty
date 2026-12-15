@@ -21,6 +21,7 @@ import {
   type CampaignSequenceDefinition,
   type CampaignStepMetrics,
   CommunicationChannelKind,
+  EmailOperation,
   MessageCampaignStatus,
 } from 'twenty-shared/types';
 import {
@@ -64,6 +65,7 @@ import { MessageQueue } from 'src/engine/core-modules/message-queue/message-queu
 import { MessageQueueService } from 'src/engine/core-modules/message-queue/services/message-queue.service';
 import { PendingWakeUpService } from 'src/engine/core-modules/pending-wake-up/services/pending-wake-up.service';
 import { CommunicationRotationGroupMetadataService } from 'src/engine/metadata-modules/communication-rotation-group/services/communication-rotation-group-metadata.service';
+import { ConnectedAccountMetadataService } from 'src/engine/metadata-modules/connected-account/connected-account-metadata.service';
 import { buildSystemAuthContext } from 'src/engine/twenty-orm/utils/build-system-auth-context.util';
 import { WorkspaceOrmManager } from 'src/engine/twenty-orm/workspace-orm.manager';
 import {
@@ -152,9 +154,69 @@ export class CampaignSequenceLifecycleService {
     private readonly campaignQueueService: MessageQueueService,
     private readonly enrollmentQueueService: CampaignEnrollmentQueueService,
     private readonly campaignVariableService: CampaignVariableService,
+    private readonly connectedAccountMetadataService: ConnectedAccountMetadataService,
     @Optional()
     private readonly rotationGroupMetadataService?: CommunicationRotationGroupMetadataService,
   ) {}
+
+  // A step may only send from a mailbox the caller could pick themselves: a
+  // workspace-scoped account or one of their own personal accounts.
+  async assertConnectedAccountsUsableByCallerOrThrow({
+    workspaceId,
+    userWorkspaceId,
+    connectedAccountIds,
+  }: {
+    workspaceId: string;
+    userWorkspaceId: string | undefined;
+    connectedAccountIds: string[];
+  }): Promise<void> {
+    if (connectedAccountIds.length === 0) {
+      return;
+    }
+
+    const usableMailboxes =
+      await this.connectedAccountMetadataService.findMailboxesUsableByCaller({
+        workspaceId,
+        userWorkspaceId,
+        operation: EmailOperation.SEND,
+      });
+    const usableIds = new Set(usableMailboxes.map((mailbox) => mailbox.id));
+
+    if (connectedAccountIds.some((id) => !usableIds.has(id))) {
+      throw new EmailingDomainException(
+        'Campaign step sends from a connected account the caller cannot use',
+        EmailingDomainExceptionCode.MESSAGE_CAMPAIGN_NOT_SENDABLE,
+        {
+          userFriendlyMessage: msg`You can only send from workspace mailboxes or your own connected accounts.`,
+        },
+      );
+    }
+  }
+
+  private async assertSequenceSendersUsableByCallerOrThrow({
+    workspaceId,
+    userWorkspaceId,
+    sequence,
+  }: {
+    workspaceId: string;
+    userWorkspaceId: string | undefined;
+    sequence: CampaignSequenceDefinition;
+  }): Promise<void> {
+    const connectedAccountIds = sequence.steps.flatMap((step) =>
+      step.type === 'SEND_EMAIL' &&
+      step.settings.senderType === 'CONNECTED_ACCOUNT' &&
+      !isNonEmptyString(step.settings.rotationGroupId) &&
+      isNonEmptyString(step.settings.connectedAccountId)
+        ? [step.settings.connectedAccountId]
+        : [],
+    );
+
+    await this.assertConnectedAccountsUsableByCallerOrThrow({
+      workspaceId,
+      userWorkspaceId,
+      connectedAccountIds: [...new Set(connectedAccountIds)],
+    });
+  }
 
   async ensureCampaignWorkflow(params: {
     workspaceId: string;
@@ -491,6 +553,17 @@ export class CampaignSequenceLifecycleService {
         workspaceId,
         sequence: normalizedSequence,
       });
+
+      if (isDefined(authContext)) {
+        await this.assertSequenceSendersUsableByCallerOrThrow({
+          workspaceId,
+          userWorkspaceId:
+            'userWorkspaceId' in authContext
+              ? authContext.userWorkspaceId
+              : undefined,
+          sequence: normalizedSequence,
+        });
+      }
     }
 
     if (isDefined(sendingSchedule)) {
@@ -627,6 +700,17 @@ export class CampaignSequenceLifecycleService {
         workspaceId,
         sequence: normalizedSequence,
       });
+
+      if (isDefined(authContext)) {
+        await this.assertSequenceSendersUsableByCallerOrThrow({
+          workspaceId,
+          userWorkspaceId:
+            'userWorkspaceId' in authContext
+              ? authContext.userWorkspaceId
+              : undefined,
+          sequence: normalizedSequence,
+        });
+      }
     }
 
     const persistCampaign = () =>
@@ -1114,6 +1198,12 @@ export class CampaignSequenceLifecycleService {
       const sequence = await this.compileSequenceOrThrow({
         workspaceId,
         campaign,
+      });
+
+      await this.assertSequenceSendersUsableByCallerOrThrow({
+        workspaceId,
+        userWorkspaceId,
+        sequence,
       });
 
       const isFutureSchedule =

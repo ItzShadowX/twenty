@@ -31,6 +31,33 @@ describe('firecrawl-client URL helpers', () => {
       /Unsupported protocol/,
     );
   });
+
+  it.each([
+    'http://localhost:3000',
+    'http://server:3000/healthz',
+    'reacher:8080',
+    'http://db.internal',
+    'http://127.0.0.1',
+    'http://2130706433',
+    'http://10.1.2.3',
+    'http://172.18.0.5:5432',
+    'http://192.168.1.1',
+    'http://169.254.169.254/latest/meta-data',
+    'http://[::1]',
+    'http://[::ffff:127.0.0.1]',
+    'http://[fd00::1]',
+    'http://[fe80::1]',
+  ])('refuses internal target %s', (url) => {
+    expect(() => normalizeTargetUrl(url)).toThrow(/not allowed/);
+  });
+
+  it.each([
+    'https://example.com',
+    'http://8.8.8.8',
+    'http://[2606:4700::1111]',
+  ])('accepts public target %s', (url) => {
+    expect(() => normalizeTargetUrl(url)).not.toThrow();
+  });
 });
 
 describe('format-helpers', () => {
