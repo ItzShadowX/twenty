@@ -1,0 +1,15 @@
+{
+  "name": "twenty-siteone-crawler-service",
+  "version": "1.0.0",
+  "private": true,
+  "description": "HTTP wrapper around the SiteOne Crawler CLI for the Twenty SiteOne Crawler app.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test"
+  }
+}

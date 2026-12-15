@@ -26,7 +26,7 @@ export default defineApplication({
     'Enrich People and Companies with People Data Labs data, and identify the company behind an IP address.',
   logo: 'public/people-data-labs-icon.png',
   category: 'Enrichment',
-  author: 'Twenty',
+  author: 'ItzShadowX',
   galleryImages: ['public/gallery/cover.png'],
   billing: {
     description:
