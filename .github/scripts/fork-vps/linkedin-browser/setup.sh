@@ -3,7 +3,11 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-curl -fsSL https://raw.githubusercontent.com/moby/profiles/main/seccomp/default.json -o default-seccomp.json
+PROFILE_COMMIT=9ee3204f0d0cfa19ca2c6a7b0fcf5a2b353954ae
+PROFILE_SHA256=3320527d4568265ac97a077609b1bfd4cfd0d789eeb9239b7e094b1526675406
+
+curl -fsSL "https://raw.githubusercontent.com/moby/profiles/${PROFILE_COMMIT}/seccomp/default.json" -o default-seccomp.json
+echo "${PROFILE_SHA256}  default-seccomp.json" | sha256sum -c -
 python3 - <<'PY'
 import json
 profile = json.load(open('default-seccomp.json'))

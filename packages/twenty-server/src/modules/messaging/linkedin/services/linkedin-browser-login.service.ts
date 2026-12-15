@@ -1039,6 +1039,26 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
     }
   }
 
+  private async connectRemoteBrowser(endpoint: string): Promise<Browser> {
+    try {
+      return await chromium.connect(endpoint, {
+        timeout: REMOTE_BROWSER_CONNECT_TIMEOUT_MS,
+      });
+    } catch (error) {
+      const rawMessage = describeError(error)
+        .split(endpoint)
+        .join('<LINKEDIN_BROWSER_WS_ENDPOINT>');
+
+      throw new LinkedInChannelException(
+        `LinkedIn sign-in browser is unreachable: ${rawMessage}`,
+        LinkedInChannelExceptionCode.API_ERROR,
+        {
+          userFriendlyMessage: msg`The LinkedIn sign-in browser service is unavailable. Try again later or contact your administrator.`,
+        },
+      );
+    }
+  }
+
   private async getBrowser(): Promise<Browser> {
     if (isDefined(this.browserIdleTimer)) {
       clearTimeout(this.browserIdleTimer);
@@ -1050,9 +1070,7 @@ export class LinkedInBrowserLoginService implements OnModuleDestroy {
 
       const launchPromise = (
         isNonEmptyString(remoteEndpoint)
-          ? chromium.connect(remoteEndpoint, {
-              timeout: REMOTE_BROWSER_CONNECT_TIMEOUT_MS,
-            })
+          ? this.connectRemoteBrowser(remoteEndpoint)
           : this.launchChromium(resolveChromiumExecutablePath())
       ).then((browser) => {
         browser.on('disconnected', () => {

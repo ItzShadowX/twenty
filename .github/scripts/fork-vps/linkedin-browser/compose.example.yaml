@@ -1,0 +1,24 @@
+# Merge into /opt/twenty-crm/compose.override.yaml. LINKEDIN_BROWSER_TOKEN lives in .env (openssl rand -hex 32).
+services:
+  server:
+    environment:
+      LINKEDIN_BROWSER_WS_ENDPOINT: ws://linkedin-browser:3000/${LINKEDIN_BROWSER_TOKEN}
+    networks:
+      linkedin-browser-link: {}
+  linkedin-browser:
+    build: ./linkedin-browser
+    image: linkedin-browser:1.65.2
+    restart: always
+    init: true
+    environment:
+      BROWSER_TOKEN: ${LINKEDIN_BROWSER_TOKEN}
+    security_opt:
+      - seccomp=/opt/twenty-crm/linkedin-browser/seccomp.json
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    mem_limit: 2g
+    pids_limit: 512
+    networks:
+      - linkedin-browser-link
+networks:
+  linkedin-browser-link: {}

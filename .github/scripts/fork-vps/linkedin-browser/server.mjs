@@ -16,12 +16,23 @@ const server = await chromium.launchServer({
   args: ['--disable-dev-shm-usage', '--disable-blink-features=AutomationControlled'],
 });
 
-server.process().on('exit', () => process.exit(1));
+let isShuttingDown = false;
+
+server.process().on('exit', () => {
+  if (!isShuttingDown) {
+    process.exit(1);
+  }
+});
 
 for (const signal of ['SIGTERM', 'SIGINT']) {
   process.on(signal, async () => {
-    await server.close();
-    process.exit(0);
+    isShuttingDown = true;
+
+    try {
+      await server.close();
+    } finally {
+      process.exit(0);
+    }
   });
 }
 
