@@ -86,29 +86,8 @@ export const getFirecrawlConfig = (): FirecrawlRuntimeConfig => {
   );
   const apiKey =
     process.env[FIRECRAWL_VARIABLE_NAMES.apiKey]?.trim() || undefined;
-  const rawOnlyMain = process.env[FIRECRAWL_VARIABLE_NAMES.onlyMainContent];
-  const onlyMainContent =
-    rawOnlyMain === undefined ? true : rawOnlyMain.toLowerCase() !== 'false';
-  const rawLimit = Number(
-    process.env[FIRECRAWL_VARIABLE_NAMES.defaultCrawlLimit],
-  );
-  const defaultCrawlLimit =
-    Number.isFinite(rawLimit) && rawLimit > 0
-      ? Math.min(rawLimit, 100)
-      : DEFAULT_CRAWL_LIMIT;
-  const rawTimeout = Number(process.env[FIRECRAWL_VARIABLE_NAMES.timeoutMs]);
-  const timeoutMs =
-    Number.isFinite(rawTimeout) && rawTimeout >= 5_000
-      ? Math.min(rawTimeout, MAX_REQUEST_TIMEOUT_MS)
-      : DEFAULT_TIMEOUT_MS;
 
-  return {
-    baseUrl,
-    apiKey,
-    onlyMainContent,
-    defaultCrawlLimit,
-    timeoutMs,
-  };
+  return { baseUrl, apiKey };
 };
 
 const buildHeaders = (apiKey?: string): Record<string, string> => {
@@ -135,7 +114,7 @@ const firecrawlRequest = async <TResponse>(
   const config = getFirecrawlConfig();
   const url = `${config.baseUrl}${path}`;
   const timeoutMs = Math.max(
-    Math.min(options.timeoutMs ?? config.timeoutMs, config.timeoutMs),
+    Math.min(options.timeoutMs ?? DEFAULT_TIMEOUT_MS, DEFAULT_TIMEOUT_MS),
     1,
   );
   const controller = new AbortController();
@@ -280,7 +259,6 @@ export const firecrawlScrape = async (params: {
   excludeTags?: string[];
   timeoutMs?: number;
 }): Promise<FirecrawlScrapeApiResponse> => {
-  const config = getFirecrawlConfig();
   const formats: (string | FirecrawlJsonFormat)[] = ['markdown'];
 
   if (params.includeLinks !== false) {
@@ -298,7 +276,7 @@ export const firecrawlScrape = async (params: {
   const body: Record<string, unknown> = {
     url: normalizeTargetUrl(params.url),
     formats,
-    onlyMainContent: params.onlyMainContent ?? config.onlyMainContent,
+    onlyMainContent: params.onlyMainContent ?? true,
   };
 
   if (typeof params.waitFor === 'number' && params.waitFor > 0) {
@@ -357,13 +335,12 @@ export const firecrawlStartCrawl = async (params: {
   webhook?: FirecrawlWebhookConfig;
   timeoutMs?: number;
 }): Promise<FirecrawlCrawlStartResponse> => {
-  const config = getFirecrawlConfig();
   const body: Record<string, unknown> = {
     url: normalizeTargetUrl(params.url),
-    limit: Math.min(Math.max(params.limit ?? config.defaultCrawlLimit, 1), 100),
+    limit: Math.min(Math.max(params.limit ?? DEFAULT_CRAWL_LIMIT, 1), 100),
     scrapeOptions: {
       formats: ['markdown', 'links'],
-      onlyMainContent: params.onlyMainContent ?? config.onlyMainContent,
+      onlyMainContent: params.onlyMainContent ?? true,
     },
   };
 
@@ -456,7 +433,6 @@ export const firecrawlStartBatchScrape = async (params: {
   webhook?: FirecrawlWebhookConfig;
   timeoutMs?: number;
 }): Promise<FirecrawlBatchScrapeStartResponse> => {
-  const config = getFirecrawlConfig();
   const formats: (string | FirecrawlJsonFormat)[] = ['markdown'];
 
   if (params.jsonFormat) {
@@ -466,7 +442,7 @@ export const firecrawlStartBatchScrape = async (params: {
   const body: Record<string, unknown> = {
     urls: params.urls.map((url) => normalizeTargetUrl(url)),
     formats,
-    onlyMainContent: params.onlyMainContent ?? config.onlyMainContent,
+    onlyMainContent: params.onlyMainContent ?? true,
     ignoreInvalidURLs: true,
   };
 

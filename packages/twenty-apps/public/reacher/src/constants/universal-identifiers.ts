@@ -61,11 +61,11 @@ export const LOGIC_FUNCTION_IDS = {
   onPersonEmailUpdated: 'c4aecea8-fd69-40de-8448-a9408387a1c1',
   verifyRecordEmail: 'ee0e8d17-5505-4f1b-a6d5-3f864bce2ff8',
   verifyRecordsRoute: 'b3e4750a-8641-4af2-a418-28030e9009f1',
+  verifySelectionPage: 'e8102318-01e8-4525-9f07-31273d74549f',
   settingsRoute: 'ff0d893b-6b52-4532-b1ef-64d9c9ef020e',
   verifyEmailTool: '67ed03e2-4b9a-48de-996c-7168b0c1da13',
   reverifySweep: 'ff29975c-b019-4e38-9c29-51cae8fdae09',
   customObjectSweep: '45a94695-7ae0-4116-b339-ecd567b08958',
-  healthCheck: '92041b2e-b1fa-47e1-9f88-4f3e55b5721e',
   uninstall: '8a36bc2d-1e83-4635-82d8-f4e031270bdd',
 } as const;
 
@@ -82,12 +82,6 @@ export const UI_IDS = {
 } as const;
 
 export const VIEW_IDS = {
+  emailVerificationView: '713a684f-2abd-4361-ae4f-89a22afb5c5e',
   needsAttentionView: '27051dcc-abbc-42f2-9e30-f7dc55d0f464',
-  viewFieldName: '33353430-022f-481b-a0b4-f8f5a0ae8993',
-  viewFieldEmails: '70843f93-b5c0-46ef-9c70-2e7b1165b018',
-  viewFieldStatus: '3e540337-23c4-4cc2-921b-7eab02aed15d',
-  viewFieldReason: 'f14f1eab-da5b-4e31-b3b2-0d8f707fd3d8',
-  viewFieldLastCheckedAt: '9b3d0edc-315b-40e7-ab7e-839de2bae808',
-  viewFilterStatus: '5237b86d-6403-4aba-b773-c4471d4a5a74',
-  viewSortLastCheckedAt: '28c358b7-40fd-4950-9f6f-aa9afc94bfb1',
 } as const;

@@ -6,7 +6,10 @@ import { enqueueBackgroundJobs } from 'src/jobs/background-jobs';
 import { ENRICH_STAGGER_MS } from 'src/jobs/queue-enrichment';
 import { NEWS_SCAN_KEY_PREFIX } from 'src/monitoring/company-news';
 import { startPageChecks } from 'src/monitoring/page-checks';
-import { getAutomationSettings } from 'src/utils/automation-settings';
+import {
+  getAutomationSettings,
+  getRefreshIntervalDays,
+} from 'src/utils/automation-settings';
 import {
   listActiveTrackedPages,
   listDueTrackedPages,
@@ -26,9 +29,9 @@ const STUCK_ENRICHMENT_MS = 2 * 60 * 60 * 1000;
 const NEWS_STAGGER_MS = 15_000;
 
 const refreshStaleCompanies = async (now: Date): Promise<number> => {
-  const { refreshIntervalDays } = getAutomationSettings();
+  const refreshIntervalDays = getRefreshIntervalDays();
 
-  if (refreshIntervalDays <= 0) {
+  if (refreshIntervalDays === 0) {
     return 0;
   }
 
@@ -141,38 +144,5 @@ export const runDailyMaintenance = async ({
     refreshesQueued: await runStep(() => refreshStaleCompanies(now)),
     pageChecks: await runStep(() => checkDuePages(now, workspaceId)),
     newsScansQueued: await runStep(() => scanNewsForWatchedCompanies(now)),
-  };
-};
-
-export const queueBackfill = async (maxCompanies = 500) => {
-  const companies = await listRecords<TwentyCompanyRecord>('companies', {
-    filter:
-      'and(firecrawlLastScrapedAt[is]:NULL,domainName.primaryLinkUrl[neq]:"")',
-    orderBy: 'createdAt[DescNullsLast]',
-    maxRecords: maxCompanies,
-  });
-  const companyIds = companies
-    .filter(
-      (company) =>
-        isNonEmptyString(company.domainName?.primaryLinkUrl) &&
-        company.firecrawlEnrichmentStatus !== 'QUEUED' &&
-        company.firecrawlEnrichmentStatus !== 'RUNNING',
-    )
-    .map((company) => company.id);
-
-  // Each run marks itself as running; marking hundreds of rows queued up front would outlast the request.
-  const queued = await enqueueBackgroundJobs(
-    companyIds.map((companyId) => ({ action: 'enrich' as const, companyId })),
-    { staggerMs: ENRICH_STAGGER_MS },
-  );
-
-  return {
-    success: true,
-    status: 200,
-    message:
-      queued > 0
-        ? `Queued ${queued} compan${queued === 1 ? 'y' : 'ies'} for enrichment.`
-        : 'Every company with a domain is already enriched.',
-    queued,
   };
 };

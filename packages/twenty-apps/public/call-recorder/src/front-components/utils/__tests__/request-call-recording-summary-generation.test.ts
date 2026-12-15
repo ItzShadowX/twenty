@@ -32,6 +32,7 @@ describe('requestCallRecordingSummaryGeneration', () => {
   it('posts the /s-prefixed route path and lets the client resolve the url', async () => {
     await requestCallRecordingSummaryGeneration({
       calendarEventIds: ['calendar-event-1'],
+      calendarEventFilter: null,
     });
 
     expect(restApiClientMock).toHaveBeenCalledWith();
@@ -42,7 +43,10 @@ describe('requestCallRecordingSummaryGeneration', () => {
   });
 
   it('does nothing when no calendar events are selected', async () => {
-    await requestCallRecordingSummaryGeneration({ calendarEventIds: [] });
+    await requestCallRecordingSummaryGeneration({
+      calendarEventIds: [],
+      calendarEventFilter: null,
+    });
 
     expect(postMock).not.toHaveBeenCalled();
     expect(enqueueSnackbarMock).not.toHaveBeenCalled();
@@ -58,6 +62,7 @@ describe('requestCallRecordingSummaryGeneration', () => {
 
     await requestCallRecordingSummaryGeneration({
       calendarEventIds: ['calendar-event-1', 'calendar-event-2'],
+      calendarEventFilter: null,
     });
 
     expect(postMock).toHaveBeenCalledWith(
@@ -80,6 +85,7 @@ describe('requestCallRecordingSummaryGeneration', () => {
 
     await requestCallRecordingSummaryGeneration({
       calendarEventIds: ['calendar-event-1'],
+      calendarEventFilter: null,
     });
 
     expect(enqueueSnackbarMock).toHaveBeenCalledWith({
@@ -99,6 +105,7 @@ describe('requestCallRecordingSummaryGeneration', () => {
 
     await requestCallRecordingSummaryGeneration({
       calendarEventIds: ['calendar-event-1'],
+      calendarEventFilter: null,
     });
 
     expect(enqueueSnackbarMock).toHaveBeenCalledWith({
@@ -119,6 +126,7 @@ describe('requestCallRecordingSummaryGeneration', () => {
 
     await requestCallRecordingSummaryGeneration({
       calendarEventIds: ['calendar-event-1'],
+      calendarEventFilter: null,
     });
 
     expect(enqueueSnackbarMock).toHaveBeenCalledWith({

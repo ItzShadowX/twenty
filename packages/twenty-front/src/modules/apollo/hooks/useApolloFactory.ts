@@ -1,8 +1,8 @@
-import { InMemoryCache } from '@apollo/client';
 import { useMemo, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 import { ApolloFactory, type Options } from '@/apollo/services/ApolloFactory';
+import { createApolloCache } from '@/apollo/utils/createApolloCache';
 import { ONGOING_USER_CREATION_PATHS } from '@/auth/constants/OngoingUserCreationPaths';
 import { currentUserState } from '@/auth/states/currentUserState';
 import { currentUserWorkspaceState } from '@/auth/states/currentUserWorkspaceState';
@@ -50,13 +50,7 @@ export const useApolloFactory = (options: Partial<Options> = {}) => {
   const apolloClient = useMemo(() => {
     apolloRef.current = new ApolloFactory({
       uri: `${REACT_APP_SERVER_BASE_URL}/graphql`,
-      cache: new InMemoryCache({
-        typePolicies: {
-          RemoteTable: {
-            keyFields: ['name'],
-          },
-        },
-      }),
+      cache: createApolloCache(),
 
       defaultOptions: {
         watchQuery: {

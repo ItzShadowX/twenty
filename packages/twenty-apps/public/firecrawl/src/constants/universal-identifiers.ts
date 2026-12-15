@@ -11,32 +11,24 @@ export const DEFAULT_ROLE_UNIVERSAL_IDENTIFIER =
 export const FIRECRAWL_VARIABLE_NAMES = {
   baseUrl: 'FIRECRAWL_BASE_URL',
   apiKey: 'FIRECRAWL_API_KEY',
-  onlyMainContent: 'FIRECRAWL_ONLY_MAIN_CONTENT',
-  defaultCrawlLimit: 'FIRECRAWL_DEFAULT_CRAWL_LIMIT',
-  timeoutMs: 'FIRECRAWL_TIMEOUT_MS',
-  extractionEngine: 'FIRECRAWL_EXTRACTION_ENGINE',
   autoEnrichOnCreate: 'FIRECRAWL_AUTO_ENRICH_ON_CREATE',
-  refreshIntervalDays: 'FIRECRAWL_REFRESH_INTERVAL_DAYS',
   autoTrackPages: 'FIRECRAWL_AUTO_TRACK_PAGES',
   newsMonitoring: 'FIRECRAWL_NEWS_MONITORING',
   signalTasks: 'FIRECRAWL_SIGNAL_TASKS',
   discoverPeople: 'FIRECRAWL_DISCOVER_PEOPLE',
+  refreshIntervalDays: 'FIRECRAWL_REFRESH_INTERVAL_DAYS',
   webhookBaseUrl: 'FIRECRAWL_WEBHOOK_BASE_URL',
 } as const;
 
 export const FIRECRAWL_VARIABLE_IDS = {
   baseUrl: '64414f68-085a-4571-afaa-b6322ee26a58',
   apiKey: 'd827e06b-7105-472d-8233-3634da5da692',
-  onlyMainContent: '45007f54-23a1-40d8-ac78-fdb69b156768',
-  defaultCrawlLimit: '6b919cef-5b5a-42a3-b34c-b1288c069ada',
-  timeoutMs: 'b0a219e0-7f00-424d-8eb1-435e82f126d8',
-  extractionEngine: '6d3787a6-dda1-4c50-8698-719211b3f971',
   autoEnrichOnCreate: '9385f743-1e4f-4358-ba3f-1466057336af',
-  refreshIntervalDays: '13a5a8ba-da94-42ea-9196-1eeef42af808',
   autoTrackPages: 'c239076a-2960-4233-8c83-9ff117c6e682',
   newsMonitoring: '1318e7a8-0cff-4f74-8aa7-5f0e8c6ee7fd',
   signalTasks: '0bc5e8f0-8ccc-4029-852e-fba24738ed6d',
   discoverPeople: '1a09af1b-d14f-4dba-93b5-8ef7abe09bc1',
+  refreshIntervalDays: '13a5a8ba-da94-42ea-9196-1eeef42af808',
   webhookBaseUrl: 'ef5ed65c-f805-4cdf-bd57-c484783845ae',
 } as const;
 
@@ -555,29 +547,13 @@ export const TIMELINE_ACTIVITY_TYPE_IDS = {
 } as const;
 
 export const VIEW_AND_NAV_IDS = {
-  webScrapesView: 'e12e6990-8c68-4676-bc95-b1a33fe448dd',
-  viewFieldName: '626d8ffc-e57b-45b4-9ad7-724a4b397c2d',
-  viewFieldOperation: '4eb0232a-fa99-4416-85d9-41018a4fa5b0',
-  viewFieldStatus: 'ce9f9622-4b20-4d3c-9a9a-cf8ae0d7b6ed',
-  viewFieldUrl: '17628c7c-c10b-422e-8b9e-9bfc627844fc',
-  viewFieldCompany: 'c07545a7-a854-4ed0-8f89-e849f6c83c8e',
-  viewFieldPageCount: 'e98abf7e-db98-4e14-82e1-a86553963b01',
-  viewFieldScrapedAt: '52d99526-9332-4846-8e5a-19943b55daf2',
+  firecrawlProfilesView: '8abecb2b-d376-4a1a-b8c8-a1af763c7508',
+  firecrawlEnrichmentIssuesView: 'caac2f07-0372-4f9b-884a-0c524714546e',
   webSignalsView: '55cf6a27-f5ca-4752-979d-00fb988b1fe0',
-  webSignalsViewFieldName: 'c0730f36-cf83-47c9-9d19-29fda1583680',
-  webSignalsViewFieldType: 'fa29f446-1fc2-4f6a-b403-7684b9e2992b',
-  webSignalsViewFieldImportance: '0c40b751-4744-4932-bdf5-296cbe6f51ea',
-  webSignalsViewFieldCompany: 'd58b6d75-a837-4985-bd97-6ed662b8e6ed',
-  webSignalsViewFieldSummary: 'af826e59-9006-47b1-8b21-35a75df6530f',
-  webSignalsViewFieldDetectedAt: 'fcb09054-4115-4413-a2fc-bceb14a0906a',
+  importantWebSignalsView: '3bce35e1-a952-4bbf-885b-006ecb97aa57',
   trackedPagesView: '8c39c7bb-29c6-4062-9001-d4aa00a4402b',
-  trackedPagesViewFieldName: '46261c63-a2e9-4127-a094-034123ad3a8d',
-  trackedPagesViewFieldType: '8eaba966-0829-437e-b815-653e6490358c',
-  trackedPagesViewFieldCompany: '7b90d094-b51a-4689-950b-ba9489b17011',
-  trackedPagesViewFieldUrl: '286ce5cd-6d76-4c38-87f7-382cfc07a9fc',
-  trackedPagesViewFieldActive: 'b4f5c5ff-5977-45aa-8081-ae2b56b0870e',
-  trackedPagesViewFieldLastChangedAt: '6c67639c-9e17-458f-9b76-e26f960a2f96',
-  trackedPagesViewFieldCheckStatus: '5cb92aef-9da5-4d6b-8bbe-f81329b2c937',
+  trackedPagesWithErrorsView: '5ab28065-0139-4882-a119-ba0c5cad9912',
+  webScrapesView: 'e12e6990-8c68-4676-bc95-b1a33fe448dd',
 } as const;
 
 export const LOGIC_FUNCTION_IDS = {
@@ -600,12 +576,15 @@ export const LOGIC_FUNCTION_IDS = {
 } as const;
 
 export const UI_IDS = {
-  workbenchFrontComponent: '9ab49504-7328-4506-81cf-804a174b9cce',
-  settingsMenuItem: '84c1c036-1637-41a6-9eed-4231d4d3a364',
   connectionFrontComponent: '7c586f06-5597-46f6-9700-7b6a09154933',
   connectionSettingsMenuItem: 'be0fab8f-817a-447c-8c69-e428497213ad',
-  companyPanelFrontComponent: '40825f67-a01e-4130-8b61-c5a89932f0f6',
-  scrapeCompanyCommandMenuItem: '650845f6-fb16-4eb0-a549-15073322a3a0',
+  enrichCompaniesFrontComponent: '40825f67-a01e-4130-8b61-c5a89932f0f6',
+  // Commands are positioned by universal id order, which puts these after Find companies as Enrich, Watch, Stop watching.
+  enrichCompaniesCommandMenuItem: '650845f6-fb16-4eb0-a549-15073322a3a0',
+  watchCompaniesFrontComponent: '5e00a270-f45a-459f-a57a-e805d796af9d',
+  watchCompaniesCommandMenuItem: '6a35a7c4-d4b0-412f-b9bb-ea838c94ed33',
+  unwatchCompaniesFrontComponent: 'c347cca7-0a11-40eb-9e0f-6a2c49b104e0',
+  unwatchCompaniesCommandMenuItem: '6de92854-386f-4446-b646-286e9d5522dd',
   companyTabFrontComponent: '3554c3c8-331f-4af7-a83a-2d9b45fbac99',
   companyRecordPageTab: '71e5ffb7-a90c-4fae-9d51-b1db49e6ae93',
   companyRecordPageTabWidget: '47b4c15a-f05d-4faf-9e4c-714e788da428',
@@ -616,8 +595,6 @@ export const UI_IDS = {
   webScrapeContentTab: '1f072235-7a95-409b-a773-17556c1ef599',
   webScrapeContentWidget: '4236d904-a252-46d3-86b6-be70b0af2f9a',
   firecrawlResearchSkill: '1556ec57-fc0f-4534-ae65-f026fa6d80ab',
-  automationFrontComponent: '92a14f72-3572-4b8d-af96-19feaa2888c2',
-  automationSettingsMenuItem: 'a0bdc2b0-323a-41b2-bd09-4a4d91568c5e',
   findCompaniesFrontComponent: '53e467bd-dd09-4500-a675-273be32c3c2d',
   findCompaniesCommandMenuItem: '4e9247c9-757c-4664-9bfe-386f07a047da',
 } as const;

@@ -1,13 +1,26 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as EnqueueVerificationsModule from 'src/utils/enqueue-verifications';
 import type * as RecordClientModule from 'src/utils/record-client';
+import type * as SelectionFilterModule from 'src/utils/selection-filter';
+import { enqueueJobs } from 'twenty-sdk/logic-function';
 
 vi.mock('src/utils/enqueue-verifications', async (importOriginal) => ({
   ...(await importOriginal<typeof EnqueueVerificationsModule>()),
   enqueueVerifications: vi.fn(async ({ candidates }) => ({
-    queued: candidates.filter((candidate: { emails: string[] }) => candidate.emails.length > 0).length,
-    skipped: candidates.filter((candidate: { emails: string[] }) => candidate.emails.length === 0).length,
+    queued: candidates.filter(
+      (candidate: { emails: string[] }) => candidate.emails.length > 0,
+    ).length,
+    skipped: candidates.filter(
+      (candidate: { emails: string[] }) => candidate.emails.length === 0,
+    ).length,
   })),
+}));
+
+vi.mock('twenty-sdk/logic-function', () => ({ enqueueJobs: vi.fn() }));
+
+vi.mock('src/utils/selection-filter', async (importOriginal) => ({
+  ...(await importOriginal<typeof SelectionFilterModule>()),
+  countRecordsMatching: vi.fn(),
 }));
 
 vi.mock('src/utils/record-client', async (importOriginal) => ({
@@ -19,6 +32,7 @@ import { verifyRecords } from 'src/logic-functions/handlers/verify-records-handl
 import { enqueueVerifications } from 'src/utils/enqueue-verifications';
 import { DEFAULT_REACHER_CONFIG } from 'src/utils/get-reacher-config';
 import { findRecords } from 'src/utils/record-client';
+import { countRecordsMatching } from 'src/utils/selection-filter';
 import { PERSON_TARGET } from 'src/utils/target-registry';
 
 const run = (input: Record<string, unknown>, enabled = true) =>
@@ -47,15 +61,48 @@ describe('verifyRecords', () => {
     ).resolves.toMatchObject({ success: false, status: 400 });
   });
 
-  it('caps the number of records per request', async () => {
+  it('hands a large hand-picked selection to the page job', async () => {
     const recordIds = Array.from({ length: 1001 }, (_, index) => `p${index}`);
 
     await expect(
       run({ objectNameSingular: 'person', recordIds }),
-    ).resolves.toEqual({
-      success: false,
-      status: 400,
-      message: 'Select at most 1000 records at a time.',
+    ).resolves.toMatchObject({ success: true, queued: 1001 });
+    expect(findRecords).not.toHaveBeenCalled();
+    expect(vi.mocked(enqueueJobs).mock.calls[0][0]).toMatchObject({
+      payloads: [
+        { objectNameSingular: 'person', filter: { id: { in: recordIds } } },
+      ],
+    });
+  });
+
+  it('counts a select all selection without queueing', async () => {
+    vi.mocked(countRecordsMatching).mockResolvedValueOnce(1234);
+
+    await expect(
+      run({
+        objectNameSingular: 'person',
+        recordIds: [],
+        selectionFilter: { name: {} },
+        countOnly: true,
+      }),
+    ).resolves.toEqual({ success: true, count: 1234 });
+    expect(enqueueJobs).not.toHaveBeenCalled();
+  });
+
+  it('hands a select all selection to the page job', async () => {
+    vi.mocked(countRecordsMatching).mockResolvedValueOnce(1234);
+
+    await expect(
+      run({
+        objectNameSingular: 'person',
+        recordIds: [],
+        selectionFilter: { name: {} },
+      }),
+    ).resolves.toMatchObject({ success: true, queued: 1234 });
+    expect(vi.mocked(enqueueJobs).mock.calls[0][0]).toMatchObject({
+      payloads: [
+        { objectNameSingular: 'person', filter: { name: {} }, force: true },
+      ],
     });
   });
 
@@ -85,7 +132,11 @@ describe('verifyRecords', () => {
   });
 
   it('lets callers opt out of forcing', async () => {
-    await run({ objectNameSingular: 'person', recordIds: ['p1'], force: false });
+    await run({
+      objectNameSingular: 'person',
+      recordIds: ['p1'],
+      force: false,
+    });
 
     expect(vi.mocked(enqueueVerifications).mock.calls[0][0].force).toBe(false);
   });

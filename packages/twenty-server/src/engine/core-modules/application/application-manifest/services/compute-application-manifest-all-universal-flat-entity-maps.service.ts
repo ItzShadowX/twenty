@@ -871,7 +871,10 @@ export class ComputeApplicationManifestAllUniversalFlatEntityMapsService {
       });
     }
 
-    for (const commandMenuItemManifest of manifest.commandMenuItems ?? []) {
+    // Positions follow manifest order so an app's commands keep a stable order among themselves.
+    for (const [position, commandMenuItemManifest] of (
+      manifest.commandMenuItems ?? []
+    ).entries()) {
       if (
         !isDefined(commandMenuItemManifest.frontComponentUniversalIdentifier)
       ) {
@@ -885,6 +888,7 @@ export class ComputeApplicationManifestAllUniversalFlatEntityMapsService {
           fromCommandMenuItemManifestToUniversalFlatCommandMenuItem({
             commandMenuItemManifest,
             applicationUniversalIdentifier,
+            position,
             now,
           }),
         universalFlatEntityMapsToMutate:

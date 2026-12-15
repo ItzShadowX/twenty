@@ -13,7 +13,7 @@ export const MARKETPLACE_FEATURED_APPLICATIONS: {
   {
     universalIdentifier:
       TWENTY_PUBLIC_APP_UNIVERSAL_IDENTIFIERS.PEOPLE_DATA_LABS,
-    sourcePackage: '@twentyhq/people-data-labs',
+    sourcePackage: 'twenty-people-data-labs',
     position: 2,
   },
   {

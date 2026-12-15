@@ -11,6 +11,10 @@ import { PDL_PERSON_REQUIRED_FIELD_OPTIONS } from 'src/constants/pdl-person-requ
 import { PDL_PERSON_REQUIRED_FIELDS_ENV_VAR_NAME } from 'src/constants/pdl-person-required-fields-env-var-name';
 import { PDL_PERSON_WEAK_IDENTIFIER_MIN_LIKELIHOOD_ENV_VAR_NAME } from 'src/constants/pdl-person-weak-identifier-min-likelihood-env-var-name';
 import {
+  PDL_API_KEY_ORDER_VARIABLE_NAME,
+  PDL_API_KEY_SLOT_VARIABLE_NAMES,
+} from 'src/constants/pdl-api-key-variable-names';
+import {
   APPLICATION_UNIVERSAL_IDENTIFIER,
   PDL_APPLICATION_VARIABLE_UNIVERSAL_IDENTIFIERS,
 } from 'src/constants/universal-identifiers';
@@ -29,6 +33,30 @@ export default defineApplication({
       '$0.15 per person match, $0.075 per company match and $0.075 per IP match. Not found and skipped records are free. Billed to your Twenty credits.',
   },
   applicationVariables: {
+    [PDL_API_KEY_ORDER_VARIABLE_NAME]: {
+      universalIdentifier:
+        PDL_APPLICATION_VARIABLE_UNIVERSAL_IDENTIFIERS.apiKeyOrder,
+      label: 'API key order',
+      description:
+        'Failover order of the People Data Labs API keys. Managed from the app Settings tab.',
+      type: FieldType.TEXT,
+      isSecret: false,
+      value: '[]',
+    },
+    ...Object.fromEntries(
+      PDL_API_KEY_SLOT_VARIABLE_NAMES.map((variableName, index) => [
+        variableName,
+        {
+          universalIdentifier:
+            PDL_APPLICATION_VARIABLE_UNIVERSAL_IDENTIFIERS.apiKeySlots[index],
+          label: `API key ${index + 1}`,
+          description:
+            'People Data Labs API key. Managed from the app Settings tab.',
+          type: FieldType.TEXT,
+          isSecret: true,
+        },
+      ]),
+    ),
     [PDL_COMPANY_REQUIRED_FIELDS_ENV_VAR_NAME]: {
       universalIdentifier:
         PDL_APPLICATION_VARIABLE_UNIVERSAL_IDENTIFIERS.companyRequiredFields,
@@ -94,9 +122,10 @@ export default defineApplication({
   },
   serverVariables: {
     PDL_API_KEY: {
-      description: 'People Data Labs API key',
+      description:
+        'Fallback People Data Labs API keys, separated by commas or new lines. Used only when a workspace has not added its own keys in Settings.',
       isSecret: true,
-      isRequired: true,
+      isRequired: false,
     },
   },
 });

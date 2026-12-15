@@ -59,7 +59,7 @@ export const RecordTableColumnAggregateFooterValue = ({
     <>
       {isDefined(aggregateValue) || isLoading ? (
         <StyledValueContainer>
-          {isLoading ? (
+          {isLoading && !isDefined(aggregateValue) ? (
             <></>
           ) : (
             <>

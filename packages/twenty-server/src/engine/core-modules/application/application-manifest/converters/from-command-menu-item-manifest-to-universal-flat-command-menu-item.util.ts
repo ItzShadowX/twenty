@@ -11,10 +11,12 @@ import { type UniversalFlatCommandMenuItem } from 'src/engine/workspace-manager/
 export const fromCommandMenuItemManifestToUniversalFlatCommandMenuItem = ({
   commandMenuItemManifest,
   applicationUniversalIdentifier,
+  position,
   now,
 }: {
   commandMenuItemManifest: CommandMenuItemManifest;
   applicationUniversalIdentifier: string;
+  position: number;
   now: string;
 }): UniversalFlatCommandMenuItem => {
   return {
@@ -22,7 +24,7 @@ export const fromCommandMenuItemManifestToUniversalFlatCommandMenuItem = ({
     applicationUniversalIdentifier,
     label: commandMenuItemManifest.label,
     shortLabel: commandMenuItemManifest.shortLabel ?? null,
-    position: 0,
+    position,
     icon: commandMenuItemManifest.icon ?? null,
     isPinned: commandMenuItemManifest.isPinned ?? false,
     availabilityType:

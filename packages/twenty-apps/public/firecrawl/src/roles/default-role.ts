@@ -16,5 +16,8 @@ export default defineApplicationRole({
     canSoftDeleteAllRecords: false,
     canDestroyAllRecords: false,
   },
-  permissionFlagUniversalIdentifiers: [SystemPermissionFlag.AI],
+  permissionFlagUniversalIdentifiers: [
+    SystemPermissionFlag.AI,
+    SystemPermissionFlag.APPLICATIONS,
+  ],
 });

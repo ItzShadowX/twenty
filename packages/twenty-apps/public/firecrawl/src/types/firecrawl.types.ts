@@ -1,20 +1,11 @@
 export type FirecrawlOperation =
-  | 'SCRAPE'
-  | 'CRAWL'
-  | 'MAP'
-  | 'SEARCH'
-  | 'ENRICH'
-  | 'PEOPLE'
-  | 'PROSPECT';
+  'SCRAPE' | 'CRAWL' | 'MAP' | 'SEARCH' | 'ENRICH' | 'PEOPLE' | 'PROSPECT';
 
 export type FirecrawlJobStatus = 'PENDING' | 'RUNNING' | 'COMPLETED' | 'FAILED';
 
 export type FirecrawlRuntimeConfig = {
   baseUrl: string;
   apiKey?: string;
-  onlyMainContent: boolean;
-  defaultCrawlLimit: number;
-  timeoutMs: number;
 };
 
 export type FirecrawlMetadata = {
@@ -185,17 +176,12 @@ export type EnrichCompanyInput = {
   discoverPeople?: boolean;
 };
 
-export type ExtractionEngine = 'auto' | 'firecrawl' | 'twenty';
-
 export type FirecrawlAutomationSettings = {
-  extractionEngine: ExtractionEngine;
   autoEnrichOnCreate: boolean;
-  refreshIntervalDays: number;
   autoTrackPages: boolean;
   newsMonitoring: boolean;
   signalTasks: boolean;
   discoverPeople: boolean;
-  webhookBaseUrl?: string;
 };
 
 export type KeyPageType =

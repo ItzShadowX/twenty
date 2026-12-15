@@ -1,14 +1,25 @@
 import { defineFrontComponent } from 'twenty-sdk/define';
-import { Command, useSelectedRecordIds } from 'twenty-sdk/front-component';
+import {
+  useSelectedRecordIds,
+  useSelectedRecordsFilter,
+} from 'twenty-sdk/front-component';
 
 import { TEAMS_GENERATE_CALENDAR_EVENT_CALL_SUMMARY_FRONT_COMPONENT_UNIVERSAL_IDENTIFIER } from 'src/features/transcripts/constants/universal-identifiers';
-import { requestTeamsCallSummaries } from 'src/features/transcripts/front-components/utils/request-teams-call-summaries';
+import { TeamsCallSummaryCommand } from 'src/features/transcripts/front-components/components/TeamsCallSummaryCommand';
 
 const GenerateCalendarEventCallSummary = () => {
   const calendarEventIds = useSelectedRecordIds();
+  const selectedRecordsFilter = useSelectedRecordsFilter();
+  const isSelectAll =
+    calendarEventIds.length === 0 && selectedRecordsFilter !== null;
 
   return (
-    <Command execute={() => requestTeamsCallSummaries({ calendarEventIds })} />
+    <TeamsCallSummaryCommand
+      idsRequest={{ calendarEventIds }}
+      filterRequest={
+        isSelectAll ? { calendarEventFilter: selectedRecordsFilter } : null
+      }
+    />
   );
 };
 

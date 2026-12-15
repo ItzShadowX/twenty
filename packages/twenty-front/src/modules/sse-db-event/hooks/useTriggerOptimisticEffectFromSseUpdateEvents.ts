@@ -14,13 +14,14 @@ import { computeOptimisticRecordFromInput } from '@/object-record/utils/computeO
 import { getUnknownRecordInputFields } from '@/object-record/utils/getUnknownRecordInputFields';
 import { captureMessage } from '@sentry/react';
 import { useStore } from 'jotai';
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { isDefined, isNonEmptyArray } from 'twenty-shared/utils';
 import { doNotTranslate } from 'twenty-shared/i18n';
 import {
   DatabaseEventAction,
   type ObjectRecordEvent,
 } from '~/generated-metadata/graphql';
+import { useDebouncedCallback } from 'use-debounce';
 
 export const useTriggerOptimisticEffectFromSseUpdateEvents = () => {
   const store = useStore();
@@ -28,6 +29,22 @@ export const useTriggerOptimisticEffectFromSseUpdateEvents = () => {
   const { objectPermissionsByObjectMetadataId } = useObjectPermissions();
   const { refetchAggregateQueriesForObjectMetadataItem } =
     useRefetchAggregateQueriesForObjectMetadataItem();
+
+  const [objectMetadataItemsPendingAggregateRefetch] = useState(
+    () => new Map<string, EnrichedObjectMetadataItem>(),
+  );
+
+  const debouncedRefetchPendingAggregateQueries = useDebouncedCallback(() => {
+    const objectMetadataItemsToRefetch = [
+      ...objectMetadataItemsPendingAggregateRefetch.values(),
+    ];
+
+    objectMetadataItemsPendingAggregateRefetch.clear();
+
+    for (const objectMetadataItem of objectMetadataItemsToRefetch) {
+      refetchAggregateQueriesForObjectMetadataItem({ objectMetadataItem });
+    }
+  }, 100);
   const { upsertRecordsInStore } = useUpsertRecordsInStore();
 
   const triggerOptimisticEffectFromSseUpdateEvents = useCallback(
@@ -169,9 +186,11 @@ export const useTriggerOptimisticEffectFromSseUpdateEvents = () => {
       }
 
       if (isNonEmptyArray(updateEvents)) {
-        refetchAggregateQueriesForObjectMetadataItem({
+        objectMetadataItemsPendingAggregateRefetch.set(
+          objectMetadataItem.id,
           objectMetadataItem,
-        });
+        );
+        debouncedRefetchPendingAggregateQueries();
       }
 
       return isNonEmptyArray(updateEvents);
@@ -180,7 +199,8 @@ export const useTriggerOptimisticEffectFromSseUpdateEvents = () => {
       store,
       apolloCoreClient.cache,
       objectPermissionsByObjectMetadataId,
-      refetchAggregateQueriesForObjectMetadataItem,
+      objectMetadataItemsPendingAggregateRefetch,
+      debouncedRefetchPendingAggregateQueries,
       upsertRecordsInStore,
     ],
   );

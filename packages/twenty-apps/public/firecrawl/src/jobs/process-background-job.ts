@@ -6,6 +6,7 @@ import {
   type BackgroundJobPayload,
   enqueueBackgroundJobs,
 } from 'src/jobs/background-jobs';
+import { queueCompanyOperationPage } from 'src/jobs/company-operations';
 import {
   claimFirecrawlJob,
   completeFirecrawlJob,
@@ -249,6 +250,8 @@ export const processBackgroundJob = async (
         message: result.message,
       };
     }
+    case 'company-operation-page':
+      return queueCompanyOperationPage(payload);
     case 'poll':
       return handlePoll(payload.jobId, payload.attempt);
     case 'webhook':

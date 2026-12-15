@@ -21,7 +21,7 @@ import { useAtomComponentStateValue } from '@/ui/utilities/state/jotai/hooks/use
 import { useAtomFamilyStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomFamilyStateValue';
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 import { UserContext } from '@/users/contexts/UserContext';
-import { useContext } from 'react';
+import { useContext, useMemo } from 'react';
 import { FIELD_FOR_TOTAL_COUNT_AGGREGATE_OPERATION } from 'twenty-shared/constants';
 import {
   combineFilters,
@@ -100,12 +100,14 @@ export const useAggregateRecordsForRecordTableColumnFooter = (
 
   const fieldName = fieldMetadataItem?.name;
 
-  const recordGqlFieldsAggregate =
-    isDefined(aggregateOperationForViewField) && isDefined(fieldName)
-      ? {
-          [fieldName]: [aggregateOperationForViewField],
-        }
-      : {};
+  // A new object here regenerates the query document and refetches on every render.
+  const recordGqlFieldsAggregate = useMemo(
+    () =>
+      isDefined(aggregateOperationForViewField) && isDefined(fieldName)
+        ? { [fieldName]: [aggregateOperationForViewField] }
+        : {},
+    [aggregateOperationForViewField, fieldName],
+  );
 
   const anyFieldFilterValue = useAtomComponentStateValue(
     anyFieldFilterValueComponentState,

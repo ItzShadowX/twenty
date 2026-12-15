@@ -1,7 +1,6 @@
 import { useId, useState } from 'react';
 import { isDefined } from 'twenty-sdk/utils';
 import { IconBox, IconUser } from 'twenty-ui/icon';
-import { Status } from 'twenty-ui/primitives/data-display';
 import { Loader } from 'twenty-ui/primitives/feedback';
 import { Button, Select, Switch } from 'twenty-ui/primitives/input';
 
@@ -120,21 +119,15 @@ export const ReacherObjectRow = ({
             {isConfirmingRemoval ? 'Confirm removal' : 'Remove fields'}
           </Button>
         )}
-        {object.isBuiltIn ? (
-          <Status color="green" weight="medium">
-            Built in
-          </Status>
-        ) : (
-          <Switch
-            id={switchId}
-            size="sm"
-            checked={object.isEnabled}
-            disabled={isBusy || emailFieldName === ''}
-            onCheckedChange={(checked) =>
-              checked ? onEnable(emailFieldName) : onDisable()
-            }
-          />
-        )}
+        <Switch
+          id={switchId}
+          size="sm"
+          checked={object.isBuiltIn || object.isEnabled}
+          disabled={object.isBuiltIn || isBusy || emailFieldName === ''}
+          onCheckedChange={(checked) =>
+            checked ? onEnable(emailFieldName) : onDisable()
+          }
+        />
       </SettingsOptionCardContent>
       {divider && <SettingsCardSeparator />}
     </>

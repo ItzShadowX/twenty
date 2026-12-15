@@ -4,14 +4,16 @@ export const VERIFICATION_FIELDS = {
   status: {
     name: 'reacherStatus',
     label: 'Email Status',
-    description: 'Worst Reacher result across the addresses in the verified email field.',
+    description:
+      'Worst Reacher result across the addresses in the verified email field.',
     icon: 'IconMailCheck',
     type: 'SELECT',
   },
   reason: {
     name: 'reacherReason',
     label: 'Email Status Reason',
-    description: 'Why Reacher gave this email status, per address when there are several.',
+    description:
+      'Why Reacher gave this email status, per address when there are several.',
     icon: 'IconInfoCircle',
     type: 'TEXT',
   },
@@ -32,7 +34,8 @@ export const VERIFICATION_FIELDS = {
   lastCheckedAt: {
     name: 'reacherLastCheckedAt',
     label: 'Email Last Verified',
-    description: 'When Reacher verified these addresses. With several, the oldest check.',
+    description:
+      'When Reacher verified these addresses. With several, the oldest check.',
     icon: 'IconCalendarCheck',
     type: 'DATE_TIME',
   },
@@ -53,7 +56,8 @@ export const VERIFICATION_FIELDS = {
   isRoleAccount: {
     name: 'reacherIsRoleAccount',
     label: 'Role Account',
-    description: 'A verified address is a role account, such as info@ or sales@.',
+    description:
+      'A verified address is a role account, such as info@ or sales@.',
     icon: 'IconUsersGroup',
     type: 'BOOLEAN',
   },

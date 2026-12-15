@@ -11,14 +11,45 @@ export const PDL_APPLICATION_VARIABLE_UNIVERSAL_IDENTIFIERS = {
   companyMinLikelihood: '8301c260-5028-42f5-8f10-8b74d5d4d134',
   personWeakIdentifierMinLikelihood: '4160c7ad-fc3f-405d-87ed-7950292fbe22',
   companyWeakIdentifierMinLikelihood: '1f608910-8ab1-4546-b27f-44507eb3d6f8',
+  apiKeyOrder: 'afa4eb63-1bbd-47bb-9828-c0929698fd18',
+  apiKeySlots: [
+    '00e6c096-b8bf-4350-85c1-b4105d04a474',
+    '0a069183-6e1b-4e7c-8569-b1764a71a59b',
+    'd03e002c-1d8d-4624-a952-76e79c1e2084',
+    'b52612e0-8aed-4fff-a053-abce9b5b9d2a',
+    '15caa7d1-f106-453f-a25e-d9fc2fbe8524',
+  ],
+} as const;
+
+export const PDL_SETTINGS_UNIVERSAL_IDENTIFIERS = {
+  frontComponent: '81239cff-6e80-43a1-b939-4eebb5ea6279',
+  settingsMenuItem: '628645f3-793f-4327-8003-7b7db9b0156c',
 } as const;
 
 export const PDL_LOGIC_FUNCTION_CONSTANTS = {
-  enrichPeople: { universalIdentifier: '65356a82-6734-4fc9-8172-7d30ed1b7859', path: '/people-data-labs/enrich-people' },
-  enrichPerson: { universalIdentifier:'864ad69b-ff9f-4635-9aed-16fd0c2ad210', path: '/people-data-labs/enrich-person' },
-  enrichCompanies: { universalIdentifier:'c769fb49-d495-469f-a58f-1a69ab90ec24', path: '/people-data-labs/enrich-companies' },
-  enrichCompany: { universalIdentifier:'560bbfd9-1107-4f7f-8398-ea835e7e5bbe', path: '/people-data-labs/enrich-company' },
-  enrichIp: { universalIdentifier: 'a52d9787-9190-48bd-8112-c9561fe728c7', path: '/people-data-labs/enrich-ip' },
+  enrichPeople: {
+    universalIdentifier: '65356a82-6734-4fc9-8172-7d30ed1b7859',
+    path: '/people-data-labs/enrich-people',
+  },
+  enrichPerson: {
+    universalIdentifier: '864ad69b-ff9f-4635-9aed-16fd0c2ad210',
+    path: '/people-data-labs/enrich-person',
+  },
+  enrichCompanies: {
+    universalIdentifier: 'c769fb49-d495-469f-a58f-1a69ab90ec24',
+    path: '/people-data-labs/enrich-companies',
+  },
+  enrichCompany: {
+    universalIdentifier: '560bbfd9-1107-4f7f-8398-ea835e7e5bbe',
+    path: '/people-data-labs/enrich-company',
+  },
+  enrichIp: {
+    universalIdentifier: 'a52d9787-9190-48bd-8112-c9561fe728c7',
+    path: '/people-data-labs/enrich-ip',
+  },
+  enrichSelectionPage: {
+    universalIdentifier: '699a3be0-73b3-41ed-a778-dd0ffc66b833',
+  },
 } as const;
 
 export const PDL_SKILL_UNIVERSAL_IDENTIFIERS = {
@@ -102,17 +133,19 @@ export const PDL_FIELD_UNIVERSAL_IDENTIFIERS = {
 export const PDL_VIEW_UNIVERSAL_IDENTIFIERS = {
   enrichedCompanies: '25e3e91c-67cb-4a2c-b04d-3e93402d85ed',
   enrichedPeople: '2866db8e-086a-4b2e-8b89-a583c4181936',
+  companyEnrichmentIssues: 'c5c0f6f6-5fff-469d-983d-e25a73571a31',
+  personEnrichmentIssues: 'cac95b91-7179-42f3-a3f7-b97555be4f3e',
 } as const;
 
 export const PDL_FRONT_COMPONENT_UNIVERSAL_IDENTIFIERS = {
   enrichCompanies: '1061d505-6748-48c1-96e9-5dbf6fef6561',
   enrichPeople: '3f9af38b-be42-4dc8-89cc-e37566d3aecb',
-}
+};
 
 export const PDL_COMMAND_MENU_ITEM_UNIVERSAL_IDENTIFIERS = {
   enrichCompanies: 'df33eaa8-51eb-40c4-8b6c-aceeea4d8fcc',
   enrichPeople: '86b3427b-9e86-4077-ba7b-07609b2d095b',
-}
+};
 
 export const PDL_SELECT_OPTION_UNIVERSAL_IDENTIFIERS = {
   personEnrichmentStatus: {

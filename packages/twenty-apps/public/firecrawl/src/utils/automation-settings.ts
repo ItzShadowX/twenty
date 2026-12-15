@@ -1,12 +1,7 @@
 import { isNonEmptyString } from '@sniptt/guards';
 
 import { FIRECRAWL_VARIABLE_NAMES } from 'src/constants/universal-identifiers';
-import {
-  type ExtractionEngine,
-  type FirecrawlAutomationSettings,
-} from 'src/types/firecrawl.types';
-
-const DEFAULT_REFRESH_INTERVAL_DAYS = 90;
+import { type FirecrawlAutomationSettings } from 'src/types/firecrawl.types';
 
 const readBoolean = (name: string, fallback: boolean): boolean => {
   const raw = process.env[name]?.trim().toLowerCase();
@@ -18,46 +13,24 @@ const readBoolean = (name: string, fallback: boolean): boolean => {
   return raw === 'true' || raw === '1' || raw === 'yes';
 };
 
-const readExtractionEngine = (): ExtractionEngine => {
-  const raw = process.env[FIRECRAWL_VARIABLE_NAMES.extractionEngine]
-    ?.trim()
-    .toLowerCase();
+const DEFAULT_REFRESH_INTERVAL_DAYS = 90;
 
-  return raw === 'firecrawl' || raw === 'twenty' ? raw : 'auto';
-};
+export const getRefreshIntervalDays = (): number => {
+  const raw = process.env[FIRECRAWL_VARIABLE_NAMES.refreshIntervalDays]?.trim();
+  const days = isNonEmptyString(raw) ? Number(raw) : Number.NaN;
 
-const readRefreshIntervalDays = (): number => {
-  const raw = process.env[FIRECRAWL_VARIABLE_NAMES.refreshIntervalDays];
-
-  if (!isNonEmptyString(raw?.trim())) {
-    return DEFAULT_REFRESH_INTERVAL_DAYS;
-  }
-
-  const parsed = Number(raw);
-
-  return Number.isFinite(parsed) && parsed >= 0
-    ? Math.min(Math.floor(parsed), 3650)
+  return Number.isFinite(days) && days >= 0
+    ? days
     : DEFAULT_REFRESH_INTERVAL_DAYS;
 };
 
-export const getAutomationSettings = (): FirecrawlAutomationSettings => {
-  const webhookBaseUrl = process.env[FIRECRAWL_VARIABLE_NAMES.webhookBaseUrl]
-    ?.trim()
-    .replace(/\/+$/, '');
-
-  return {
-    extractionEngine: readExtractionEngine(),
-    autoEnrichOnCreate: readBoolean(
-      FIRECRAWL_VARIABLE_NAMES.autoEnrichOnCreate,
-      true,
-    ),
-    refreshIntervalDays: readRefreshIntervalDays(),
-    autoTrackPages: readBoolean(FIRECRAWL_VARIABLE_NAMES.autoTrackPages, false),
-    newsMonitoring: readBoolean(FIRECRAWL_VARIABLE_NAMES.newsMonitoring, true),
-    signalTasks: readBoolean(FIRECRAWL_VARIABLE_NAMES.signalTasks, false),
-    discoverPeople: readBoolean(FIRECRAWL_VARIABLE_NAMES.discoverPeople, false),
-    webhookBaseUrl: isNonEmptyString(webhookBaseUrl)
-      ? webhookBaseUrl
-      : undefined,
-  };
-};
+export const getAutomationSettings = (): FirecrawlAutomationSettings => ({
+  autoEnrichOnCreate: readBoolean(
+    FIRECRAWL_VARIABLE_NAMES.autoEnrichOnCreate,
+    true,
+  ),
+  autoTrackPages: readBoolean(FIRECRAWL_VARIABLE_NAMES.autoTrackPages, false),
+  newsMonitoring: readBoolean(FIRECRAWL_VARIABLE_NAMES.newsMonitoring, true),
+  signalTasks: readBoolean(FIRECRAWL_VARIABLE_NAMES.signalTasks, false),
+  discoverPeople: readBoolean(FIRECRAWL_VARIABLE_NAMES.discoverPeople, false),
+});

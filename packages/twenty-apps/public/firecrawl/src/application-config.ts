@@ -34,42 +34,6 @@ export default defineApplication({
       type: FieldType.TEXT,
       isSecret: true,
     },
-    [FIRECRAWL_VARIABLE_NAMES.onlyMainContent]: {
-      universalIdentifier: FIRECRAWL_VARIABLE_IDS.onlyMainContent,
-      label: 'Extract main content only',
-      description:
-        'Strip navigation bars, headers, and footers by default when scraping pages.',
-      type: FieldType.BOOLEAN,
-      isSecret: false,
-      value: true,
-    },
-    [FIRECRAWL_VARIABLE_NAMES.defaultCrawlLimit]: {
-      universalIdentifier: FIRECRAWL_VARIABLE_IDS.defaultCrawlLimit,
-      label: 'Default crawl page limit',
-      description:
-        'Default maximum number of pages crawled when no explicit limit is specified (1-100).',
-      type: FieldType.NUMBER,
-      isSecret: false,
-      value: 10,
-    },
-    [FIRECRAWL_VARIABLE_NAMES.timeoutMs]: {
-      universalIdentifier: FIRECRAWL_VARIABLE_IDS.timeoutMs,
-      label: 'Request timeout (ms)',
-      description:
-        'Maximum milliseconds to wait for a single Firecrawl API call (5000-50000).',
-      type: FieldType.NUMBER,
-      isSecret: false,
-      value: 45000,
-    },
-    [FIRECRAWL_VARIABLE_NAMES.extractionEngine]: {
-      universalIdentifier: FIRECRAWL_VARIABLE_IDS.extractionEngine,
-      label: 'Extraction engine',
-      description:
-        'How structured company data is extracted: "firecrawl" uses Firecrawl JSON mode (self-hosted needs an LLM key), "twenty" uses the workspace AI model, "auto" tries Firecrawl first and falls back to Twenty.',
-      type: FieldType.TEXT,
-      isSecret: false,
-      value: 'auto',
-    },
     [FIRECRAWL_VARIABLE_NAMES.autoEnrichOnCreate]: {
       universalIdentifier: FIRECRAWL_VARIABLE_IDS.autoEnrichOnCreate,
       label: 'Enrich new companies automatically',
@@ -78,15 +42,6 @@ export default defineApplication({
       type: FieldType.BOOLEAN,
       isSecret: false,
       value: true,
-    },
-    [FIRECRAWL_VARIABLE_NAMES.refreshIntervalDays]: {
-      universalIdentifier: FIRECRAWL_VARIABLE_IDS.refreshIntervalDays,
-      label: 'Refresh enrichment after (days)',
-      description:
-        'Re-enrich companies whose last enrichment is older than this. 0 turns scheduled refresh off.',
-      type: FieldType.NUMBER,
-      isSecret: false,
-      value: 90,
     },
     [FIRECRAWL_VARIABLE_NAMES.autoTrackPages]: {
       universalIdentifier: FIRECRAWL_VARIABLE_IDS.autoTrackPages,
@@ -123,6 +78,15 @@ export default defineApplication({
       type: FieldType.BOOLEAN,
       isSecret: false,
       value: false,
+    },
+    [FIRECRAWL_VARIABLE_NAMES.refreshIntervalDays]: {
+      universalIdentifier: FIRECRAWL_VARIABLE_IDS.refreshIntervalDays,
+      label: 'Refresh enrichment after (days)',
+      description:
+        'Re-enrich companies whose last enrichment is older than this. 0 turns scheduled refresh off.',
+      type: FieldType.NUMBER,
+      isSecret: false,
+      value: 90,
     },
     [FIRECRAWL_VARIABLE_NAMES.webhookBaseUrl]: {
       universalIdentifier: FIRECRAWL_VARIABLE_IDS.webhookBaseUrl,

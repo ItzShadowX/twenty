@@ -1,3 +1,4 @@
+import { isObject } from '@sniptt/guards';
 import { RestApiClient } from 'twenty-client-sdk/rest';
 import { enqueueSnackbar } from 'twenty-sdk/front-component';
 
@@ -5,6 +6,7 @@ import { GENERATE_CALL_RECORDING_SUMMARIES_ROUTE_PATH } from 'src/constants/gene
 
 type GenerateSummariesResponse = {
   outcome?: string;
+  calendarEventCount?: number;
   generatedCallRecordingIds?: string[];
   failedCallRecordingIds?: string[];
   erroredCallRecordingIds?: string[];
@@ -25,6 +27,15 @@ const buildSnackbarForResponse = (
     return {
       message: 'Call summaries are disabled for this workspace.',
       variant: 'error',
+    };
+  }
+
+  if (response.outcome === 'queued') {
+    const count = response.calendarEventCount ?? 0;
+
+    return {
+      message: `Generating summaries for ${count} event${count === 1 ? '' : 's'} in the background.`,
+      variant: 'success',
     };
   }
 
@@ -70,20 +81,51 @@ const buildSnackbarForResponse = (
   };
 };
 
-export const requestCallRecordingSummaryGeneration = async ({
-  calendarEventIds,
-}: {
+type CalendarEventSelection = {
   calendarEventIds: string[];
-}): Promise<void> => {
-  if (calendarEventIds.length === 0) {
+  calendarEventFilter: unknown;
+};
+
+const postGenerateSummaries = (
+  { calendarEventIds, calendarEventFilter }: CalendarEventSelection,
+  options: { countOnly?: boolean } = {},
+) =>
+  new RestApiClient().post<GenerateSummariesResponse>(
+    `/s${GENERATE_CALL_RECORDING_SUMMARIES_ROUTE_PATH}`,
+    {
+      calendarEventIds,
+      ...(calendarEventIds.length === 0 ? { calendarEventFilter } : {}),
+      ...options,
+    },
+  );
+
+export const countSelectedCalendarEvents = async (
+  calendarEventFilter: unknown,
+): Promise<number | null> => {
+  try {
+    const response = await postGenerateSummaries(
+      { calendarEventIds: [], calendarEventFilter },
+      { countOnly: true },
+    );
+
+    return response?.calendarEventCount ?? null;
+  } catch {
+    return null;
+  }
+};
+
+export const requestCallRecordingSummaryGeneration = async (
+  selection: CalendarEventSelection,
+): Promise<void> => {
+  if (
+    selection.calendarEventIds.length === 0 &&
+    !isObject(selection.calendarEventFilter)
+  ) {
     return;
   }
 
   try {
-    const response = await new RestApiClient().post<GenerateSummariesResponse>(
-      `/s${GENERATE_CALL_RECORDING_SUMMARIES_ROUTE_PATH}`,
-      { calendarEventIds },
-    );
+    const response = await postGenerateSummaries(selection);
 
     await enqueueSnackbar(buildSnackbarForResponse(response ?? {}));
   } catch {

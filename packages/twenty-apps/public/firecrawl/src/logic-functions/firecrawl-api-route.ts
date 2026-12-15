@@ -8,18 +8,15 @@ import {
   type CompanyCandidate,
 } from 'src/enrichment/find-companies';
 import { handleFindPeople } from 'src/enrichment/find-people';
-import { testExtraction } from 'src/extraction/test-extraction';
-import { enqueueBackgroundJobs } from 'src/jobs/background-jobs';
-import { queueBackfill } from 'src/jobs/daily-maintenance';
-import { queueCompanyEnrichment } from 'src/jobs/queue-enrichment';
 import {
-  handleCrawl,
+  type CompanyOperation,
+  enqueueCompanyOperationPage,
+  queueCompanyOperation,
+} from 'src/jobs/company-operations';
+import {
   handleCrawlStatus,
   handleEnrichCompany,
   handleHealthCheck,
-  handleMap,
-  handleScrape,
-  handleSearch,
 } from 'src/logic-functions/handlers/firecrawl-handlers';
 import { handleScanCompanyNews } from 'src/monitoring/company-news';
 import {
@@ -29,18 +26,20 @@ import {
   trackPage,
 } from 'src/monitoring/watch-company';
 import {
-  type CrawlInput,
   type CrawlStatusInput,
   type EnrichCompanyInput,
   type FindCompaniesInput,
   type FindPeopleInput,
-  type MapInput,
   type ScanCompanyNewsInput,
-  type ScrapeInput,
-  type SearchInput,
   type TrackPageInput,
   type WatchCompanyInput,
 } from 'src/types/firecrawl.types';
+import {
+  countCompanies,
+  readCompanySelection,
+} from 'src/utils/company-selection';
+
+const MAX_COMPANIES_QUEUED_DIRECTLY = 100;
 
 type FirecrawlExecuteRequest = {
   action?: string;
@@ -52,8 +51,6 @@ type ActionResult = {
   status?: number;
   [key: string]: unknown;
 };
-
-const MAX_BULK_COMPANIES = 500;
 
 const jsonResponse = (payload: unknown, status = 200): Response =>
   new Response(JSON.stringify(payload), {
@@ -67,72 +64,65 @@ const resultResponse = (result: ActionResult): Response =>
 const badRequest = (error: string): Response =>
   jsonResponse({ success: false, status: 400, message: error, error }, 400);
 
-const readStringArray = (value: unknown): string[] =>
-  Array.isArray(value)
-    ? value.filter(
-        (item): item is string =>
-          typeof item === 'string' && item.trim().length > 0,
-      )
-    : [];
+const COMPANY_OPERATION_MESSAGES: Record<
+  CompanyOperation,
+  (companies: string) => string
+> = {
+  enrich: (companies) => `Queued ${companies} for enrichment.`,
+  watch: (companies) =>
+    `Setting up page tracking for ${companies} in the background.`,
+  unwatch: (companies) =>
+    `Stopping page tracking for ${companies} in the background.`,
+};
 
-const enqueueEnrichment = async (params: Record<string, unknown>) => {
-  const companyIds = readStringArray(params.companyIds).slice(
-    0,
-    MAX_BULK_COMPANIES,
-  );
+const runCompanyOperation = async (
+  operation: CompanyOperation,
+  params: Record<string, unknown>,
+) => {
+  const selection = readCompanySelection(params);
+  let queued = 0;
 
-  if (companyIds.length === 0) {
-    return badRequest('companyIds is required.');
+  if (
+    selection &&
+    'companyIds' in selection &&
+    selection.companyIds.length <= MAX_COMPANIES_QUEUED_DIRECTLY
+  ) {
+    queued = await queueCompanyOperation(operation, selection.companyIds);
+  } else if (selection && 'companyIds' in selection) {
+    // Large hand-picked selections go through the paged path so the request stays within the route timeout.
+    queued = selection.companyIds.length;
+    await enqueueCompanyOperationPage({
+      operation,
+      filter: { id: { in: selection.companyIds } },
+      delayMs: 0,
+    });
+  } else if (selection) {
+    queued = await countCompanies(selection.filter);
+
+    if (queued > 0) {
+      await enqueueCompanyOperationPage({
+        operation,
+        filter: selection.filter,
+        delayMs: 0,
+      });
+    }
   }
 
-  const queued = await queueCompanyEnrichment(companyIds);
+  if (queued === 0) {
+    return badRequest('Select at least one company.');
+  }
 
   return resultResponse({
     success: true,
     status: 200,
-    message: `Queued ${queued} compan${queued === 1 ? 'y' : 'ies'} for enrichment.`,
+    message: COMPANY_OPERATION_MESSAGES[operation](
+      `${queued} compan${queued === 1 ? 'y' : 'ies'}`,
+    ),
     queued,
   });
 };
 
-const WATCH_STAGGER_MS = 5_000;
-
-// Setting up pages can take most of a minute per company, longer than one route call may run.
-const watchCompanies = async (params: Record<string, unknown>) => {
-  const companyIds = [...new Set(readStringArray(params.companyIds))].slice(
-    0,
-    MAX_BULK_COMPANIES,
-  );
-
-  if (companyIds.length === 0) {
-    return badRequest('companyIds is required.');
-  }
-
-  const watch = params.watch !== false;
-  const queued = await enqueueBackgroundJobs(
-    companyIds.map((companyId) => ({
-      action: 'watch' as const,
-      companyId,
-      watch,
-    })),
-    { staggerMs: watch ? WATCH_STAGGER_MS : 0 },
-  );
-  const companies = `${queued} compan${queued === 1 ? 'y' : 'ies'}`;
-
-  return resultResponse({
-    success: true,
-    status: 200,
-    message: watch
-      ? `Setting up page tracking for ${companies} in the background.`
-      : `Stopping page tracking for ${companies} in the background.`,
-    queued,
-  });
-};
-
-const handler = async (
-  event: RoutePayload,
-  context: { workspaceId?: string },
-): Promise<Response> => {
+const handler = async (event: RoutePayload): Promise<Response> => {
   const body = (event.body ?? {}) as FirecrawlExecuteRequest;
   const action = body.action;
   const params = body.params ?? {};
@@ -143,36 +133,35 @@ const handler = async (
 
       return jsonResponse(result, result.success ? 200 : 503);
     }
-    case 'scrape':
-      return resultResponse(
-        await handleScrape(params as unknown as ScrapeInput),
-      );
-    case 'map':
-      return resultResponse(await handleMap(params as unknown as MapInput));
-    case 'crawl':
-      return resultResponse(
-        await handleCrawl(params as unknown as CrawlInput, context),
-      );
     case 'crawl-status':
       return resultResponse(
         await handleCrawlStatus(params as unknown as CrawlStatusInput),
-      );
-    case 'search':
-      return resultResponse(
-        await handleSearch(params as unknown as SearchInput),
       );
     case 'enrich-company':
       return resultResponse(
         await handleEnrichCompany(params as unknown as EnrichCompanyInput),
       );
+    case 'count-companies': {
+      const selection = readCompanySelection(params);
+      const count = !selection
+        ? 0
+        : 'companyIds' in selection
+          ? selection.companyIds.length
+          : await countCompanies(selection.filter);
+
+      return resultResponse({ success: true, status: 200, count });
+    }
     case 'enqueue-enrich':
-      return enqueueEnrichment(params);
+      return runCompanyOperation('enrich', params);
     case 'watch':
       return resultResponse(
         await handleWatchCompany(params as unknown as WatchCompanyInput),
       );
     case 'watch-many':
-      return watchCompanies(params);
+      return runCompanyOperation(
+        params.watch === false ? 'unwatch' : 'watch',
+        params,
+      );
     case 'track-page':
       return resultResponse(
         await trackPage(params as unknown as TrackPageInput),
@@ -231,12 +220,6 @@ const handler = async (
         }),
       );
     }
-    case 'backfill':
-      return resultResponse(await queueBackfill());
-    case 'test-extraction':
-      return resultResponse(
-        await testExtraction(typeof params.url === 'string' ? params.url : ''),
-      );
     default:
       return badRequest(
         `Unsupported Firecrawl action: "${String(action ?? '')}"`,

@@ -5,7 +5,7 @@ import { UI_IDS } from 'src/constants/universal-identifiers';
 export default defineSettingsMenuItem({
   universalIdentifier: UI_IDS.settingsMenuItem,
   frontComponentUniversalIdentifier: UI_IDS.settingsFrontComponent,
-  title: 'Connection',
+  title: 'Settings',
   slug: 'connection',
   scope: 'WORKSPACE',
   icon: 'IconPlug',
