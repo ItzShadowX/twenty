@@ -35,6 +35,7 @@ const enqueueSelectionPage = (payload: EnrichSelectionPagePayload) =>
     logicFunctionUniversalIdentifier:
       PDL_LOGIC_FUNCTION_CONSTANTS.enrichSelectionPage.universalIdentifier,
     payloads: [payload],
+    retryLimit: 2,
   });
 
 // Under Select all the front end sends the view's filter, which is resolved page by page in the background.
@@ -73,13 +74,23 @@ export const enrichSelectionPage = async (
     payload.filter,
     payload.after,
   );
-  const result = await ENRICH_CORES[payload.objectName]({
-    input: { records: recordIds },
-  });
-
+  // The next page is queued before this page is enriched so a retry never bills a page twice.
   if (nextCursor !== undefined) {
     await enqueueSelectionPage({ ...payload, after: nextCursor });
   }
 
-  return { ...result, results: undefined, nextCursor };
+  try {
+    const result = await ENRICH_CORES[payload.objectName]({
+      input: { records: recordIds },
+    });
+
+    return { ...result, results: undefined, nextCursor };
+  } catch (error) {
+    console.error(
+      `PDL: could not enrich a page of ${recordIds.length} ${payload.objectName} records`,
+      error,
+    );
+
+    return { success: false, nextCursor };
+  }
 };

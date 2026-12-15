@@ -22,7 +22,7 @@ export const enqueueTeamsGenerateCallSummariesPageOrThrow = async (
     logicFunctionUniversalIdentifier:
       TEAMS_GENERATE_CALL_SUMMARIES_PAGE_UNIVERSAL_IDENTIFIER,
     jobs: [{ payload }],
-    retryLimit: 0,
+    retryLimit: 2,
   });
 };
 
@@ -45,7 +45,7 @@ export const teamsGenerateCallSummariesPageHandler = async (payload: {
     objectName,
     filter: filter as Record<string, unknown>,
   };
-  const coreApiClient = new CoreApiClient({ runAs: 'application' });
+  const coreApiClient = new CoreApiClient();
   const { recordIds, nextCursor } =
     await listTeamsCallSummarySelectionPageOrThrow(
       coreApiClient,
@@ -58,13 +58,26 @@ export const teamsGenerateCallSummariesPageHandler = async (payload: {
     recordIds,
   });
 
-  await enqueueTeamsCallSummaryRegenerationsOrThrow(callRecordingIds);
-
+  // The next page is queued before this page's work so a retry never runs a page's work twice.
   if (isNonEmptyString(nextCursor)) {
     await enqueueTeamsGenerateCallSummariesPageOrThrow({
       ...selection,
       after: nextCursor,
     });
+  }
+
+  try {
+    await enqueueTeamsCallSummaryRegenerationsOrThrow(callRecordingIds);
+  } catch (error) {
+    console.error(
+      `Teams: could not queue summaries for a page of ${callRecordingIds.length} call recordings`,
+      error,
+    );
+
+    return {
+      queuedCallRecordingCount: 0,
+      hasNextPage: isNonEmptyString(nextCursor),
+    };
   }
 
   return {

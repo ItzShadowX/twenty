@@ -61,13 +61,18 @@ describe('verifyRecords', () => {
     ).resolves.toMatchObject({ success: false, status: 400 });
   });
 
-  it('accepts any number of selected records', async () => {
+  it('hands a large hand-picked selection to the page job', async () => {
     const recordIds = Array.from({ length: 1001 }, (_, index) => `p${index}`);
 
     await expect(
       run({ objectNameSingular: 'person', recordIds }),
-    ).resolves.toMatchObject({ success: true });
-    expect(findRecords).toHaveBeenCalledTimes(6);
+    ).resolves.toMatchObject({ success: true, queued: 1001 });
+    expect(findRecords).not.toHaveBeenCalled();
+    expect(vi.mocked(enqueueJobs).mock.calls[0][0]).toMatchObject({
+      payloads: [
+        { objectNameSingular: 'person', filter: { id: { in: recordIds } } },
+      ],
+    });
   });
 
   it('counts a select all selection without queueing', async () => {

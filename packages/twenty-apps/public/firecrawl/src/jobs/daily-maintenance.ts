@@ -6,7 +6,10 @@ import { enqueueBackgroundJobs } from 'src/jobs/background-jobs';
 import { ENRICH_STAGGER_MS } from 'src/jobs/queue-enrichment';
 import { NEWS_SCAN_KEY_PREFIX } from 'src/monitoring/company-news';
 import { startPageChecks } from 'src/monitoring/page-checks';
-import { getAutomationSettings } from 'src/utils/automation-settings';
+import {
+  getAutomationSettings,
+  getRefreshIntervalDays,
+} from 'src/utils/automation-settings';
 import {
   listActiveTrackedPages,
   listDueTrackedPages,
@@ -18,7 +21,6 @@ import {
 import { toErrorMessage } from 'src/utils/run-budget';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const REFRESH_INTERVAL_DAYS = 90;
 const MAX_REFRESHES_PER_DAY = 100;
 const MAX_PAGE_CHECKS_PER_RUN = 1_000;
 const MAX_NEWS_SCANS_PER_DAY = 50;
@@ -27,8 +29,14 @@ const STUCK_ENRICHMENT_MS = 2 * 60 * 60 * 1000;
 const NEWS_STAGGER_MS = 15_000;
 
 const refreshStaleCompanies = async (now: Date): Promise<number> => {
+  const refreshIntervalDays = getRefreshIntervalDays();
+
+  if (refreshIntervalDays === 0) {
+    return 0;
+  }
+
   const cutoff = new Date(
-    now.getTime() - REFRESH_INTERVAL_DAYS * DAY_MS,
+    now.getTime() - refreshIntervalDays * DAY_MS,
   ).toISOString();
   const companies = await listRecords<TwentyCompanyRecord>('companies', {
     // A company that failed recently waits a full interval, so broken sites cannot take every daily slot.

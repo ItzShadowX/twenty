@@ -8,9 +8,9 @@ import {
   type CompanyCandidate,
 } from 'src/enrichment/find-companies';
 import { handleFindPeople } from 'src/enrichment/find-people';
-import { enqueueBackgroundJobs } from 'src/jobs/background-jobs';
 import {
   type CompanyOperation,
+  enqueueCompanyOperationPage,
   queueCompanyOperation,
 } from 'src/jobs/company-operations';
 import {
@@ -38,6 +38,8 @@ import {
   countCompanies,
   readCompanySelection,
 } from 'src/utils/company-selection';
+
+const MAX_COMPANIES_QUEUED_DIRECTLY = 100;
 
 type FirecrawlExecuteRequest = {
   action?: string;
@@ -80,20 +82,29 @@ const runCompanyOperation = async (
   const selection = readCompanySelection(params);
   let queued = 0;
 
-  if (selection && 'companyIds' in selection) {
+  if (
+    selection &&
+    'companyIds' in selection &&
+    selection.companyIds.length <= MAX_COMPANIES_QUEUED_DIRECTLY
+  ) {
     queued = await queueCompanyOperation(operation, selection.companyIds);
+  } else if (selection && 'companyIds' in selection) {
+    // Large hand-picked selections go through the paged path so the request stays within the route timeout.
+    queued = selection.companyIds.length;
+    await enqueueCompanyOperationPage({
+      operation,
+      filter: { id: { in: selection.companyIds } },
+      delayMs: 0,
+    });
   } else if (selection) {
     queued = await countCompanies(selection.filter);
 
     if (queued > 0) {
-      await enqueueBackgroundJobs([
-        {
-          action: 'company-operation-page',
-          operation,
-          filter: selection.filter,
-          delayMs: 0,
-        },
-      ]);
+      await enqueueCompanyOperationPage({
+        operation,
+        filter: selection.filter,
+        delayMs: 0,
+      });
     }
   }
 

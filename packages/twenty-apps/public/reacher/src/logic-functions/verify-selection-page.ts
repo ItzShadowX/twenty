@@ -13,7 +13,7 @@ export default defineLogicFunction({
   description:
     'Queued worker that queues email verifications for one page of a Select all selection, then queues the next page.',
   timeoutSeconds: 120,
-  retryLimit: 0,
+  retryLimit: 2,
   handler: (payload: VerifySelectionPagePayload) =>
     verifySelectionPage({ payload, config: getReacherConfig() }),
 });

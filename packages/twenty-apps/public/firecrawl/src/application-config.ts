@@ -79,5 +79,22 @@ export default defineApplication({
       isSecret: false,
       value: false,
     },
+    [FIRECRAWL_VARIABLE_NAMES.refreshIntervalDays]: {
+      universalIdentifier: FIRECRAWL_VARIABLE_IDS.refreshIntervalDays,
+      label: 'Refresh enrichment after (days)',
+      description:
+        'Re-enrich companies whose last enrichment is older than this. 0 turns scheduled refresh off.',
+      type: FieldType.NUMBER,
+      isSecret: false,
+      value: 90,
+    },
+    [FIRECRAWL_VARIABLE_NAMES.webhookBaseUrl]: {
+      universalIdentifier: FIRECRAWL_VARIABLE_IDS.webhookBaseUrl,
+      label: 'Webhook base URL',
+      description:
+        'Origin Firecrawl uses to call Twenty back when long jobs finish, for example http://server:3000 on a shared Docker network. Leave empty to use the internal server URL for self-hosted Firecrawl and the public URL for Firecrawl Cloud.',
+      type: FieldType.TEXT,
+      isSecret: false,
+    },
   },
 });

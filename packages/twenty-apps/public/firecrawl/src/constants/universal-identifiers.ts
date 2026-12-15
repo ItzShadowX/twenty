@@ -16,6 +16,8 @@ export const FIRECRAWL_VARIABLE_NAMES = {
   newsMonitoring: 'FIRECRAWL_NEWS_MONITORING',
   signalTasks: 'FIRECRAWL_SIGNAL_TASKS',
   discoverPeople: 'FIRECRAWL_DISCOVER_PEOPLE',
+  refreshIntervalDays: 'FIRECRAWL_REFRESH_INTERVAL_DAYS',
+  webhookBaseUrl: 'FIRECRAWL_WEBHOOK_BASE_URL',
 } as const;
 
 export const FIRECRAWL_VARIABLE_IDS = {
@@ -26,6 +28,8 @@ export const FIRECRAWL_VARIABLE_IDS = {
   newsMonitoring: '1318e7a8-0cff-4f74-8aa7-5f0e8c6ee7fd',
   signalTasks: '0bc5e8f0-8ccc-4029-852e-fba24738ed6d',
   discoverPeople: '1a09af1b-d14f-4dba-93b5-8ef7abe09bc1',
+  refreshIntervalDays: '13a5a8ba-da94-42ea-9196-1eeef42af808',
+  webhookBaseUrl: 'ef5ed65c-f805-4cdf-bd57-c484783845ae',
 } as const;
 
 export const WEB_SCRAPE_OBJECT_ID = '2a95d3a5-25eb-4c60-9ecc-b9ee52eb3882';
@@ -575,7 +579,7 @@ export const UI_IDS = {
   connectionFrontComponent: '7c586f06-5597-46f6-9700-7b6a09154933',
   connectionSettingsMenuItem: 'be0fab8f-817a-447c-8c69-e428497213ad',
   enrichCompaniesFrontComponent: '40825f67-a01e-4130-8b61-c5a89932f0f6',
-  // Twenty orders an app's commands by these ids, so they sort Enrich, Watch, Stop watching.
+  // Commands are positioned by universal id order, which puts these after Find companies as Enrich, Watch, Stop watching.
   enrichCompaniesCommandMenuItem: '650845f6-fb16-4eb0-a549-15073322a3a0',
   watchCompaniesFrontComponent: '5e00a270-f45a-459f-a57a-e805d796af9d',
   watchCompaniesCommandMenuItem: '6a35a7c4-d4b0-412f-b9bb-ea838c94ed33',

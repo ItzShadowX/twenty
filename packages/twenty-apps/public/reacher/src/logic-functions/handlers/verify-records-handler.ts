@@ -141,6 +141,26 @@ export const verifyRecords = async ({
 
   const uniqueRecordIds = [...new Set(recordIds.filter(isString))];
 
+  if (input.countOnly === true && uniqueRecordIds.length > 0) {
+    return { success: true, count: uniqueRecordIds.length };
+  }
+
+  // Large hand-picked selections go through the paged path so the request stays within the route timeout.
+  if (uniqueRecordIds.length > MAX_JOBS_PER_ENQUEUE) {
+    await enqueueSelectionPage({
+      objectNameSingular,
+      filter: { id: { in: uniqueRecordIds } },
+      force: force !== false,
+    });
+
+    return {
+      success: true,
+      queued: uniqueRecordIds.length,
+      skipped: 0,
+      message: describeResult(uniqueRecordIds.length, 0),
+    };
+  }
+
   // Under Select all the front end sends the view's filter instead of record ids.
   if (uniqueRecordIds.length === 0 && selectionFilter !== null) {
     const count = await countRecordsMatching(target, selectionFilter);
@@ -163,10 +183,6 @@ export const verifyRecords = async ({
       skipped: 0,
       message: describeResult(count, 0),
     };
-  }
-
-  if (input.countOnly === true) {
-    return { success: true, count: uniqueRecordIds.length };
   }
 
   const { queued, skipped } = await verifyRecordIds({
@@ -207,16 +223,26 @@ export const verifySelectionPage = async ({
     payload.filter,
     payload.after,
   );
-  const result = await verifyRecordIds({
-    target,
-    recordIds,
-    config,
-    force: payload.force,
-  });
-
+  // The next page is queued before this page's work so a retry never runs a page's work twice.
   if (nextCursor !== undefined) {
     await enqueueSelectionPage({ ...payload, after: nextCursor });
   }
 
-  return { ...result, nextCursor };
+  try {
+    const result = await verifyRecordIds({
+      target,
+      recordIds,
+      config,
+      force: payload.force,
+    });
+
+    return { ...result, nextCursor };
+  } catch (error) {
+    console.error(
+      `Reacher: could not queue verifications for a page of ${recordIds.length} ${payload.objectNameSingular} records`,
+      error,
+    );
+
+    return { queued: 0, skipped: recordIds.length, nextCursor };
+  }
 };

@@ -1,7 +1,10 @@
 import { isNonEmptyString } from '@sniptt/guards';
 import { kv } from 'twenty-sdk/logic-function';
 
-import { LOGIC_FUNCTION_IDS } from 'src/constants/universal-identifiers';
+import {
+  FIRECRAWL_VARIABLE_NAMES,
+  LOGIC_FUNCTION_IDS,
+} from 'src/constants/universal-identifiers';
 import {
   getFirecrawlConfig,
   isFirecrawlCloudUrl,
@@ -110,6 +113,12 @@ export const resolveWebhookUrl = (): string | null => {
   }
 
   const routeUrl = `${serverRoutesUrl.replace(/\/+$/, '')}/${LOGIC_FUNCTION_IDS.firecrawlWebhook}`;
+  const webhookBaseUrl =
+    process.env[FIRECRAWL_VARIABLE_NAMES.webhookBaseUrl]?.trim();
+
+  if (isNonEmptyString(webhookBaseUrl)) {
+    return replaceOrigin(routeUrl, webhookBaseUrl);
+  }
   const isCloud = isFirecrawlCloudUrl(getFirecrawlConfig().baseUrl);
   const internalApiUrl = process.env[INTERNAL_API_URL_ENV]?.trim();
 

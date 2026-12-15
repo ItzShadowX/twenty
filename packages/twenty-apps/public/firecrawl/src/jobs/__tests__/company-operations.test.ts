@@ -60,7 +60,7 @@ describe('queueCompanyOperationPage', () => {
     enqueueJobs.mockReset();
   });
 
-  it('queues the page and continues from the next cursor', async () => {
+  it('queues the next page before the current one', async () => {
     query.mockResolvedValueOnce(page(['a', 'b'], 'cursor-1'));
 
     await queueCompanyOperationPage({
@@ -70,8 +70,6 @@ describe('queueCompanyOperationPage', () => {
     });
 
     expect(enqueuedPayloads()).toEqual([
-      { action: 'watch', companyId: 'a', watch: true },
-      { action: 'watch', companyId: 'b', watch: true },
       {
         action: 'company-operation-page',
         operation: 'watch',
@@ -79,7 +77,25 @@ describe('queueCompanyOperationPage', () => {
         after: 'cursor-1',
         delayMs: 11_000,
       },
+      { action: 'watch', companyId: 'a', watch: true },
+      { action: 'watch', companyId: 'b', watch: true },
     ]);
+  });
+
+  it('waits in steps when the page is scheduled past the queue delay limit', async () => {
+    const dayMs = 24 * 60 * 60 * 1000;
+
+    await queueCompanyOperationPage({
+      operation: 'enrich',
+      filter: {},
+      delayMs: 10 * dayMs,
+    });
+
+    expect(query).not.toHaveBeenCalled();
+    expect(enqueueJobs.mock.calls[0][0]).toMatchObject({
+      delayMs: dayMs,
+      payloads: [{ action: 'company-operation-page', delayMs: 9 * dayMs }],
+    });
   });
 
   it('stops on the last page', async () => {

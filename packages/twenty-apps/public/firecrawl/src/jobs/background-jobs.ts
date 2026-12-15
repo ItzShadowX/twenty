@@ -24,7 +24,7 @@ const STAGGER_GROUP_SIZE = 10;
 
 export const enqueueBackgroundJobs = async (
   payloads: BackgroundJobPayload[],
-  options: { delayMs?: number; staggerMs?: number } = {},
+  options: { delayMs?: number; staggerMs?: number; retryLimit?: number } = {},
 ): Promise<number> => {
   if (payloads.length === 0) {
     return 0;
@@ -32,6 +32,7 @@ export const enqueueBackgroundJobs = async (
 
   const baseDelayMs = options.delayMs ?? 0;
   const staggerMs = options.staggerMs ?? 0;
+  const retryLimit = options.retryLimit ?? 0;
 
   if (staggerMs === 0) {
     for (
@@ -43,7 +44,7 @@ export const enqueueBackgroundJobs = async (
         logicFunctionUniversalIdentifier:
           LOGIC_FUNCTION_IDS.processFirecrawlJob,
         payloads: payloads.slice(index, index + MAX_PAYLOADS_PER_CALL),
-        retryLimit: 0,
+        retryLimit,
         delayMs: baseDelayMs > 0 ? baseDelayMs : undefined,
       });
     }
@@ -56,7 +57,7 @@ export const enqueueBackgroundJobs = async (
     await enqueueJobs({
       logicFunctionUniversalIdentifier: LOGIC_FUNCTION_IDS.processFirecrawlJob,
       payloads: payloads.slice(index, index + STAGGER_GROUP_SIZE),
-      retryLimit: 0,
+      retryLimit,
       delayMs: baseDelayMs + index * staggerMs || undefined,
     });
   }

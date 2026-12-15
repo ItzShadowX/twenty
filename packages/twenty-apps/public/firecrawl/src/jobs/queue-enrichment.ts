@@ -24,7 +24,7 @@ const reserveAutomaticSlotDelayMs = async (): Promise<number> => {
 
 export const queueCompanyEnrichment = async (
   companyIds: string[],
-  options: { isAutomatic?: boolean } = {},
+  options: { isAutomatic?: boolean; delayMs?: number } = {},
 ): Promise<number> => {
   const uniqueCompanyIds = [...new Set(companyIds)];
 
@@ -38,7 +38,9 @@ export const queueCompanyEnrichment = async (
   }
 
   const delayMs =
-    options.isAutomatic === true ? await reserveAutomaticSlotDelayMs() : 0;
+    options.isAutomatic === true
+      ? await reserveAutomaticSlotDelayMs()
+      : (options.delayMs ?? 0);
 
   return enqueueBackgroundJobs(
     uniqueCompanyIds.map((companyId) => ({

@@ -1,6 +1,11 @@
-import { markCompaniesQueued } from 'src/enrichment/enrich-company';
-import { enqueueBackgroundJobs } from 'src/jobs/background-jobs';
-import { ENRICH_STAGGER_MS } from 'src/jobs/queue-enrichment';
+import {
+  type BackgroundJobPayload,
+  enqueueBackgroundJobs,
+} from 'src/jobs/background-jobs';
+import {
+  ENRICH_STAGGER_MS,
+  queueCompanyEnrichment,
+} from 'src/jobs/queue-enrichment';
 import {
   type CompanySelectionFilter,
   listCompanyIdsPage,
@@ -15,31 +20,37 @@ const STAGGER_MS: Record<CompanyOperation, number> = {
   unwatch: 0,
 };
 
-const MAX_COMPANIES_MARKED_QUEUED = 50;
+// The job queue rejects delays past 7 days, so a page whose turn is further out waits in steps.
+const MAX_PAGE_SCHEDULE_AHEAD_MS = 24 * 60 * 60 * 1000;
+const PAGE_JOB_RETRY_LIMIT = 2;
+
+export const enqueueCompanyOperationPage = (
+  payload: Omit<
+    Extract<BackgroundJobPayload, { action: 'company-operation-page' }>,
+    'action'
+  >,
+  enqueueDelayMs = 0,
+) =>
+  enqueueBackgroundJobs([{ action: 'company-operation-page', ...payload }], {
+    delayMs: enqueueDelayMs,
+    retryLimit: PAGE_JOB_RETRY_LIMIT,
+  });
 
 export const queueCompanyOperation = async (
   operation: CompanyOperation,
   companyIds: string[],
   delayMs = 0,
 ): Promise<number> => {
-  // Marking every row costs one request each, so large selections only show progress once each run starts.
-  if (
-    operation === 'enrich' &&
-    companyIds.length <= MAX_COMPANIES_MARKED_QUEUED
-  ) {
-    await markCompaniesQueued(companyIds);
+  if (operation === 'enrich') {
+    return queueCompanyEnrichment(companyIds, { delayMs });
   }
 
   return enqueueBackgroundJobs(
-    companyIds.map((companyId) =>
-      operation === 'enrich'
-        ? { action: 'enrich' as const, companyId }
-        : {
-            action: 'watch' as const,
-            companyId,
-            watch: operation === 'watch',
-          },
-    ),
+    companyIds.map((companyId) => ({
+      action: 'watch' as const,
+      companyId,
+      watch: operation === 'watch',
+    })),
     { delayMs, staggerMs: STAGGER_MS[operation] },
   );
 };
@@ -56,20 +67,42 @@ export const queueCompanyOperationPage = async ({
   after?: string;
   delayMs: number;
 }) => {
-  const { companyIds, nextCursor } = await listCompanyIdsPage(filter, after);
-  const queued = await queueCompanyOperation(operation, companyIds, delayMs);
-
-  if (nextCursor) {
-    await enqueueBackgroundJobs([
+  if (delayMs > MAX_PAGE_SCHEDULE_AHEAD_MS) {
+    await enqueueCompanyOperationPage(
       {
-        action: 'company-operation-page',
         operation,
         filter,
-        after: nextCursor,
-        delayMs: delayMs + queued * STAGGER_MS[operation],
+        after,
+        delayMs: delayMs - MAX_PAGE_SCHEDULE_AHEAD_MS,
       },
-    ]);
+      MAX_PAGE_SCHEDULE_AHEAD_MS,
+    );
+
+    return { outcome: 'company-operation-page-deferred', queued: 0 };
   }
 
-  return { outcome: 'company-operation-page-queued', queued, nextCursor };
+  const { companyIds, nextCursor } = await listCompanyIdsPage(filter, after);
+
+  // The next page is queued before this page's work so a retry never runs a page's work twice.
+  if (nextCursor) {
+    await enqueueCompanyOperationPage({
+      operation,
+      filter,
+      after: nextCursor,
+      delayMs: delayMs + companyIds.length * STAGGER_MS[operation],
+    });
+  }
+
+  try {
+    const queued = await queueCompanyOperation(operation, companyIds, delayMs);
+
+    return { outcome: 'company-operation-page-queued', queued, nextCursor };
+  } catch (error) {
+    console.error(
+      `Firecrawl ${operation}: could not queue a page of ${companyIds.length} companies`,
+      error,
+    );
+
+    return { outcome: 'company-operation-page-failed', queued: 0, nextCursor };
+  }
 };

@@ -1,3 +1,4 @@
+import { CoreApiClient } from 'twenty-client-sdk/core';
 import { defineLogicFunction } from 'twenty-sdk/define';
 
 import {
@@ -10,7 +11,7 @@ import {
 } from 'src/logic-functions/data/calendar-event-selection.util';
 import { enqueueLogicFunctionJobs } from 'src/logic-functions/data/enqueue-logic-function-jobs.util';
 import { findCallRecordingIdsForCalendarEvents } from 'src/logic-functions/data/find-call-recording-ids-for-calendar-events.util';
-import { createCoreApiClientRunningAsApplication } from 'src/logic-functions/utils/create-core-api-client-running-as-application.util';
+import { fetchWithRateLimitRetry } from 'src/logic-functions/utils/fetch-with-rate-limit-retry.util';
 import { isCallRecordingSummaryEnabled } from 'src/logic-functions/utils/is-call-recording-summary-enabled.util';
 
 export type GenerateCallRecordingSummariesPagePayload = {
@@ -35,7 +36,8 @@ export const generateCallRecordingSummariesPageHandler = async (
     return { outcome: 'disabled' };
   }
 
-  const client = createCoreApiClientRunningAsApplication();
+  // Runs as the user who made the selection, so it only reaches records they can see.
+  const client = new CoreApiClient({ fetch: fetchWithRateLimitRetry });
   const { calendarEventIds, nextCursor } = await listCalendarEventIdsPage(
     client,
     payload.calendarEventFilter,
@@ -45,14 +47,26 @@ export const generateCallRecordingSummariesPageHandler = async (
     calendarEventIds,
   });
 
-  await enqueueLogicFunctionJobs({
-    logicFunctionUniversalIdentifier:
-      REGENERATE_CALL_RECORDING_SUMMARY_LOGIC_FUNCTION_UNIVERSAL_IDENTIFIER,
-    payloads: callRecordingIds.map((callRecordingId) => ({ callRecordingId })),
-  });
-
+  // The next page is queued before this page's work so a retry never runs a page's work twice.
   if (nextCursor !== undefined) {
     await enqueueCallRecordingSummariesPage({ ...payload, after: nextCursor });
+  }
+
+  try {
+    await enqueueLogicFunctionJobs({
+      logicFunctionUniversalIdentifier:
+        REGENERATE_CALL_RECORDING_SUMMARY_LOGIC_FUNCTION_UNIVERSAL_IDENTIFIER,
+      payloads: callRecordingIds.map((callRecordingId) => ({
+        callRecordingId,
+      })),
+    });
+  } catch (error) {
+    console.error(
+      `Call recorder: could not queue summaries for a page of ${callRecordingIds.length} call recordings`,
+      error,
+    );
+
+    return { outcome: 'failed', nextCursor };
   }
 
   return {

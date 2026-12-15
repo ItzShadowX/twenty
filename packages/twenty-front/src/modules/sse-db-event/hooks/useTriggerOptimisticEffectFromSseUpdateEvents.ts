@@ -14,7 +14,7 @@ import { computeOptimisticRecordFromInput } from '@/object-record/utils/computeO
 import { getUnknownRecordInputFields } from '@/object-record/utils/getUnknownRecordInputFields';
 import { captureMessage } from '@sentry/react';
 import { useStore } from 'jotai';
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { isDefined, isNonEmptyArray } from 'twenty-shared/utils';
 import { doNotTranslate } from 'twenty-shared/i18n';
 import {
@@ -30,8 +30,21 @@ export const useTriggerOptimisticEffectFromSseUpdateEvents = () => {
   const { refetchAggregateQueriesForObjectMetadataItem } =
     useRefetchAggregateQueriesForObjectMetadataItem();
 
-  const debouncedRefetchAggregateQueriesForObjectMetadataItem =
-    useDebouncedCallback(refetchAggregateQueriesForObjectMetadataItem, 100);
+  const [objectMetadataItemsPendingAggregateRefetch] = useState(
+    () => new Map<string, EnrichedObjectMetadataItem>(),
+  );
+
+  const debouncedRefetchPendingAggregateQueries = useDebouncedCallback(() => {
+    const objectMetadataItemsToRefetch = [
+      ...objectMetadataItemsPendingAggregateRefetch.values(),
+    ];
+
+    objectMetadataItemsPendingAggregateRefetch.clear();
+
+    for (const objectMetadataItem of objectMetadataItemsToRefetch) {
+      refetchAggregateQueriesForObjectMetadataItem({ objectMetadataItem });
+    }
+  }, 100);
   const { upsertRecordsInStore } = useUpsertRecordsInStore();
 
   const triggerOptimisticEffectFromSseUpdateEvents = useCallback(
@@ -173,9 +186,11 @@ export const useTriggerOptimisticEffectFromSseUpdateEvents = () => {
       }
 
       if (isNonEmptyArray(updateEvents)) {
-        debouncedRefetchAggregateQueriesForObjectMetadataItem({
+        objectMetadataItemsPendingAggregateRefetch.set(
+          objectMetadataItem.id,
           objectMetadataItem,
-        });
+        );
+        debouncedRefetchPendingAggregateQueries();
       }
 
       return isNonEmptyArray(updateEvents);
@@ -184,7 +199,8 @@ export const useTriggerOptimisticEffectFromSseUpdateEvents = () => {
       store,
       apolloCoreClient.cache,
       objectPermissionsByObjectMetadataId,
-      debouncedRefetchAggregateQueriesForObjectMetadataItem,
+      objectMetadataItemsPendingAggregateRefetch,
+      debouncedRefetchPendingAggregateQueries,
       upsertRecordsInStore,
     ],
   );
