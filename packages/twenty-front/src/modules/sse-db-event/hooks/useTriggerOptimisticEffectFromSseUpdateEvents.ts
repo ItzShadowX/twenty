@@ -21,6 +21,7 @@ import {
   DatabaseEventAction,
   type ObjectRecordEvent,
 } from '~/generated-metadata/graphql';
+import { useDebouncedCallback } from 'use-debounce';
 
 export const useTriggerOptimisticEffectFromSseUpdateEvents = () => {
   const store = useStore();
@@ -28,6 +29,9 @@ export const useTriggerOptimisticEffectFromSseUpdateEvents = () => {
   const { objectPermissionsByObjectMetadataId } = useObjectPermissions();
   const { refetchAggregateQueriesForObjectMetadataItem } =
     useRefetchAggregateQueriesForObjectMetadataItem();
+
+  const debouncedRefetchAggregateQueriesForObjectMetadataItem =
+    useDebouncedCallback(refetchAggregateQueriesForObjectMetadataItem, 100);
   const { upsertRecordsInStore } = useUpsertRecordsInStore();
 
   const triggerOptimisticEffectFromSseUpdateEvents = useCallback(
@@ -169,7 +173,7 @@ export const useTriggerOptimisticEffectFromSseUpdateEvents = () => {
       }
 
       if (isNonEmptyArray(updateEvents)) {
-        refetchAggregateQueriesForObjectMetadataItem({
+        debouncedRefetchAggregateQueriesForObjectMetadataItem({
           objectMetadataItem,
         });
       }
@@ -180,7 +184,7 @@ export const useTriggerOptimisticEffectFromSseUpdateEvents = () => {
       store,
       apolloCoreClient.cache,
       objectPermissionsByObjectMetadataId,
-      refetchAggregateQueriesForObjectMetadataItem,
+      debouncedRefetchAggregateQueriesForObjectMetadataItem,
       upsertRecordsInStore,
     ],
   );
