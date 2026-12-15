@@ -4,6 +4,7 @@ import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import path from 'node:path';
 
+import { startEgressProxy } from './egress-proxy.mjs';
 import { describeFailedReport, trimReport } from './report.mjs';
 import { assertPublicTarget, TargetError } from './target-guard.mjs';
 
@@ -28,9 +29,18 @@ const MAX_REQUESTS_PER_SECOND = Math.max(
   Number(process.env.CRAWLER_MAX_REQS_PER_SEC ?? 5),
 );
 const ALLOW_PRIVATE_TARGETS = process.env.ALLOW_PRIVATE_TARGETS === 'true';
+const ALLOW_UNAUTHENTICATED = process.env.ALLOW_UNAUTHENTICATED === 'true';
 const MAX_BODY_BYTES = 16 * 1024;
 const STDERR_TAIL_LENGTH = 2_000;
 
+if (TOKEN === '' && !ALLOW_UNAUTHENTICATED) {
+  console.error(
+    'Set SITEONE_SERVICE_TOKEN, or ALLOW_UNAUTHENTICATED=true to run without one.',
+  );
+  process.exit(1);
+}
+
+const egressProxy = ALLOW_PRIVATE_TARGETS ? null : await startEgressProxy();
 const crawls = new Map();
 const queue = [];
 let runningCount = 0;
@@ -123,6 +133,7 @@ const runCrawler = (crawl, workDir, rawReportPath) =>
       '--hide-progress-bar',
       '--no-color',
       '--memory-limit=1024M',
+      ...(egressProxy ? [`--proxy=${egressProxy.address}`] : []),
     ];
     const child = spawn(BIN, args, {
       cwd: workDir,
@@ -174,12 +185,23 @@ const executeCrawl = async (crawl) => {
     await mkdir(workDir, { recursive: true });
     await runCrawler(crawl, workDir, rawReportPath);
 
+    if (crawl.status === 'cancelled') {
+      return;
+    }
+
     const report = trimReport(
       JSON.parse(await readFile(rawReportPath, 'utf8')),
     );
 
     crawlerVersion = report.crawler.version ?? crawlerVersion;
     await writeFile(reportPath(crawl.id), JSON.stringify(report));
+
+    if (crawl.status === 'cancelled') {
+      await rm(reportPath(crawl.id), { force: true });
+
+      return;
+    }
+
     crawl.status = 'completed';
     console.log(
       `Crawled ${crawl.url} (${report.stats.totalUrls} URLs) in ${Date.now() - Date.parse(crawl.startedAt)} ms`,
@@ -416,6 +438,7 @@ const shutdown = () => {
     crawl.kill?.();
   }
 
+  egressProxy?.close();
   server.close(() => process.exit(0));
 };
 

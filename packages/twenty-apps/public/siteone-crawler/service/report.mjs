@@ -18,6 +18,19 @@ const KEPT_TABLES = [
   'technologies',
 ];
 
+// The app counts SEO gaps across every page, so this table keeps all rows, cut down to the columns it reads.
+const UNCAPPED_TABLE_COLUMNS = {
+  seo: [
+    'urlPathAndQuery',
+    'title',
+    'description',
+    'h1',
+    'robotsIndex',
+    'deniedByRobotsTxt',
+    'indexing',
+  ],
+};
+
 const HTML_RESULT_TYPE = 1;
 
 const truncateRow = (row) =>
@@ -36,13 +49,23 @@ export const trimReport = (report) => {
     KEPT_TABLES.filter((key) => report.tables?.[key]).map((key) => {
       const table = report.tables[key];
       const rows = Array.isArray(table.rows) ? table.rows : [];
+      const columns = UNCAPPED_TABLE_COLUMNS[key];
+      const keptRows = columns
+        ? rows.map((row) =>
+            Object.fromEntries(
+              columns
+                .filter((column) => column in row)
+                .map((column) => [column, row[column]]),
+            ),
+          )
+        : rows.slice(0, MAX_ROWS_PER_TABLE);
 
       return [
         key,
         {
           title: table.title,
           totalRows: rows.length,
-          rows: rows.slice(0, MAX_ROWS_PER_TABLE).map(truncateRow),
+          rows: keptRows.map(truncateRow),
         },
       ];
     }),

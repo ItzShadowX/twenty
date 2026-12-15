@@ -19,7 +19,7 @@ ENV NODE_ENV=production \
     SITEONE_CRAWLER_BIN=/usr/local/bin/siteone-crawler
 
 WORKDIR /app
-COPY package.json server.mjs report.mjs target-guard.mjs ./
+COPY package.json server.mjs report.mjs target-guard.mjs egress-proxy.mjs ./
 RUN mkdir -p /data && chown node:node /data
 
 USER node

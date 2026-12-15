@@ -11,7 +11,7 @@ ENV CHROME_PATH=/usr/bin/chromium \
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
-COPY server.mjs target-guard.mjs ./
+COPY server.mjs target-guard.mjs egress-proxy.mjs ./
 
 USER node
 EXPOSE 8080

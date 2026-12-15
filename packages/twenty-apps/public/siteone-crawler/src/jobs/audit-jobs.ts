@@ -4,6 +4,7 @@ import {
   failAudit,
   pollCompanyAudit,
   startCompanyAudit,
+  toErrorMessage,
 } from 'src/audit/audit-company';
 import { LOGIC_FUNCTION_IDS } from 'src/constants/universal-identifiers';
 import {
@@ -11,7 +12,10 @@ import {
   listCompanyIdsPage,
 } from 'src/utils/company-selection';
 import { updateCompanies, updateCompany } from 'src/utils/crm-client';
-import { createSiteOneClient } from 'src/utils/siteone-client';
+import {
+  createSiteOneClient,
+  type SiteOneClient,
+} from 'src/utils/siteone-client';
 import { getSiteOneConfig } from 'src/utils/siteone-config';
 
 export type AuditJobPayload =
@@ -45,6 +49,39 @@ const enqueueOne = (payload: AuditJobPayload, delayMs?: number) =>
     jobs: [{ payload }],
     delayMs,
   });
+
+type PollJobPayload = Omit<
+  Extract<AuditJobPayload, { action: 'poll' }>,
+  'action'
+>;
+
+// A crawl nobody polls would leave the company RUNNING, so a failed hand-off cancels it instead.
+const queuePollOrFail = async ({
+  poll,
+  delayMs,
+  client,
+}: {
+  poll: PollJobPayload;
+  delayMs: number;
+  client: SiteOneClient;
+}): Promise<string | null> => {
+  try {
+    await enqueueOne({ action: 'poll', ...poll }, delayMs);
+
+    return null;
+  } catch (error) {
+    const message = `The crawl could not be tracked: ${toErrorMessage(error)}`;
+
+    await client.deleteCrawl(poll.crawlId).catch(() => undefined);
+    await failAudit({
+      companyId: poll.companyId,
+      auditId: poll.auditId,
+      message,
+    });
+
+    return message;
+  }
+};
 
 export const queueCompanyAudits = async (
   companyIds: string[],
@@ -90,26 +127,26 @@ export const processStartJob = async ({
   attempt?: number;
 }) => {
   const config = getSiteOneConfig();
-  const outcome = await startCompanyAudit({
-    companyId,
-    config,
-    client: createSiteOneClient(config),
-  });
+  const client = createSiteOneClient(config);
+  const outcome = await startCompanyAudit({ companyId, config, client });
 
   switch (outcome.kind) {
-    case 'started':
-      await enqueueOne(
-        {
-          action: 'poll',
+    case 'started': {
+      const queueError = await queuePollOrFail({
+        poll: {
           companyId,
           auditId: outcome.auditId,
           crawlId: outcome.crawlId,
           attempt: 1,
         },
-        FIRST_POLL_DELAY_MS,
-      );
+        delayMs: FIRST_POLL_DELAY_MS,
+        client,
+      });
 
-      return { outcome: 'crawl-started', crawlId: outcome.crawlId };
+      return queueError
+        ? { outcome: 'start-failed', message: queueError }
+        : { outcome: 'crawl-started', crawlId: outcome.crawlId };
+    }
     case 'busy':
       if (attempt >= MAX_START_ATTEMPTS) {
         await updateCompany(companyId, {
@@ -167,12 +204,15 @@ export const processPollJob = async ({
     return { outcome: 'crawl-timed-out' };
   }
 
-  await enqueueOne(
-    { action: 'poll', companyId, auditId, crawlId, attempt: attempt + 1 },
-    POLL_DELAY_MS,
-  );
+  const queueError = await queuePollOrFail({
+    poll: { companyId, auditId, crawlId, attempt: attempt + 1 },
+    delayMs: POLL_DELAY_MS,
+    client,
+  });
 
-  return { outcome: 'crawl-pending', status: outcome.status, attempt };
+  return queueError
+    ? { outcome: 'crawl-failed', message: queueError }
+    : { outcome: 'crawl-pending', status: outcome.status, attempt };
 };
 
 // One page per run. Only listing and queueing the next page may throw, so a retry never queues the next page twice.

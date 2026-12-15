@@ -1,7 +1,13 @@
 import { isNonEmptyString } from '@sniptt/guards';
 
-const PRIVATE_HOST_PATTERN =
-  /^(localhost|.*\.local|.*\.internal|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|0\.|\[?::1\]?$|\[?f[cd][0-9a-f]{2}:)/i;
+const PRIVATE_HOSTNAME_PATTERN = /(^|\.)(localhost|local|internal)$/i;
+const IPV4_PATTERN = /^\d{1,3}(\.\d{1,3}){3}$/;
+const PRIVATE_IPV4_PATTERN =
+  /^(0|10|127)\.|^169\.254\.|^172\.(1[6-9]|2\d|3[01])\.|^192\.168\./;
+
+const isPrivateHostname = (hostname: string) =>
+  PRIVATE_HOSTNAME_PATTERN.test(hostname) ||
+  (IPV4_PATTERN.test(hostname) && PRIVATE_IPV4_PATTERN.test(hostname));
 
 // Returns a public http(s) URL for a website, or null when the value cannot be audited.
 export const toWebsiteUrl = (
@@ -23,7 +29,7 @@ export const toWebsiteUrl = (
     if (
       (url.protocol !== 'http:' && url.protocol !== 'https:') ||
       !url.hostname.includes('.') ||
-      PRIVATE_HOST_PATTERN.test(url.hostname)
+      isPrivateHostname(url.hostname)
     ) {
       return null;
     }

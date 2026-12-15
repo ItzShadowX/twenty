@@ -1,19 +1,22 @@
 import { enqueueJobs } from 'twenty-sdk/logic-function';
 
+import { auditCompany, toErrorMessage } from 'src/audit/audit-company';
 import { LOGIC_FUNCTION_IDS } from 'src/constants/universal-identifiers';
 import {
   type CompanySelectionFilter,
   listCompanyIdsPage,
 } from 'src/utils/company-selection';
-import { updateCompanies } from 'src/utils/crm-client';
+import { updateCompanies, updateCompany } from 'src/utils/crm-client';
 import { getLighthouseConfig } from 'src/utils/lighthouse-config';
 
 export type AuditJobPayload =
-  | { action: 'audit'; companyId: string }
+  | { action: 'audit'; companyId: string; attempt?: number }
   | { action: 'audit-page'; filter: CompanySelectionFilter; after?: string };
 
 const MAX_JOBS_PER_CALL = 200;
 const PAGE_JOB_RETRY_LIMIT = 2;
+const RETRY_DELAY_MS = 5 * 60_000;
+const MAX_AUDIT_ATTEMPTS = 4;
 
 const chunk = <TItem>(items: TItem[], size: number): TItem[][] =>
   Array.from({ length: Math.ceil(items.length / size) }, (_, index) =>
@@ -54,6 +57,46 @@ export const queueAuditPage = async (
     jobs: [{ payload: { action: 'audit-page', filter, after } }],
     retryLimit: PAGE_JOB_RETRY_LIMIT,
   });
+};
+
+export const processAuditJob = async ({
+  companyId,
+  attempt = 1,
+}: {
+  companyId: string;
+  attempt?: number;
+}) => {
+  const result = await auditCompany({
+    companyId,
+    canRetry: attempt < MAX_AUDIT_ATTEMPTS,
+  });
+
+  if (result.success) {
+    return { outcome: 'audited', message: result.message };
+  }
+
+  if (!result.willRetry) {
+    return { outcome: 'audit-failed', message: result.message };
+  }
+
+  try {
+    await enqueueJobs({
+      logicFunctionUniversalIdentifier: LOGIC_FUNCTION_IDS.processJob,
+      jobs: [{ payload: { action: 'audit', companyId, attempt: attempt + 1 } }],
+      delayMs: RETRY_DELAY_MS * attempt,
+    });
+
+    return { outcome: 'audit-retry-queued', message: result.message, attempt };
+  } catch (error) {
+    const message = `${result.message} The retry could not be queued: ${toErrorMessage(error)}`;
+
+    await updateCompany(companyId, {
+      lighthouseStatus: 'FAILED',
+      lighthouseError: message,
+    }).catch(() => undefined);
+
+    return { outcome: 'audit-failed', message };
+  }
 };
 
 // One page per run. Only listing and queueing the next page may throw, so a retry never queues the next page twice.

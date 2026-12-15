@@ -32,11 +32,12 @@ Put it on the same Docker network as Twenty, set the API URL to `http://lighthou
 
 | Runner variable | Default | Notes |
 | --- | --- | --- |
-| `LIGHTHOUSE_RUNNER_TOKEN` | empty | Required as a Bearer token when set |
+| `LIGHTHOUSE_RUNNER_TOKEN` | empty | Bearer token. The service refuses to start without one |
+| `ALLOW_UNAUTHENTICATED` | `false` | Set to run without a token |
 | `MAX_CONCURRENCY` | `1` | Parallel audits. Each Chromium needs about 1 GB of RAM |
 | `MAX_QUEUE` | `20` | Requests beyond this get 429 |
 | `AUDIT_TIMEOUT_MS` | `120000` | Per audit |
-| `ALLOW_PRIVATE_TARGETS` | `false` | Private and local addresses are refused unless set |
+| `ALLOW_PRIVATE_TARGETS` | `false` | Private and local addresses are refused unless set. Every request, including redirects and page assets, goes through a built-in proxy that enforces this |
 
 ## Configuration
 

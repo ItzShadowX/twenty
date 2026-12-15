@@ -11,6 +11,8 @@ export const AUDIT_REQUEST_TIMEOUT_MS = 240_000;
 
 const CATEGORIES = ['PERFORMANCE', 'ACCESSIBILITY', 'BEST_PRACTICES', 'SEO'];
 const MAX_ERROR_DETAIL_LENGTH = 300;
+// A plain 500 usually means the site itself failed to load, which a retry will not fix.
+const RETRYABLE_STATUSES = [429, 502, 503, 504];
 
 type FetchImplementation = typeof globalThis.fetch;
 
@@ -23,7 +25,7 @@ export class LighthouseRequestError extends Error {
   }
 
   get isRetryable(): boolean {
-    return this.status === null || this.status === 429 || this.status >= 500;
+    return this.status === null || RETRYABLE_STATUSES.includes(this.status);
   }
 }
 

@@ -34,7 +34,8 @@ Put it on the same Docker network as Twenty, set the service URL to `http://site
 
 | Service variable | Default | Notes |
 | --- | --- | --- |
-| `SITEONE_SERVICE_TOKEN` | empty | Required as a Bearer token when set |
+| `SITEONE_SERVICE_TOKEN` | empty | Bearer token. The service refuses to start without one |
+| `ALLOW_UNAUTHENTICATED` | `false` | Set to run without a token |
 | `MAX_CONCURRENCY` | `2` | Crawls at the same time |
 | `MAX_QUEUE` | `100` | Crawls beyond this get 429, and the app retries later |
 | `MAX_URLS_LIMIT` | `2000` | Upper bound for URLs per crawl |
@@ -42,7 +43,7 @@ Put it on the same Docker network as Twenty, set the service URL to `http://site
 | `CRAWLER_MAX_REQS_PER_SEC` | `5` | Keeps crawls polite to the target site |
 | `CRAWL_TIMEOUT_MS` | `1200000` | Per crawl |
 | `RESULT_TTL_MS` | `86400000` | How long finished crawls are kept |
-| `ALLOW_PRIVATE_TARGETS` | `false` | Private and local addresses are refused unless set |
+| `ALLOW_PRIVATE_TARGETS` | `false` | Private and local addresses are refused unless set. Every request, including redirects and page assets, goes through a built-in proxy that enforces this |
 
 ## Configuration
 

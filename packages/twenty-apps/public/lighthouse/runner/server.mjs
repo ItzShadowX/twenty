@@ -5,6 +5,7 @@ import * as chromeLauncher from 'chrome-launcher';
 import lighthouse from 'lighthouse';
 import desktopConfig from 'lighthouse/core/config/desktop-config.js';
 
+import { startEgressProxy } from './egress-proxy.mjs';
 import { assertPublicTarget, TargetError } from './target-guard.mjs';
 
 const PORT = Number(process.env.PORT ?? 8080);
@@ -16,6 +17,7 @@ const AUDIT_TIMEOUT_MS = Math.max(
   Number(process.env.AUDIT_TIMEOUT_MS ?? 120_000),
 );
 const ALLOW_PRIVATE_TARGETS = process.env.ALLOW_PRIVATE_TARGETS === 'true';
+const ALLOW_UNAUTHENTICATED = process.env.ALLOW_UNAUTHENTICATED === 'true';
 const CATEGORY_IDS = {
   PERFORMANCE: 'performance',
   ACCESSIBILITY: 'accessibility',
@@ -31,6 +33,23 @@ const CHROME_FLAGS = [
   '--no-first-run',
   '--no-default-browser-check',
 ];
+
+if (TOKEN === '' && !ALLOW_UNAUTHENTICATED) {
+  console.error(
+    'Set LIGHTHOUSE_RUNNER_TOKEN, or ALLOW_UNAUTHENTICATED=true to run without one.',
+  );
+  process.exit(1);
+}
+
+const egressProxy = ALLOW_PRIVATE_TARGETS ? null : await startEgressProxy();
+const chromeFlags = egressProxy
+  ? [
+      ...CHROME_FLAGS,
+      `--proxy-server=http://${egressProxy.address}`,
+      '--proxy-bypass-list=<-loopback>',
+      '--force-webrtc-ip-handling-policy=disable_non_proxied_udp',
+    ]
+  : CHROME_FLAGS;
 
 let runningCount = 0;
 const waiting = [];
@@ -58,14 +77,26 @@ const isAuthorized = (request, url) => {
   return actual.length === expected.length && timingSafeEqual(actual, expected);
 };
 
-const acquireSlot = () => {
+const acquireSlot = (signal) => {
   if (runningCount < MAX_CONCURRENCY) {
     runningCount += 1;
 
-    return Promise.resolve();
+    return Promise.resolve(true);
   }
 
-  return new Promise((resolve) => waiting.push(resolve));
+  return new Promise((resolve) => {
+    const grant = () => {
+      signal.removeEventListener('abort', leave);
+      resolve(true);
+    };
+    const leave = () => {
+      waiting.splice(waiting.indexOf(grant), 1);
+      resolve(false);
+    };
+
+    waiting.push(grant);
+    signal.addEventListener('abort', leave, { once: true });
+  });
 };
 
 const releaseSlot = () => {
@@ -126,9 +157,9 @@ const trimResult = (lhr) => ({
   ),
 });
 
-const runAudit = async ({ url, strategy, categories }) => {
+const runAudit = async ({ url, strategy, categories, signal }) => {
   const chrome = await chromeLauncher.launch({
-    chromeFlags: CHROME_FLAGS,
+    chromeFlags,
     chromePath: process.env.CHROME_PATH || undefined,
   });
   let timeout;
@@ -144,7 +175,7 @@ const runAudit = async ({ url, strategy, categories }) => {
       },
       strategy === 'desktop' ? desktopConfig : undefined,
     );
-    const timedOut = new Promise((_, reject) => {
+    const stopped = new Promise((_, reject) => {
       timeout = setTimeout(
         () =>
           reject(
@@ -154,8 +185,14 @@ const runAudit = async ({ url, strategy, categories }) => {
           ),
         AUDIT_TIMEOUT_MS,
       );
+      const abort = () => reject(new Error('The client disconnected.'));
+
+      if (signal.aborted) {
+        abort();
+      }
+      signal.addEventListener('abort', abort, { once: true });
     });
-    const result = await Promise.race([audit, timedOut]);
+    const result = await Promise.race([audit, stopped]);
 
     if (!result?.lhr) {
       throw new Error('Lighthouse returned no result.');
@@ -219,14 +256,28 @@ const handleRunPagespeed = async (request, response, url) => {
       ? 'desktop'
       : 'mobile';
   const startedAt = Date.now();
+  const clientGone = new AbortController();
 
-  await acquireSlot();
+  response.on('close', () => {
+    if (!response.writableFinished) {
+      clientGone.abort();
+    }
+  });
+
+  if (!(await acquireSlot(clientGone.signal))) {
+    return;
+  }
 
   try {
+    if (clientGone.signal.aborted) {
+      return;
+    }
+
     const lhr = await runAudit({
       url: target.toString(),
       strategy,
       categories: readCategories(url),
+      signal: clientGone.signal,
     });
 
     if (lhr.runtimeError?.code && lhr.runtimeError.code !== 'NO_ERROR') {
@@ -247,6 +298,12 @@ const handleRunPagespeed = async (request, response, url) => {
       lighthouseResult: trimResult(lhr),
     });
   } catch (error) {
+    if (clientGone.signal.aborted) {
+      console.log(`Stopped audit of ${target.origin}: the client disconnected.`);
+
+      return;
+    }
+
     console.error(`Audit of ${target.origin} failed:`, error);
 
     return sendError(
@@ -295,7 +352,10 @@ server.listen(PORT, () => {
   );
 });
 
-const shutdown = () => server.close(() => process.exit(0));
+const shutdown = () => {
+  egressProxy?.close();
+  server.close(() => process.exit(0));
+};
 
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);

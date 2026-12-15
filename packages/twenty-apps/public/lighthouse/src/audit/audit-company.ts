@@ -14,7 +14,10 @@ import {
   getCompany,
   updateCompany,
 } from 'src/utils/crm-client';
-import { runLighthouse } from 'src/utils/lighthouse-client';
+import {
+  LighthouseRequestError,
+  runLighthouse,
+} from 'src/utils/lighthouse-client';
 import { getLighthouseConfig } from 'src/utils/lighthouse-config';
 import { toWebsiteUrl } from 'src/utils/website-url';
 
@@ -26,7 +29,7 @@ export type AuditOutcome =
       insights: string[];
       auditId: string | null;
     }
-  | { success: false; message: string };
+  | { success: false; message: string; willRetry?: boolean };
 
 export const toErrorMessage = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
@@ -56,9 +59,11 @@ const describeScores = (summary: AuditSummary) =>
 export const auditCompany = async ({
   companyId,
   strategy,
+  canRetry = false,
 }: {
   companyId: string;
   strategy?: AuditStrategy;
+  canRetry?: boolean;
 }): Promise<AuditOutcome> => {
   const config = getLighthouseConfig();
   const company = await getCompany(companyId);
@@ -106,12 +111,14 @@ export const auditCompany = async ({
     };
   } catch (error) {
     const message = toErrorMessage(error);
+    const willRetry =
+      canRetry && error instanceof LighthouseRequestError && error.isRetryable;
 
     await updateCompany(companyId, {
-      lighthouseStatus: 'FAILED',
-      lighthouseError: message,
+      lighthouseStatus: willRetry ? 'QUEUED' : 'FAILED',
+      lighthouseError: willRetry ? `${message} Retrying later.` : message,
     }).catch(() => undefined);
 
-    return { success: false, message };
+    return { success: false, message, willRetry };
   }
 };
