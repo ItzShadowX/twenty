@@ -1,29 +1,16 @@
 import { defineFrontComponent } from 'twenty-sdk/define';
-import {
-  Command,
-  useSelectedRecordIds,
-  useSelectedRecordsFilter,
-} from 'twenty-sdk/front-component';
 
 import { UI_IDS } from 'src/constants/universal-identifiers';
-import { runCompanyCommand } from 'src/front-components/utils/run-company-command.util';
+import { CompanyCommand } from 'src/front-components/components/company-command';
 
-const WatchCompaniesCommand = () => {
-  const companyIds = useSelectedRecordIds();
-  const selectionFilter = useSelectedRecordsFilter();
-
-  return (
-    <Command
-      execute={() =>
-        runCompanyCommand(
-          'watch-many',
-          { companyIds, selectionFilter },
-          { watch: true },
-        )
-      }
-    />
-  );
-};
+const WatchCompaniesCommand = () => (
+  <CompanyCommand
+    action="watch-many"
+    params={{ watch: true }}
+    confirmTitle="Watch companies?"
+    confirmButtonText="Watch"
+  />
+);
 
 export default defineFrontComponent({
   universalIdentifier: UI_IDS.watchCompaniesFrontComponent,

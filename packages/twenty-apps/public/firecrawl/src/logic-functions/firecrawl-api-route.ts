@@ -130,6 +130,16 @@ const handler = async (event: RoutePayload): Promise<Response> => {
       return resultResponse(
         await handleEnrichCompany(params as unknown as EnrichCompanyInput),
       );
+    case 'count-companies': {
+      const selection = readCompanySelection(params);
+      const count = !selection
+        ? 0
+        : 'companyIds' in selection
+          ? selection.companyIds.length
+          : await countCompanies(selection.filter);
+
+      return resultResponse({ success: true, status: 200, count });
+    }
     case 'enqueue-enrich':
       return runCompanyOperation('enrich', params);
     case 'watch':

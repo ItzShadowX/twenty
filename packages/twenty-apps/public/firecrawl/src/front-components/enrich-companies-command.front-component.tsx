@@ -1,25 +1,15 @@
 import { defineFrontComponent } from 'twenty-sdk/define';
-import {
-  Command,
-  useSelectedRecordIds,
-  useSelectedRecordsFilter,
-} from 'twenty-sdk/front-component';
 
 import { UI_IDS } from 'src/constants/universal-identifiers';
-import { runCompanyCommand } from 'src/front-components/utils/run-company-command.util';
+import { CompanyCommand } from 'src/front-components/components/company-command';
 
-const EnrichCompaniesCommand = () => {
-  const companyIds = useSelectedRecordIds();
-  const selectionFilter = useSelectedRecordsFilter();
-
-  return (
-    <Command
-      execute={() =>
-        runCompanyCommand('enqueue-enrich', { companyIds, selectionFilter }, {})
-      }
-    />
-  );
-};
+const EnrichCompaniesCommand = () => (
+  <CompanyCommand
+    action="enqueue-enrich"
+    confirmTitle="Enrich companies?"
+    confirmButtonText="Enrich"
+  />
+);
 
 export default defineFrontComponent({
   universalIdentifier: UI_IDS.enrichCompaniesFrontComponent,
