@@ -27,10 +27,11 @@ fi
 
 TARGET="${VPS_USER}@${VPS_HOST}"
 
-printf '%s\n' "$GHCR_TOKEN" | ssh "${SSH_OPTS[@]}" "$TARGET" \
-  "docker login ghcr.io -u '$GHCR_USER' --password-stdin >/dev/null"
-
-# Uploaded first: docker compose exec would otherwise consume a script piped into bash -s.
-cat "$SCRIPT_DIR/common.sh" "$SCRIPT_DIR/$ACTION.sh" \
-  | ssh "${SSH_OPTS[@]}" "$TARGET" \
-    "script=\$(mktemp); cat >\"\$script\"; bash \"\$script\" '$VPS_DEPLOY_DIR' '$IMAGE' </dev/null; status=\$?; rm -f \"\$script\"; exit \$status"
+# Throwaway DOCKER_CONFIG keeps the registry token out of ~/.docker/config.json.
+# The token is the first stdin line; the scripts follow and run from a file so
+# docker compose exec cannot consume them.
+{
+  printf '%s\n' "$GHCR_TOKEN"
+  cat "$SCRIPT_DIR/common.sh" "$SCRIPT_DIR/$ACTION.sh"
+} | ssh "${SSH_OPTS[@]}" "$TARGET" \
+  "set -e; export DOCKER_CONFIG=\$(mktemp -d); script=\$(mktemp); trap 'rm -rf \"\$DOCKER_CONFIG\" \"\$script\"' EXIT; read -r token; printf '%s\n' \"\$token\" | docker login ghcr.io -u '$GHCR_USER' --password-stdin >/dev/null; cat >\"\$script\"; bash \"\$script\" '$VPS_DEPLOY_DIR' '$IMAGE' </dev/null"
