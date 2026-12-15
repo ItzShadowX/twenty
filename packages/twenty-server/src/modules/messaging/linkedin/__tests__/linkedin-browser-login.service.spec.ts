@@ -31,6 +31,7 @@ import {
 jest.mock('playwright-core', () => ({
   chromium: {
     launch: jest.fn(),
+    connect: jest.fn(),
   },
 }));
 
@@ -390,6 +391,7 @@ describe('LinkedInBrowserLoginService', () => {
       };
 
       (chromium.launch as jest.Mock).mockResolvedValue(mockBrowser);
+      (chromium.connect as jest.Mock).mockResolvedValue(mockBrowser);
 
       createChannelMock = jest.fn().mockResolvedValue({
         id: 'channel-1',
@@ -667,6 +669,24 @@ describe('LinkedInBrowserLoginService', () => {
 
       expect(state.status).toBe(LinkedInLoginSessionStatus.AUTHENTICATED);
       expect(createChannelMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('connects to the remote browser when an endpoint is configured', async () => {
+      process.env.LINKEDIN_BROWSER_WS_ENDPOINT =
+        'ws://linkedin-browser:3000/token';
+      (chromium.launch as jest.Mock).mockClear();
+
+      try {
+        await startSession();
+      } finally {
+        delete process.env.LINKEDIN_BROWSER_WS_ENDPOINT;
+      }
+
+      expect(chromium.connect).toHaveBeenCalledWith(
+        'ws://linkedin-browser:3000/token',
+        expect.objectContaining({ timeout: expect.any(Number) }),
+      );
+      expect(chromium.launch).not.toHaveBeenCalled();
     });
 
     it('reuses one browser process across sessions and isolates sessions by owner', async () => {

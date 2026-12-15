@@ -34,3 +34,9 @@ docker compose exec -T db psql -U postgres -d postgres -c 'DROP DATABASE "defaul
 docker compose exec -T db pg_restore -U postgres -d default < /opt/twenty-backups/pre-deploy-<timestamp>/db.dump
 docker compose up -d server worker
 ```
+
+## LinkedIn sign-in browser
+
+The server does not launch Chromium itself on the VPS. It connects to a Playwright browser server in a separate container (`linkedin-browser/`) through `LINKEDIN_BROWSER_WS_ENDPOINT=ws://linkedin-browser:3000/<token>`. That container holds no secrets, shares a network only with the server, and runs with Chromium's sandbox on, using Docker's default seccomp profile plus the namespace syscalls the sandbox needs.
+
+Build or upgrade it with `linkedin-browser/setup.sh` on the VPS. Bump the Playwright version in the Dockerfile together with `playwright-core` in the server, since the client and server versions must match. Without `LINKEDIN_BROWSER_WS_ENDPOINT` the server falls back to launching Chromium locally.
