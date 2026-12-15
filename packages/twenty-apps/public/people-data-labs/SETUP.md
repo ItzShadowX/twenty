@@ -1,20 +1,37 @@
 # People Data Labs: self-hosting setup
 
-This guide is for Twenty **server admins**. It covers the People Data Labs API
-key the app needs and how IP enrichment is used.
+This guide covers the People Data Labs API keys the app needs and how IP
+enrichment is used.
 
-## Server variables
+## API keys
 
-Set this on the application registration after installing (**Settings →
-Applications → People Data Labs → Application registration**, admin only):
+Workspace admins add keys in **Settings → Applications → People Data Labs →
+Settings**. Up to 5 keys can be added and reordered there. Saved keys are never
+shown again, only their last four characters.
+
+Server admins can also set a fallback on the application registration
+(**Settings → Applications → People Data Labs → Application registration**):
 
 | Server variable | Required | Purpose |
 |---|---|---|
-| `PDL_API_KEY` | Yes | People Data Labs API key used for person, company and IP enrichment. |
+| `PDL_API_KEY` | No | Fallback keys used only when a workspace has not added its own. Separate several keys with commas or new lines. |
 
-If the key is missing, or People Data Labs rejects it or the account is out of
-credits, enrichment fails with *"People Data Labs enrichment is unavailable.
-Contact your workspace admin."*
+### Multiple keys
+
+With several keys, each request uses the first key and moves to the next one
+only when the current key cannot serve it:
+
+| PDL response | What happens |
+|---|---|
+| Match or no match | Done. A no-match is never retried with another key, since every key queries the same dataset. |
+| 401, 402 or 403 (invalid key, out of credits, no access) | The key is skipped for 10 minutes and the request goes to the next key. |
+| 429 (rate limited) | The key is skipped for 1 minute and the request goes to the next key. |
+| 5xx or network error | The request goes to the next key. |
+
+Skipped keys are tracked in memory per worker, so a fresh worker tries every key
+again. If no key is set, or every key is rejected or out of credits,
+enrichment fails with *"People Data Labs enrichment is unavailable. Contact your
+workspace admin."*
 
 ## IP enrichment
 

@@ -1,24 +1,35 @@
 import { isNumber, isObject } from '@sniptt/guards';
 
 import { PDL_BASE_URL } from 'src/constants/pdl-base-url';
-import { getPdlApiKey } from 'src/logic-functions/utils/get-pdl-api-key';
 import { parsePdlItem } from 'src/logic-functions/utils/parse-pdl-item';
+import { runWithPdlApiKeyFailover } from 'src/logic-functions/utils/run-with-pdl-api-key-failover';
 import { type PdlEnrichResult } from 'src/types/pdl-enrich-result';
 import { isDefined } from 'src/utils/is-defined';
 
-export const fetchPdlEnrich = async <TData>({
-  path,
-  method,
-  body,
-  requestedMinLikelihood,
-}: {
+type FetchPdlEnrichParams = {
   path: string;
   method: 'GET' | 'POST';
   body?: string;
   requestedMinLikelihood?: number;
-}): Promise<PdlEnrichResult<TData>> => {
-  const apiKey = getPdlApiKey();
+};
 
+export const fetchPdlEnrich = <TData>(
+  params: FetchPdlEnrichParams,
+): Promise<PdlEnrichResult<TData>> =>
+  runWithPdlApiKeyFailover((apiKey) =>
+    fetchPdlEnrichWithApiKey<TData>({ ...params, apiKey }),
+  );
+
+const fetchPdlEnrichWithApiKey = async <TData>({
+  path,
+  method,
+  body,
+  requestedMinLikelihood,
+  apiKey,
+}: FetchPdlEnrichParams & { apiKey: string }): Promise<{
+  httpStatus: number;
+  result: PdlEnrichResult<TData>;
+}> => {
   let response: Response;
   try {
     response = await fetch(`${PDL_BASE_URL}${path}`, {
@@ -33,9 +44,12 @@ export const fetchPdlEnrich = async <TData>({
     const message = error instanceof Error ? error.message : String(error);
 
     return {
-      outcome: 'error',
       httpStatus: 0,
-      message: `PDL request failed: ${message}`,
+      result: {
+        outcome: 'error',
+        httpStatus: 0,
+        message: `PDL request failed: ${message}`,
+      },
     };
   }
 
@@ -44,9 +58,12 @@ export const fetchPdlEnrich = async <TData>({
     json = await response.json();
   } catch {
     return {
-      outcome: 'error',
       httpStatus: response.status,
-      message: `PDL returned a non-JSON response (HTTP ${response.status}).`,
+      result: {
+        outcome: 'error',
+        httpStatus: response.status,
+        message: `PDL returned a non-JSON response (HTTP ${response.status}).`,
+      },
     };
   }
 
@@ -55,8 +72,11 @@ export const fetchPdlEnrich = async <TData>({
     ? responseItem
     : { ...responseItem, status: response.status };
 
-  return parsePdlItem<TData>({
-    item: responseItemWithStatus,
-    requestedMinLikelihood,
-  });
+  return {
+    httpStatus: response.status,
+    result: parsePdlItem<TData>({
+      item: responseItemWithStatus,
+      requestedMinLikelihood,
+    }),
+  };
 };

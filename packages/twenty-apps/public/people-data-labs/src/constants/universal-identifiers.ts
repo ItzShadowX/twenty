@@ -11,6 +11,19 @@ export const PDL_APPLICATION_VARIABLE_UNIVERSAL_IDENTIFIERS = {
   companyMinLikelihood: '8301c260-5028-42f5-8f10-8b74d5d4d134',
   personWeakIdentifierMinLikelihood: '4160c7ad-fc3f-405d-87ed-7950292fbe22',
   companyWeakIdentifierMinLikelihood: '1f608910-8ab1-4546-b27f-44507eb3d6f8',
+  apiKeyOrder: 'afa4eb63-1bbd-47bb-9828-c0929698fd18',
+  apiKeySlots: [
+    '00e6c096-b8bf-4350-85c1-b4105d04a474',
+    '0a069183-6e1b-4e7c-8569-b1764a71a59b',
+    'd03e002c-1d8d-4624-a952-76e79c1e2084',
+    'b52612e0-8aed-4fff-a053-abce9b5b9d2a',
+    '15caa7d1-f106-453f-a25e-d9fc2fbe8524',
+  ],
+} as const;
+
+export const PDL_SETTINGS_UNIVERSAL_IDENTIFIERS = {
+  frontComponent: '81239cff-6e80-43a1-b939-4eebb5ea6279',
+  settingsMenuItem: '628645f3-793f-4327-8003-7b7db9b0156c',
 } as const;
 
 export const PDL_LOGIC_FUNCTION_CONSTANTS = {

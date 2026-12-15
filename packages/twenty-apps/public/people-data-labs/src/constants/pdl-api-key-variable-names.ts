@@ -1,0 +1,9 @@
+export const PDL_API_KEY_ORDER_VARIABLE_NAME = 'PDL_API_KEY_ORDER';
+
+export const PDL_API_KEY_SLOT_VARIABLE_NAMES = [
+  'PDL_API_KEY_1',
+  'PDL_API_KEY_2',
+  'PDL_API_KEY_3',
+  'PDL_API_KEY_4',
+  'PDL_API_KEY_5',
+] as const;

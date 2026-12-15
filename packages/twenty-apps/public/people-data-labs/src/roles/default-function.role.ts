@@ -37,5 +37,8 @@ export default defineApplicationRole({
     },
   ],
   fieldPermissions: [],
-  permissionFlagUniversalIdentifiers: [SystemPermissionFlag.WORKFLOWS],
+  permissionFlagUniversalIdentifiers: [
+    SystemPermissionFlag.WORKFLOWS,
+    SystemPermissionFlag.WORKSPACE_APPS,
+  ],
 });
