@@ -15,7 +15,7 @@ Turns company websites into CRM data, powered by Firecrawl Cloud or a self-hoste
 - **Company → Firecrawl tab**: profile, signals, monitoring, people and lookalikes, recent runs.
 - **Companies → select records**: **Enrich with Firecrawl**, **Watch with Firecrawl** and **Stop watching with Firecrawl** act on many companies at once. Work is queued and runs in the background.
 - **Web Signals** in the navigation, plus the **Tracked Pages** object.
-- **Settings → Firecrawl**: Connection and Automation.
+- **Settings → Firecrawl → Settings**: connection and automation.
 
 ## AI tools and workflow actions
 
@@ -23,7 +23,7 @@ Turns company websites into CRM data, powered by Firecrawl Cloud or a self-hoste
 
 ## Configuration
 
-Set the connection under **Settings → Firecrawl → Connection**:
+Set the connection under **Settings → Firecrawl → Settings**:
 
 - **Firecrawl Cloud** (default): keep the API URL at `https://api.firecrawl.dev` and add your API key.
 - **Self-hosted**: set the API URL to your instance, for example `http://firecrawl:3002` on the same Docker network. The API key is optional.

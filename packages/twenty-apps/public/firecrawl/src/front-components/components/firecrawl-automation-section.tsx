@@ -1,6 +1,3 @@
-import 'twenty-ui/style.css';
-
-import styled from '@emotion/styled';
 import { isNonEmptyString } from '@sniptt/guards';
 import { useState } from 'react';
 import {
@@ -16,24 +13,10 @@ import {
   IconUser,
 } from 'twenty-ui/icon';
 import { Card } from 'twenty-ui/primitives/surfaces';
-import { themeCssVariables } from 'twenty-ui/theme';
 
 import { FIRECRAWL_VARIABLE_NAMES } from 'src/constants/universal-identifiers';
-import { FrontComponentThemeProvider } from 'src/front-components/components/front-component-theme-provider';
 import { SettingsOptionCardContentSwitch } from 'src/front-components/components/settings-option-card-content-switch';
 import { saveApplicationVariables } from 'src/front-components/utils/save-application-variables.util';
-
-const StyledContainer = styled.div`
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  gap: ${() => themeCssVariables.spacing[8]};
-  width: 100%;
-
-  button svg {
-    pointer-events: none;
-  }
-`;
 
 type ToggleKey =
   | 'autoEnrichOnCreate'
@@ -60,7 +43,7 @@ const readToggle = (key: ToggleKey): boolean => {
     : TOGGLE_DEFAULTS[key];
 };
 
-export const FirecrawlAutomationSettings = () => {
+export const FirecrawlAutomationSection = () => {
   const [toggles, setToggles] = useState<Record<ToggleKey, boolean>>(() => ({
     autoEnrichOnCreate: readToggle('autoEnrichOnCreate'),
     discoverPeople: readToggle('discoverPeople'),
@@ -127,28 +110,24 @@ export const FirecrawlAutomationSettings = () => {
   ];
 
   return (
-    <FrontComponentThemeProvider>
-      <StyledContainer>
-        <Section.Root>
-          <Section.Header
-            title="Automation"
-            description="What Firecrawl does on its own. Enriched profiles refresh every 90 days."
+    <Section.Root>
+      <Section.Header
+        title="Automation"
+        description="What Firecrawl does on its own. Enriched profiles refresh every 90 days."
+      />
+      <Card.Root fullWidth>
+        {toggleRows.map((row, index) => (
+          <SettingsOptionCardContentSwitch
+            key={row.key}
+            Icon={row.Icon}
+            title={row.title}
+            description={row.description}
+            checked={toggles[row.key]}
+            divider={index < toggleRows.length - 1}
+            onChange={(checked) => void handleToggle(row.key, checked)}
           />
-          <Card.Root fullWidth>
-            {toggleRows.map((row, index) => (
-              <SettingsOptionCardContentSwitch
-                key={row.key}
-                Icon={row.Icon}
-                title={row.title}
-                description={row.description}
-                checked={toggles[row.key]}
-                divider={index < toggleRows.length - 1}
-                onChange={(checked) => void handleToggle(row.key, checked)}
-              />
-            ))}
-          </Card.Root>
-        </Section.Root>
-      </StyledContainer>
-    </FrontComponentThemeProvider>
+        ))}
+      </Card.Root>
+    </Section.Root>
   );
 };

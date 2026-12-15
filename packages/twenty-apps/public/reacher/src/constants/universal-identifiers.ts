@@ -66,7 +66,6 @@ export const LOGIC_FUNCTION_IDS = {
   verifyEmailTool: '67ed03e2-4b9a-48de-996c-7168b0c1da13',
   reverifySweep: 'ff29975c-b019-4e38-9c29-51cae8fdae09',
   customObjectSweep: '45a94695-7ae0-4116-b339-ecd567b08958',
-  healthCheck: '92041b2e-b1fa-47e1-9f88-4f3e55b5721e',
   uninstall: '8a36bc2d-1e83-4635-82d8-f4e031270bdd',
 } as const;
 

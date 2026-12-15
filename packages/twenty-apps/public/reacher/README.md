@@ -10,14 +10,14 @@ Results are informational. The app never edits, merges, deletes or unsubscribes 
 - **"Emails needing attention" view** on People: Risky, Invalid and Error records, oldest checks first.
 - **"Verify email" command** on selected records of objects that have the verification fields (up to 1000 at a time). Manual checks always call Reacher again.
 - **AI tool and workflow action** "Reacher: Verify email", for a single address or a record.
-- **Settings > Reacher > Connection**: Reacher URL and secret, a connection test, and a switch per object with an email field.
+- **Settings > Reacher > Settings**: Reacher URL and secret, a connection test, and a switch per object with an email field.
 - **Health check** against `GET /version`.
 
 Statuses `Pending` and `Error` are app states: queued, or Reacher could not be reached. Records in Error are retried after a day.
 
 ## Configuration
 
-Set these under Settings > Applications > Reacher. The URL and secret can also be set from the Connection page.
+Set these under Settings > Applications > Reacher. The URL and secret can also be set from the Settings page.
 
 | Variable | Default | Notes |
 | --- | --- | --- |

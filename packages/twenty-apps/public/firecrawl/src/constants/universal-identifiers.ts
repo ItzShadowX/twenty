@@ -591,8 +591,6 @@ export const UI_IDS = {
   webScrapeContentTab: '1f072235-7a95-409b-a773-17556c1ef599',
   webScrapeContentWidget: '4236d904-a252-46d3-86b6-be70b0af2f9a',
   firecrawlResearchSkill: '1556ec57-fc0f-4534-ae65-f026fa6d80ab',
-  automationFrontComponent: '92a14f72-3572-4b8d-af96-19feaa2888c2',
-  automationSettingsMenuItem: 'a0bdc2b0-323a-41b2-bd09-4a4d91568c5e',
   findCompaniesFrontComponent: '53e467bd-dd09-4500-a675-273be32c3c2d',
   findCompaniesCommandMenuItem: '4e9247c9-757c-4664-9bfe-386f07a047da',
 } as const;
