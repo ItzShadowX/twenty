@@ -1,5 +1,7 @@
 import { isObject } from '@sniptt/guards';
-import { CoreApiClient, type CoreSchema } from 'twenty-client-sdk/core';
+import { CoreApiClient } from 'twenty-client-sdk/core';
+
+type CompanyEdge = { node: { id: string } };
 
 export type CompanySelectionFilter = Record<string, unknown>;
 
@@ -41,7 +43,7 @@ export const countCompanies = async (
   const { companies } = await new CoreApiClient().query({
     companies: {
       __args: {
-        filter: filter as CoreSchema.CompanyFilterInput,
+        filter: filter as never,
         first: 1,
       },
       totalCount: true,
@@ -58,7 +60,7 @@ export const listCompanyIdsPage = async (
   const { companies } = await new CoreApiClient().query({
     companies: {
       __args: {
-        filter: filter as CoreSchema.CompanyFilterInput,
+        filter: filter as never,
         first: PAGE_SIZE,
         ...(after ? { after } : {}),
       },
@@ -68,7 +70,7 @@ export const listCompanyIdsPage = async (
   });
 
   return {
-    companyIds: (companies?.edges ?? []).map((edge) => edge.node.id),
+    companyIds: (companies?.edges ?? []).map((edge: CompanyEdge) => edge.node.id),
     nextCursor:
       companies?.pageInfo.hasNextPage && companies.pageInfo.endCursor
         ? companies.pageInfo.endCursor
