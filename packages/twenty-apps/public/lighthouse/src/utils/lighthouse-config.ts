@@ -1,0 +1,88 @@
+import { isNonEmptyString } from '@sniptt/guards';
+
+import { LIGHTHOUSE_VARIABLE_NAMES } from 'src/constants/universal-identifiers';
+import { type LighthouseConfig } from 'src/types/lighthouse.types';
+
+export const PAGESPEED_API_URL =
+  'https://www.googleapis.com/pagespeedonline/v5/runPagespeed';
+
+export const DEFAULT_LIGHTHOUSE_CONFIG: LighthouseConfig = {
+  apiUrl: PAGESPEED_API_URL,
+  strategy: 'MOBILE',
+  auditsPerMinute: 6,
+  autoAudit: false,
+  refreshAfterDays: 30,
+};
+
+const MAX_AUDITS_PER_MINUTE = 240;
+const MAX_REFRESH_AFTER_DAYS = 365;
+
+type Environment = Record<string, string | undefined>;
+
+const readInteger = (
+  rawValue: string | undefined,
+  { fallback, min, max }: { fallback: number; min: number; max: number },
+): number => {
+  const parsed = Number(rawValue);
+
+  if (!isNonEmptyString(rawValue?.trim()) || !Number.isFinite(parsed)) {
+    return fallback;
+  }
+
+  return Math.min(Math.max(Math.round(parsed), min), max);
+};
+
+const readBoolean = (rawValue: string | undefined, fallback: boolean) =>
+  isNonEmptyString(rawValue?.trim())
+    ? ['true', '1', 'yes'].includes(rawValue.trim().toLowerCase())
+    : fallback;
+
+export const normalizeApiUrl = (rawUrl: string | undefined): string => {
+  const trimmed = (rawUrl ?? '').trim().replace(/\/+$/, '');
+
+  return isNonEmptyString(trimmed) ? trimmed : PAGESPEED_API_URL;
+};
+
+export const isPageSpeedApiUrl = (apiUrl: string): boolean => {
+  try {
+    return new URL(apiUrl).hostname === new URL(PAGESPEED_API_URL).hostname;
+  } catch {
+    return false;
+  }
+};
+
+export const getLighthouseConfig = (
+  environment: Environment = process.env,
+): LighthouseConfig => {
+  const apiKey = environment[LIGHTHOUSE_VARIABLE_NAMES.apiKey]?.trim();
+
+  return {
+    apiUrl: normalizeApiUrl(environment[LIGHTHOUSE_VARIABLE_NAMES.apiUrl]),
+    apiKey: isNonEmptyString(apiKey) ? apiKey : undefined,
+    strategy:
+      environment[LIGHTHOUSE_VARIABLE_NAMES.strategy]?.trim().toUpperCase() ===
+      'DESKTOP'
+        ? 'DESKTOP'
+        : 'MOBILE',
+    auditsPerMinute: readInteger(
+      environment[LIGHTHOUSE_VARIABLE_NAMES.auditsPerMinute],
+      {
+        fallback: DEFAULT_LIGHTHOUSE_CONFIG.auditsPerMinute,
+        min: 1,
+        max: MAX_AUDITS_PER_MINUTE,
+      },
+    ),
+    autoAudit: readBoolean(
+      environment[LIGHTHOUSE_VARIABLE_NAMES.autoAudit],
+      DEFAULT_LIGHTHOUSE_CONFIG.autoAudit,
+    ),
+    refreshAfterDays: readInteger(
+      environment[LIGHTHOUSE_VARIABLE_NAMES.refreshAfterDays],
+      {
+        fallback: DEFAULT_LIGHTHOUSE_CONFIG.refreshAfterDays,
+        min: 0,
+        max: MAX_REFRESH_AFTER_DAYS,
+      },
+    ),
+  };
+};

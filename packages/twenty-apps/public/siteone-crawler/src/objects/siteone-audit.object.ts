@@ -1,0 +1,208 @@
+import { defineObject, FieldType, NumberDataType } from 'twenty-sdk/define';
+
+import { AUDIT_STATUS_OPTIONS } from 'src/constants/select-options';
+import {
+  AUDIT_FIELD_IDS,
+  AUDIT_OBJECT_ID,
+} from 'src/constants/universal-identifiers';
+
+const scoreField = (
+  universalIdentifier: string,
+  name: string,
+  label: string,
+) => ({
+  universalIdentifier,
+  type: FieldType.NUMBER as const,
+  name,
+  label,
+  description: `SiteOne ${label.toLowerCase()} score (0-10).`,
+  icon: 'IconGauge',
+  universalSettings: { dataType: NumberDataType.FLOAT, decimals: 1 },
+});
+
+const countField = (
+  universalIdentifier: string,
+  name: string,
+  label: string,
+  description: string,
+  icon: string,
+) => ({
+  universalIdentifier,
+  type: FieldType.NUMBER as const,
+  name,
+  label,
+  description,
+  icon,
+  universalSettings: { dataType: NumberDataType.INT, decimals: 0 },
+});
+
+export default defineObject({
+  universalIdentifier: AUDIT_OBJECT_ID,
+  nameSingular: 'siteoneAudit',
+  namePlural: 'siteoneAudits',
+  labelSingular: 'SiteOne Audit',
+  labelPlural: 'SiteOne Audits',
+  description:
+    'SiteOne Crawler results for a company website: quality scores, broken links, SEO gaps, fixes and outreach talking points.',
+  icon: 'IconSitemap',
+  labelIdentifierFieldMetadataUniversalIdentifier: AUDIT_FIELD_IDS.name,
+  fields: [
+    {
+      universalIdentifier: AUDIT_FIELD_IDS.name,
+      type: FieldType.TEXT,
+      name: 'name',
+      label: 'Name',
+      description: 'Website that was crawled.',
+      icon: 'IconAbc',
+    },
+    {
+      universalIdentifier: AUDIT_FIELD_IDS.url,
+      type: FieldType.TEXT,
+      name: 'url',
+      label: 'URL',
+      description: 'Start URL of the crawl.',
+      icon: 'IconLink',
+    },
+    {
+      universalIdentifier: AUDIT_FIELD_IDS.status,
+      type: FieldType.SELECT,
+      name: 'status',
+      label: 'Status',
+      description: 'State of the crawl.',
+      icon: 'IconProgress',
+      defaultValue: "'RUNNING'",
+      options: [...AUDIT_STATUS_OPTIONS],
+    },
+    {
+      universalIdentifier: AUDIT_FIELD_IDS.crawlId,
+      type: FieldType.TEXT,
+      name: 'crawlId',
+      label: 'Crawl ID',
+      description: 'ID of the crawl on the SiteOne service.',
+      icon: 'IconHash',
+    },
+    scoreField(AUDIT_FIELD_IDS.qualityScore, 'qualityScore', 'Quality'),
+    scoreField(
+      AUDIT_FIELD_IDS.performanceScore,
+      'performanceScore',
+      'Performance',
+    ),
+    scoreField(AUDIT_FIELD_IDS.seoScore, 'seoScore', 'SEO'),
+    scoreField(AUDIT_FIELD_IDS.securityScore, 'securityScore', 'Security'),
+    scoreField(
+      AUDIT_FIELD_IDS.accessibilityScore,
+      'accessibilityScore',
+      'Accessibility',
+    ),
+    scoreField(
+      AUDIT_FIELD_IDS.bestPracticesScore,
+      'bestPracticesScore',
+      'Best practices',
+    ),
+    countField(
+      AUDIT_FIELD_IDS.pagesCrawled,
+      'pagesCrawled',
+      'Pages',
+      'HTML pages visited.',
+      'IconFiles',
+    ),
+    countField(
+      AUDIT_FIELD_IDS.urlsCrawled,
+      'urlsCrawled',
+      'URLs',
+      'All URLs visited, including assets.',
+      'IconLink',
+    ),
+    countField(
+      AUDIT_FIELD_IDS.brokenLinks,
+      'brokenLinks',
+      'Broken links',
+      'URLs that answered 4xx.',
+      'IconUnlink',
+    ),
+    countField(
+      AUDIT_FIELD_IDS.redirects,
+      'redirects',
+      'Redirects',
+      'URLs that redirect.',
+      'IconArrowForward',
+    ),
+    countField(
+      AUDIT_FIELD_IDS.serverErrors,
+      'serverErrors',
+      'Server errors',
+      'URLs that answered 5xx.',
+      'IconServer',
+    ),
+    countField(
+      AUDIT_FIELD_IDS.criticalIssues,
+      'criticalIssues',
+      'Critical issues',
+      'Critical findings in the crawl summary.',
+      'IconAlertOctagon',
+    ),
+    countField(
+      AUDIT_FIELD_IDS.warnings,
+      'warnings',
+      'Warnings',
+      'Warnings in the crawl summary.',
+      'IconAlertTriangle',
+    ),
+    countField(
+      AUDIT_FIELD_IDS.averageResponseMs,
+      'averageResponseMs',
+      'Avg response (ms)',
+      'Average response time of the crawled URLs.',
+      'IconClock',
+    ),
+    {
+      universalIdentifier: AUDIT_FIELD_IDS.insights,
+      type: FieldType.TEXT,
+      name: 'insights',
+      label: 'Talking points',
+      description: 'Outreach-ready findings from the crawl.',
+      icon: 'IconBulb',
+    },
+    {
+      universalIdentifier: AUDIT_FIELD_IDS.findings,
+      type: FieldType.RAW_JSON,
+      name: 'findings',
+      label: 'Findings',
+      description:
+        'Fixes, issues, broken links, SEO gaps, slow pages and security headers from the crawl.',
+      icon: 'IconListDetails',
+    },
+    {
+      universalIdentifier: AUDIT_FIELD_IDS.errorMessage,
+      type: FieldType.TEXT,
+      name: 'errorMessage',
+      label: 'Error',
+      description: 'Why the crawl failed.',
+      icon: 'IconAlertTriangle',
+    },
+    {
+      universalIdentifier: AUDIT_FIELD_IDS.crawlerVersion,
+      type: FieldType.TEXT,
+      name: 'crawlerVersion',
+      label: 'Crawler version',
+      description: 'SiteOne Crawler version that produced the report.',
+      icon: 'IconTag',
+    },
+    {
+      universalIdentifier: AUDIT_FIELD_IDS.startedAt,
+      type: FieldType.DATE_TIME,
+      name: 'startedAt',
+      label: 'Started',
+      description: 'When the crawl was started.',
+      icon: 'IconCalendarEvent',
+    },
+    {
+      universalIdentifier: AUDIT_FIELD_IDS.completedAt,
+      type: FieldType.DATE_TIME,
+      name: 'completedAt',
+      label: 'Completed',
+      description: 'When the crawl finished.',
+      icon: 'IconCalendarEvent',
+    },
+  ],
+});

@@ -1,0 +1,204 @@
+import { enqueueJobs } from 'twenty-sdk/logic-function';
+
+import {
+  failAudit,
+  pollCompanyAudit,
+  startCompanyAudit,
+} from 'src/audit/audit-company';
+import { LOGIC_FUNCTION_IDS } from 'src/constants/universal-identifiers';
+import {
+  type CompanySelectionFilter,
+  listCompanyIdsPage,
+} from 'src/utils/company-selection';
+import { updateCompanies, updateCompany } from 'src/utils/crm-client';
+import { createSiteOneClient } from 'src/utils/siteone-client';
+import { getSiteOneConfig } from 'src/utils/siteone-config';
+
+export type AuditJobPayload =
+  | { action: 'start'; companyId: string; attempt?: number }
+  | {
+      action: 'poll';
+      companyId: string;
+      auditId: string;
+      crawlId: string;
+      attempt: number;
+    }
+  | { action: 'audit-page'; filter: CompanySelectionFilter; after?: string };
+
+const MAX_JOBS_PER_CALL = 200;
+const PAGE_JOB_RETRY_LIMIT = 2;
+const FIRST_POLL_DELAY_MS = 30_000;
+const POLL_DELAY_MS = 60_000;
+// The service caps a crawl at 20 minutes, but crawls can wait in its queue first.
+const MAX_POLL_ATTEMPTS = 180;
+const BUSY_RETRY_DELAY_MS = 10 * 60_000;
+const MAX_START_ATTEMPTS = 12;
+
+const chunk = <TItem>(items: TItem[], size: number): TItem[][] =>
+  Array.from({ length: Math.ceil(items.length / size) }, (_, index) =>
+    items.slice(index * size, index * size + size),
+  );
+
+const enqueueOne = (payload: AuditJobPayload, delayMs?: number) =>
+  enqueueJobs({
+    logicFunctionUniversalIdentifier: LOGIC_FUNCTION_IDS.processJob,
+    jobs: [{ payload }],
+    delayMs,
+  });
+
+export const queueCompanyAudits = async (
+  companyIds: string[],
+): Promise<number> => {
+  const uniqueCompanyIds = [...new Set(companyIds)];
+  const { crawlsPerMinute } = getSiteOneConfig();
+
+  for (const companyIdsChunk of chunk(uniqueCompanyIds, MAX_JOBS_PER_CALL)) {
+    // Mark first: a job that starts right away must not be overwritten by QUEUED.
+    await updateCompanies(companyIdsChunk, {
+      siteoneStatus: 'QUEUED',
+      siteoneError: null,
+    });
+
+    await enqueueJobs({
+      logicFunctionUniversalIdentifier: LOGIC_FUNCTION_IDS.processJob,
+      jobs: companyIdsChunk.map((companyId) => ({
+        payload: { action: 'start', companyId },
+      })),
+      limiter: { max: crawlsPerMinute, durationMs: 60_000 },
+    });
+  }
+
+  return uniqueCompanyIds.length;
+};
+
+export const queueAuditPage = async (
+  filter: CompanySelectionFilter,
+  after?: string,
+): Promise<void> => {
+  await enqueueJobs({
+    logicFunctionUniversalIdentifier: LOGIC_FUNCTION_IDS.processJob,
+    jobs: [{ payload: { action: 'audit-page', filter, after } }],
+    retryLimit: PAGE_JOB_RETRY_LIMIT,
+  });
+};
+
+export const processStartJob = async ({
+  companyId,
+  attempt = 1,
+}: {
+  companyId: string;
+  attempt?: number;
+}) => {
+  const config = getSiteOneConfig();
+  const outcome = await startCompanyAudit({
+    companyId,
+    config,
+    client: createSiteOneClient(config),
+  });
+
+  switch (outcome.kind) {
+    case 'started':
+      await enqueueOne(
+        {
+          action: 'poll',
+          companyId,
+          auditId: outcome.auditId,
+          crawlId: outcome.crawlId,
+          attempt: 1,
+        },
+        FIRST_POLL_DELAY_MS,
+      );
+
+      return { outcome: 'crawl-started', crawlId: outcome.crawlId };
+    case 'busy':
+      if (attempt >= MAX_START_ATTEMPTS) {
+        await updateCompany(companyId, {
+          siteoneStatus: 'FAILED',
+          siteoneError: outcome.message,
+        });
+
+        return { outcome: 'start-failed', message: outcome.message };
+      }
+
+      await enqueueOne(
+        { action: 'start', companyId, attempt: attempt + 1 },
+        BUSY_RETRY_DELAY_MS,
+      );
+
+      return { outcome: 'service-busy', attempt };
+    case 'failed':
+      return { outcome: 'start-failed', message: outcome.message };
+  }
+};
+
+export const processPollJob = async ({
+  companyId,
+  auditId,
+  crawlId,
+  attempt,
+}: {
+  companyId: string;
+  auditId: string;
+  crawlId: string;
+  attempt: number;
+}) => {
+  const client = createSiteOneClient(getSiteOneConfig());
+  const outcome = await pollCompanyAudit({
+    companyId,
+    auditId,
+    crawlId,
+    client,
+  });
+
+  if (outcome.kind !== 'pending') {
+    return {
+      outcome:
+        outcome.kind === 'completed' ? 'crawl-completed' : 'crawl-failed',
+      ...(outcome.kind === 'failed' ? { message: outcome.message } : {}),
+    };
+  }
+
+  if (attempt >= MAX_POLL_ATTEMPTS) {
+    const message = 'The crawl did not finish in time. Run the audit again.';
+
+    await client.deleteCrawl(crawlId).catch(() => undefined);
+    await failAudit({ companyId, auditId, message });
+
+    return { outcome: 'crawl-timed-out' };
+  }
+
+  await enqueueOne(
+    { action: 'poll', companyId, auditId, crawlId, attempt: attempt + 1 },
+    POLL_DELAY_MS,
+  );
+
+  return { outcome: 'crawl-pending', status: outcome.status, attempt };
+};
+
+// One page per run. Only listing and queueing the next page may throw, so a retry never queues the next page twice.
+export const processAuditPage = async ({
+  filter,
+  after,
+}: {
+  filter: CompanySelectionFilter;
+  after?: string;
+}) => {
+  const { companyIds, nextCursor } = await listCompanyIdsPage(filter, after);
+
+  if (nextCursor) {
+    await queueAuditPage(filter, nextCursor);
+  }
+
+  try {
+    const queued = await queueCompanyAudits(companyIds);
+
+    return { outcome: 'audit-page-queued', queued, nextCursor };
+  } catch (error) {
+    console.error(
+      `SiteOne: could not queue a page of ${companyIds.length} companies`,
+      error,
+    );
+
+    return { outcome: 'audit-page-failed', queued: 0, nextCursor };
+  }
+};

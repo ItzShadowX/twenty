@@ -1,0 +1,19 @@
+{
+  "name": "twenty-lighthouse-runner",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Self-hosted Lighthouse runner with a PageSpeed Insights compatible endpoint, for the Twenty Lighthouse app.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.19"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "chrome-launcher": "1.2.3",
+    "lighthouse": "13.6.0"
+  }
+}
