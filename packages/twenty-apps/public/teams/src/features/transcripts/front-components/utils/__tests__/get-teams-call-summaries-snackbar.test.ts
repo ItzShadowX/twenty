@@ -65,10 +65,10 @@ describe('getTeamsCallSummariesSnackbar', () => {
       variant: 'error',
     });
     expect(
-      getTeamsCallSummariesSnackbar({ outcome: 'too-many-call-recordings' }),
+      getTeamsCallSummariesSnackbar({ outcome: 'queued', count: 300 }),
     ).toEqual({
-      message: 'Select up to 20 calls at a time.',
-      variant: 'error',
+      message: 'Generating call summaries in the background.',
+      variant: 'success',
     });
     expect(
       getTeamsCallSummariesSnackbar(buildProcessedResult({ unavailable: 1 })),

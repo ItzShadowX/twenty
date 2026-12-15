@@ -1,6 +1,5 @@
 import {
   defineCommandMenuItem,
-  isSelectAll,
   objectMetadataItem,
   someEquals,
 } from 'twenty-sdk/define';
@@ -16,12 +15,10 @@ export default defineCommandMenuItem({
   shortLabel: 'Verify email',
   isPinned: false,
   availabilityType: 'RECORD_SELECTION',
-  conditionalAvailabilityExpression:
-    !isSelectAll &&
-    someEquals(
-      objectMetadataItem.readableFields,
-      'name',
-      'reacherStatus',
-    ),
+  conditionalAvailabilityExpression: someEquals(
+    objectMetadataItem.readableFields,
+    'name',
+    'reacherStatus',
+  ),
   frontComponentUniversalIdentifier: UI_IDS.verifyCommandFrontComponent,
 });

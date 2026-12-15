@@ -61,6 +61,7 @@ export const LOGIC_FUNCTION_IDS = {
   onPersonEmailUpdated: 'c4aecea8-fd69-40de-8448-a9408387a1c1',
   verifyRecordEmail: 'ee0e8d17-5505-4f1b-a6d5-3f864bce2ff8',
   verifyRecordsRoute: 'b3e4750a-8641-4af2-a418-28030e9009f1',
+  verifySelectionPage: 'e8102318-01e8-4525-9f07-31273d74549f',
   settingsRoute: 'ff0d893b-6b52-4532-b1ef-64d9c9ef020e',
   verifyEmailTool: '67ed03e2-4b9a-48de-996c-7168b0c1da13',
   reverifySweep: 'ff29975c-b019-4e38-9c29-51cae8fdae09',

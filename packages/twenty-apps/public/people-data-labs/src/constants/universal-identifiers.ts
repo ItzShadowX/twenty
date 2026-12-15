@@ -19,6 +19,7 @@ export const PDL_LOGIC_FUNCTION_CONSTANTS = {
   enrichCompanies: { universalIdentifier:'c769fb49-d495-469f-a58f-1a69ab90ec24', path: '/people-data-labs/enrich-companies' },
   enrichCompany: { universalIdentifier:'560bbfd9-1107-4f7f-8398-ea835e7e5bbe', path: '/people-data-labs/enrich-company' },
   enrichIp: { universalIdentifier: 'a52d9787-9190-48bd-8112-c9561fe728c7', path: '/people-data-labs/enrich-ip' },
+  enrichSelectionPage: { universalIdentifier: '699a3be0-73b3-41ed-a778-dd0ffc66b833' },
 } as const;
 
 export const PDL_SKILL_UNIVERSAL_IDENTIFIERS = {

@@ -17,8 +17,9 @@ type TeamsSummarizeCallRecordingResult =
 
 export const teamsSummarizeCallRecordingHandler = async (payload: {
   callRecordingId?: unknown;
+  shouldRegenerateExistingSummary?: unknown;
 }): Promise<TeamsSummarizeCallRecordingResult> => {
-  const { callRecordingId } = payload;
+  const { callRecordingId, shouldRegenerateExistingSummary } = payload;
 
   if (!isNonEmptyString(callRecordingId)) {
     return { success: false, error: 'Invalid Teams transcript summary job' };
@@ -30,6 +31,7 @@ export const teamsSummarizeCallRecordingHandler = async (payload: {
     outcome: await summarizeTeamsCallRecordingOrThrow({
       coreApiClient: new CoreApiClient({ runAs: 'application' }),
       callRecordingId,
+      shouldRegenerateExistingSummary: shouldRegenerateExistingSummary === true,
     }),
   };
 };

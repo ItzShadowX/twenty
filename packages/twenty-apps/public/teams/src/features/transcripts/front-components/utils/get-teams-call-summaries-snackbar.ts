@@ -1,6 +1,5 @@
 import { t } from 'twenty-sdk/front-component';
 
-import { TEAMS_GENERATE_CALL_SUMMARIES_MAX_CALL_RECORDINGS } from 'src/features/transcripts/logic-functions/constants/teams-generate-call-summaries-max-call-recordings';
 import { type TeamsGenerateCallSummariesResult } from 'src/features/transcripts/logic-functions/types/teams-generate-call-summaries-result.type';
 
 export const getTeamsCallSummariesSnackbar = (
@@ -13,13 +12,10 @@ export const getTeamsCallSummariesSnackbar = (
     };
   }
 
-  if (result.outcome === 'too-many-call-recordings') {
+  if (result.outcome === 'queued' || result.outcome === 'counted') {
     return {
-      message: t('Select up to {maxCallRecordingCount} calls at a time.', {
-        maxCallRecordingCount:
-          TEAMS_GENERATE_CALL_SUMMARIES_MAX_CALL_RECORDINGS,
-      }),
-      variant: 'error',
+      message: t('Generating call summaries in the background.'),
+      variant: 'success',
     };
   }
 

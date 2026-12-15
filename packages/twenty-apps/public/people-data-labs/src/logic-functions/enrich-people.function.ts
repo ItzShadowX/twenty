@@ -4,11 +4,11 @@ import { PDL_PERSON_REQUIRED_FIELD_VALUES } from 'src/constants/pdl-person-requi
 import { UPDATE_FIELDS_OPTION_VALUES } from 'src/constants/update-fields-option-values';
 import { PDL_LOGIC_FUNCTION_CONSTANTS } from 'src/constants/universal-identifiers';
 import { enrichPeopleCore } from 'src/logic-functions/handlers/enrich-people';
-import { type EnrichInput, toBulkEnrichInput } from 'src/logic-functions/utils/to-bulk-enrich-input';
+import { runBulkEnrich } from 'src/logic-functions/handlers/run-bulk-enrich';
+import { type EnrichInput } from 'src/logic-functions/utils/to-bulk-enrich-input';
 
-const handler = (input: EnrichInput) => {
-  return enrichPeopleCore({ input: toBulkEnrichInput(input) });
-};
+const handler = (input: EnrichInput) =>
+  runBulkEnrich({ input, objectName: 'person', enrichCore: enrichPeopleCore });
 
 export default defineLogicFunction({
   universalIdentifier: PDL_LOGIC_FUNCTION_CONSTANTS.enrichPeople.universalIdentifier,

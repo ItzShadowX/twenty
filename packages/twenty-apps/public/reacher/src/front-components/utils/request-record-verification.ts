@@ -4,7 +4,17 @@ import { enqueueSnackbar } from 'twenty-sdk/front-component';
 
 import { ROUTE_PATHS } from 'src/constants/universal-identifiers';
 
-type VerifyRecordsResponse = { success: boolean; message?: string };
+type VerifyRecordsResponse = {
+  success: boolean;
+  message?: string;
+  count?: number;
+};
+
+type RecordSelection = {
+  objectNameSingular?: string;
+  recordIds: string[];
+  selectionFilter: unknown;
+};
 
 const readErrorMessage = (error: unknown): string | undefined => {
   if (error instanceof RestApiClientError) {
@@ -16,18 +26,38 @@ const readErrorMessage = (error: unknown): string | undefined => {
   return undefined;
 };
 
-export const requestRecordVerification = async ({
-  objectNameSingular,
-  recordIds,
-}: {
-  objectNameSingular?: string;
-  recordIds: string[];
-}): Promise<void> => {
+const postVerifyRecords = (
+  { objectNameSingular, recordIds, selectionFilter }: RecordSelection,
+  options: { countOnly?: boolean } = {},
+) =>
+  new RestApiClient().post<VerifyRecordsResponse>(
+    `/s${ROUTE_PATHS.verifyRecords}`,
+    {
+      objectNameSingular,
+      recordIds,
+      ...(recordIds.length === 0 ? { selectionFilter } : {}),
+      force: true,
+      ...options,
+    },
+  );
+
+export const countSelectedRecords = async (
+  selection: RecordSelection,
+): Promise<number | null> => {
   try {
-    const result = await new RestApiClient().post<VerifyRecordsResponse>(
-      `/s${ROUTE_PATHS.verifyRecords}`,
-      { objectNameSingular, recordIds, force: true },
+    return (
+      (await postVerifyRecords(selection, { countOnly: true })).count ?? null
     );
+  } catch {
+    return null;
+  }
+};
+
+export const requestRecordVerification = async (
+  selection: RecordSelection,
+): Promise<void> => {
+  try {
+    const result = await postVerifyRecords(selection);
 
     await enqueueSnackbar({
       message: result.message ?? 'Email verification queued.',

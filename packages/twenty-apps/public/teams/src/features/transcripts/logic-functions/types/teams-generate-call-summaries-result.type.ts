@@ -1,11 +1,8 @@
 export type TeamsGenerateCallSummariesResult =
   | {
-      outcome:
-        | 'disabled'
-        | 'nothing-selected'
-        | 'no-teams-call-recordings'
-        | 'too-many-call-recordings';
+      outcome: 'disabled' | 'nothing-selected' | 'no-teams-call-recordings';
     }
+  | { outcome: 'counted' | 'queued'; count: number }
   | {
       outcome: 'processed';
       summarizedCallRecordingIds: string[];

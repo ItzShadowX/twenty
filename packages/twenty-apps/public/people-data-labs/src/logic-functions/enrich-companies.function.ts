@@ -4,11 +4,11 @@ import { PDL_COMPANY_REQUIRED_FIELD_VALUES } from 'src/constants/pdl-company-req
 import { UPDATE_FIELDS_OPTION_VALUES } from 'src/constants/update-fields-option-values';
 import { PDL_LOGIC_FUNCTION_CONSTANTS } from 'src/constants/universal-identifiers';
 import { enrichCompaniesCore } from 'src/logic-functions/handlers/enrich-companies';
-import { type EnrichInput, toBulkEnrichInput } from 'src/logic-functions/utils/to-bulk-enrich-input';
+import { runBulkEnrich } from 'src/logic-functions/handlers/run-bulk-enrich';
+import { type EnrichInput } from 'src/logic-functions/utils/to-bulk-enrich-input';
 
-const handler = (input: EnrichInput) => {
-  return enrichCompaniesCore({ input: toBulkEnrichInput(input) });
-}
+const handler = (input: EnrichInput) =>
+  runBulkEnrich({ input, objectName: 'company', enrichCore: enrichCompaniesCore });
 
 export default defineLogicFunction({
   universalIdentifier: PDL_LOGIC_FUNCTION_CONSTANTS.enrichCompanies.universalIdentifier,
