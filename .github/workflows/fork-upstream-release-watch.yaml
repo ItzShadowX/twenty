@@ -19,7 +19,7 @@ defaults:
 
 jobs:
   watch:
-    if: github.repository == 'ItzShadowX/twenty'
+    if: github.repository == 'ShadowX-HQ/twenty'
     timeout-minutes: 10
     runs-on: ubuntu-latest
     steps:
@@ -56,7 +56,7 @@ jobs:
           fi
 
           BRANCH="sync/${TAG#twenty/}"
-          gh issue create --assignee "${{ github.repository_owner }}" --title "$TITLE" --body "$(cat <<EOF
+          gh issue create --assignee "ItzShadowX" --title "$TITLE" --body "$(cat <<EOF
           Upstream released \`$TAG\`. Sync it through a PR so the deploy rehearsal checks the upgrade first:
 
           \`\`\`bash

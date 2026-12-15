@@ -6,10 +6,10 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/ItzShadowX/twenty.git",
+    "url": "git+https://github.com/ShadowX-HQ/twenty.git",
     "directory": "packages/twenty-apps/public/people-data-labs"
   },
-  "homepage": "https://github.com/ItzShadowX/twenty/tree/main/packages/twenty-apps/public/people-data-labs#readme",
+  "homepage": "https://github.com/ShadowX-HQ/twenty/tree/main/packages/twenty-apps/public/people-data-labs#readme",
   "engines": {
     "node": "^26.5.1",
     "npm": "please-use-yarn",
