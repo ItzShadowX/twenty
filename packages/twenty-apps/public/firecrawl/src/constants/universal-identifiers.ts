@@ -543,29 +543,13 @@ export const TIMELINE_ACTIVITY_TYPE_IDS = {
 } as const;
 
 export const VIEW_AND_NAV_IDS = {
-  webScrapesView: 'e12e6990-8c68-4676-bc95-b1a33fe448dd',
-  viewFieldName: '626d8ffc-e57b-45b4-9ad7-724a4b397c2d',
-  viewFieldOperation: '4eb0232a-fa99-4416-85d9-41018a4fa5b0',
-  viewFieldStatus: 'ce9f9622-4b20-4d3c-9a9a-cf8ae0d7b6ed',
-  viewFieldUrl: '17628c7c-c10b-422e-8b9e-9bfc627844fc',
-  viewFieldCompany: 'c07545a7-a854-4ed0-8f89-e849f6c83c8e',
-  viewFieldPageCount: 'e98abf7e-db98-4e14-82e1-a86553963b01',
-  viewFieldScrapedAt: '52d99526-9332-4846-8e5a-19943b55daf2',
+  firecrawlProfilesView: '8abecb2b-d376-4a1a-b8c8-a1af763c7508',
+  firecrawlEnrichmentIssuesView: 'caac2f07-0372-4f9b-884a-0c524714546e',
   webSignalsView: '55cf6a27-f5ca-4752-979d-00fb988b1fe0',
-  webSignalsViewFieldName: 'c0730f36-cf83-47c9-9d19-29fda1583680',
-  webSignalsViewFieldType: 'fa29f446-1fc2-4f6a-b403-7684b9e2992b',
-  webSignalsViewFieldImportance: '0c40b751-4744-4932-bdf5-296cbe6f51ea',
-  webSignalsViewFieldCompany: 'd58b6d75-a837-4985-bd97-6ed662b8e6ed',
-  webSignalsViewFieldSummary: 'af826e59-9006-47b1-8b21-35a75df6530f',
-  webSignalsViewFieldDetectedAt: 'fcb09054-4115-4413-a2fc-bceb14a0906a',
+  importantWebSignalsView: '3bce35e1-a952-4bbf-885b-006ecb97aa57',
   trackedPagesView: '8c39c7bb-29c6-4062-9001-d4aa00a4402b',
-  trackedPagesViewFieldName: '46261c63-a2e9-4127-a094-034123ad3a8d',
-  trackedPagesViewFieldType: '8eaba966-0829-437e-b815-653e6490358c',
-  trackedPagesViewFieldCompany: '7b90d094-b51a-4689-950b-ba9489b17011',
-  trackedPagesViewFieldUrl: '286ce5cd-6d76-4c38-87f7-382cfc07a9fc',
-  trackedPagesViewFieldActive: 'b4f5c5ff-5977-45aa-8081-ae2b56b0870e',
-  trackedPagesViewFieldLastChangedAt: '6c67639c-9e17-458f-9b76-e26f960a2f96',
-  trackedPagesViewFieldCheckStatus: '5cb92aef-9da5-4d6b-8bbe-f81329b2c937',
+  trackedPagesWithErrorsView: '5ab28065-0139-4882-a119-ba0c5cad9912',
+  webScrapesView: 'e12e6990-8c68-4676-bc95-b1a33fe448dd',
 } as const;
 
 export const LOGIC_FUNCTION_IDS = {

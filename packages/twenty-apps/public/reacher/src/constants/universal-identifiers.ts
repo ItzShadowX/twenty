@@ -83,12 +83,6 @@ export const UI_IDS = {
 } as const;
 
 export const VIEW_IDS = {
+  emailVerificationView: '713a684f-2abd-4361-ae4f-89a22afb5c5e',
   needsAttentionView: '27051dcc-abbc-42f2-9e30-f7dc55d0f464',
-  viewFieldName: '33353430-022f-481b-a0b4-f8f5a0ae8993',
-  viewFieldEmails: '70843f93-b5c0-46ef-9c70-2e7b1165b018',
-  viewFieldStatus: '3e540337-23c4-4cc2-921b-7eab02aed15d',
-  viewFieldReason: 'f14f1eab-da5b-4e31-b3b2-0d8f707fd3d8',
-  viewFieldLastCheckedAt: '9b3d0edc-315b-40e7-ab7e-839de2bae808',
-  viewFilterStatus: '5237b86d-6403-4aba-b773-c4471d4a5a74',
-  viewSortLastCheckedAt: '28c358b7-40fd-4950-9f6f-aa9afc94bfb1',
 } as const;
