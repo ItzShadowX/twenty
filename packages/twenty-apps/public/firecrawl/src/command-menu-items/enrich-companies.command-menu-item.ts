@@ -1,6 +1,5 @@
 import {
   defineCommandMenuItem,
-  isSelectAll,
   STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS,
 } from 'twenty-sdk/define';
 
@@ -14,6 +13,5 @@ export default defineCommandMenuItem({
   availabilityType: 'RECORD_SELECTION',
   availabilityObjectUniversalIdentifier:
     STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS.company.universalIdentifier,
-  conditionalAvailabilityExpression: !isSelectAll,
   frontComponentUniversalIdentifier: UI_IDS.enrichCompaniesFrontComponent,
 });

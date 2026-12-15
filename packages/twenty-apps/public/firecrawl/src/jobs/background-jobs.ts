@@ -1,12 +1,21 @@
 import { enqueueJobs } from 'twenty-sdk/logic-function';
 
 import { LOGIC_FUNCTION_IDS } from 'src/constants/universal-identifiers';
+import { type CompanyOperation } from 'src/jobs/company-operations';
+import { type CompanySelectionFilter } from 'src/utils/company-selection';
 
 export type BackgroundJobPayload =
   | { action: 'enrich'; companyId: string }
   | { action: 'check-pages'; trackedPageIds: string[] }
   | { action: 'scan-news'; companyId: string }
   | { action: 'watch'; companyId: string; watch: boolean }
+  | {
+      action: 'company-operation-page';
+      operation: CompanyOperation;
+      filter: CompanySelectionFilter;
+      after?: string;
+      delayMs: number;
+    }
   | { action: 'poll'; jobId: string; attempt: number }
   | { action: 'webhook'; jobId: string; eventType?: string; token?: string };
 

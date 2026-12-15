@@ -1,15 +1,22 @@
 import { defineFrontComponent } from 'twenty-sdk/define';
-import { Command, useSelectedRecordIds } from 'twenty-sdk/front-component';
+import {
+  Command,
+  useSelectedRecordIds,
+  useSelectedRecordsFilter,
+} from 'twenty-sdk/front-component';
 
 import { UI_IDS } from 'src/constants/universal-identifiers';
 import { runCompanyCommand } from 'src/front-components/utils/run-company-command.util';
 
 const EnrichCompaniesCommand = () => {
   const companyIds = useSelectedRecordIds();
+  const selectionFilter = useSelectedRecordsFilter();
 
   return (
     <Command
-      execute={() => runCompanyCommand('enqueue-enrich', { companyIds })}
+      execute={() =>
+        runCompanyCommand('enqueue-enrich', { companyIds, selectionFilter }, {})
+      }
     />
   );
 };

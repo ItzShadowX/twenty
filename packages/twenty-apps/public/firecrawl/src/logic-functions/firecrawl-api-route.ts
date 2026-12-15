@@ -9,7 +9,10 @@ import {
 } from 'src/enrichment/find-companies';
 import { handleFindPeople } from 'src/enrichment/find-people';
 import { enqueueBackgroundJobs } from 'src/jobs/background-jobs';
-import { queueCompanyEnrichment } from 'src/jobs/queue-enrichment';
+import {
+  type CompanyOperation,
+  queueCompanyOperation,
+} from 'src/jobs/company-operations';
 import {
   handleCrawlStatus,
   handleEnrichCompany,
@@ -31,6 +34,10 @@ import {
   type TrackPageInput,
   type WatchCompanyInput,
 } from 'src/types/firecrawl.types';
+import {
+  countCompanies,
+  readCompanySelection,
+} from 'src/utils/company-selection';
 
 type FirecrawlExecuteRequest = {
   action?: string;
@@ -42,8 +49,6 @@ type ActionResult = {
   status?: number;
   [key: string]: unknown;
 };
-
-const MAX_BULK_COMPANIES = 500;
 
 const jsonResponse = (payload: unknown, status = 200): Response =>
   new Response(JSON.stringify(payload), {
@@ -57,64 +62,51 @@ const resultResponse = (result: ActionResult): Response =>
 const badRequest = (error: string): Response =>
   jsonResponse({ success: false, status: 400, message: error, error }, 400);
 
-const readStringArray = (value: unknown): string[] =>
-  Array.isArray(value)
-    ? value.filter(
-        (item): item is string =>
-          typeof item === 'string' && item.trim().length > 0,
-      )
-    : [];
-
-const enqueueEnrichment = async (params: Record<string, unknown>) => {
-  const companyIds = readStringArray(params.companyIds).slice(
-    0,
-    MAX_BULK_COMPANIES,
-  );
-
-  if (companyIds.length === 0) {
-    return badRequest('companyIds is required.');
-  }
-
-  const queued = await queueCompanyEnrichment(companyIds);
-
-  return resultResponse({
-    success: true,
-    status: 200,
-    message: `Queued ${queued} compan${queued === 1 ? 'y' : 'ies'} for enrichment.`,
-    queued,
-  });
+const COMPANY_OPERATION_MESSAGES: Record<
+  CompanyOperation,
+  (companies: string) => string
+> = {
+  enrich: (companies) => `Queued ${companies} for enrichment.`,
+  watch: (companies) =>
+    `Setting up page tracking for ${companies} in the background.`,
+  unwatch: (companies) =>
+    `Stopping page tracking for ${companies} in the background.`,
 };
 
-const WATCH_STAGGER_MS = 5_000;
+const runCompanyOperation = async (
+  operation: CompanyOperation,
+  params: Record<string, unknown>,
+) => {
+  const selection = readCompanySelection(params);
+  let queued = 0;
 
-// Setting up pages can take most of a minute per company, longer than one route call may run.
-const watchCompanies = async (params: Record<string, unknown>) => {
-  const companyIds = [...new Set(readStringArray(params.companyIds))].slice(
-    0,
-    MAX_BULK_COMPANIES,
-  );
+  if (selection && 'companyIds' in selection) {
+    queued = await queueCompanyOperation(operation, selection.companyIds);
+  } else if (selection) {
+    queued = await countCompanies(selection.filter);
 
-  if (companyIds.length === 0) {
-    return badRequest('companyIds is required.');
+    if (queued > 0) {
+      await enqueueBackgroundJobs([
+        {
+          action: 'company-operation-page',
+          operation,
+          filter: selection.filter,
+          delayMs: 0,
+        },
+      ]);
+    }
   }
 
-  const watch = params.watch !== false;
-  const queued = await enqueueBackgroundJobs(
-    companyIds.map((companyId) => ({
-      action: 'watch' as const,
-      companyId,
-      watch,
-    })),
-    { staggerMs: watch ? WATCH_STAGGER_MS : 0 },
-  );
-  const companies = `${queued} compan${queued === 1 ? 'y' : 'ies'}`;
+  if (queued === 0) {
+    return badRequest('Select at least one company.');
+  }
 
   return resultResponse({
     success: true,
     status: 200,
-    message: watch
-      ? `Setting up page tracking for ${companies} in the background.`
-      : `Stopping page tracking for ${companies} in the background.`,
+    message: COMPANY_OPERATION_MESSAGES[operation](
+      `${queued} compan${queued === 1 ? 'y' : 'ies'}`,
+    ),
     queued,
   });
 };
@@ -139,13 +131,16 @@ const handler = async (event: RoutePayload): Promise<Response> => {
         await handleEnrichCompany(params as unknown as EnrichCompanyInput),
       );
     case 'enqueue-enrich':
-      return enqueueEnrichment(params);
+      return runCompanyOperation('enrich', params);
     case 'watch':
       return resultResponse(
         await handleWatchCompany(params as unknown as WatchCompanyInput),
       );
     case 'watch-many':
-      return watchCompanies(params);
+      return runCompanyOperation(
+        params.watch === false ? 'unwatch' : 'watch',
+        params,
+      );
     case 'track-page':
       return resultResponse(
         await trackPage(params as unknown as TrackPageInput),

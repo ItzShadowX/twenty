@@ -8,12 +8,22 @@ type ActionResult = {
   error?: string;
 };
 
+export type CompanySelection = {
+  companyIds: string[];
+  selectionFilter: unknown;
+};
+
 export const runCompanyCommand = async (
   action: string,
-  params: Record<string, unknown>,
+  { companyIds, selectionFilter }: CompanySelection,
+  params: Record<string, unknown> = {},
 ): Promise<void> => {
   try {
-    const result = await executeFirecrawlAction<ActionResult>(action, params);
+    const result = await executeFirecrawlAction<ActionResult>(action, {
+      ...params,
+      companyIds,
+      ...(companyIds.length === 0 ? { selectionFilter } : {}),
+    });
 
     await enqueueSnackbar({
       message:

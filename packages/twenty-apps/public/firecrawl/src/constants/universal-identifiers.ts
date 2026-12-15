@@ -591,9 +591,10 @@ export const UI_IDS = {
   connectionFrontComponent: '7c586f06-5597-46f6-9700-7b6a09154933',
   connectionSettingsMenuItem: 'be0fab8f-817a-447c-8c69-e428497213ad',
   enrichCompaniesFrontComponent: '40825f67-a01e-4130-8b61-c5a89932f0f6',
+  // Twenty orders an app's commands by these ids, so they sort Enrich, Watch, Stop watching.
   enrichCompaniesCommandMenuItem: '650845f6-fb16-4eb0-a549-15073322a3a0',
   watchCompaniesFrontComponent: '5e00a270-f45a-459f-a57a-e805d796af9d',
-  watchCompaniesCommandMenuItem: '7dbc9c8c-1519-47fc-bc93-65bd71e5f1e5',
+  watchCompaniesCommandMenuItem: '6a35a7c4-d4b0-412f-b9bb-ea838c94ed33',
   unwatchCompaniesFrontComponent: 'c347cca7-0a11-40eb-9e0f-6a2c49b104e0',
   unwatchCompaniesCommandMenuItem: '6de92854-386f-4446-b646-286e9d5522dd',
   companyTabFrontComponent: '3554c3c8-331f-4af7-a83a-2d9b45fbac99',
