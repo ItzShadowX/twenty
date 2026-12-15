@@ -7,6 +7,6 @@ export default defineFrontComponent({
   universalIdentifier: UI_IDS.automationFrontComponent,
   name: 'firecrawl-automation',
   description:
-    'Firecrawl automation settings: automatic enrichment, monitoring, extraction engine and webhooks.',
+    'Firecrawl automation settings: automatic enrichment, people discovery and monitoring.',
   component: FirecrawlAutomationSettings,
 });

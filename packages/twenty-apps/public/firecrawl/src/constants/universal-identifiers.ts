@@ -11,33 +11,21 @@ export const DEFAULT_ROLE_UNIVERSAL_IDENTIFIER =
 export const FIRECRAWL_VARIABLE_NAMES = {
   baseUrl: 'FIRECRAWL_BASE_URL',
   apiKey: 'FIRECRAWL_API_KEY',
-  onlyMainContent: 'FIRECRAWL_ONLY_MAIN_CONTENT',
-  defaultCrawlLimit: 'FIRECRAWL_DEFAULT_CRAWL_LIMIT',
-  timeoutMs: 'FIRECRAWL_TIMEOUT_MS',
-  extractionEngine: 'FIRECRAWL_EXTRACTION_ENGINE',
   autoEnrichOnCreate: 'FIRECRAWL_AUTO_ENRICH_ON_CREATE',
-  refreshIntervalDays: 'FIRECRAWL_REFRESH_INTERVAL_DAYS',
   autoTrackPages: 'FIRECRAWL_AUTO_TRACK_PAGES',
   newsMonitoring: 'FIRECRAWL_NEWS_MONITORING',
   signalTasks: 'FIRECRAWL_SIGNAL_TASKS',
   discoverPeople: 'FIRECRAWL_DISCOVER_PEOPLE',
-  webhookBaseUrl: 'FIRECRAWL_WEBHOOK_BASE_URL',
 } as const;
 
 export const FIRECRAWL_VARIABLE_IDS = {
   baseUrl: '64414f68-085a-4571-afaa-b6322ee26a58',
   apiKey: 'd827e06b-7105-472d-8233-3634da5da692',
-  onlyMainContent: '45007f54-23a1-40d8-ac78-fdb69b156768',
-  defaultCrawlLimit: '6b919cef-5b5a-42a3-b34c-b1288c069ada',
-  timeoutMs: 'b0a219e0-7f00-424d-8eb1-435e82f126d8',
-  extractionEngine: '6d3787a6-dda1-4c50-8698-719211b3f971',
   autoEnrichOnCreate: '9385f743-1e4f-4358-ba3f-1466057336af',
-  refreshIntervalDays: '13a5a8ba-da94-42ea-9196-1eeef42af808',
   autoTrackPages: 'c239076a-2960-4233-8c83-9ff117c6e682',
   newsMonitoring: '1318e7a8-0cff-4f74-8aa7-5f0e8c6ee7fd',
   signalTasks: '0bc5e8f0-8ccc-4029-852e-fba24738ed6d',
   discoverPeople: '1a09af1b-d14f-4dba-93b5-8ef7abe09bc1',
-  webhookBaseUrl: 'ef5ed65c-f805-4cdf-bd57-c484783845ae',
 } as const;
 
 export const WEB_SCRAPE_OBJECT_ID = '2a95d3a5-25eb-4c60-9ecc-b9ee52eb3882';
@@ -600,12 +588,14 @@ export const LOGIC_FUNCTION_IDS = {
 } as const;
 
 export const UI_IDS = {
-  workbenchFrontComponent: '9ab49504-7328-4506-81cf-804a174b9cce',
-  settingsMenuItem: '84c1c036-1637-41a6-9eed-4231d4d3a364',
   connectionFrontComponent: '7c586f06-5597-46f6-9700-7b6a09154933',
   connectionSettingsMenuItem: 'be0fab8f-817a-447c-8c69-e428497213ad',
-  companyPanelFrontComponent: '40825f67-a01e-4130-8b61-c5a89932f0f6',
-  scrapeCompanyCommandMenuItem: '650845f6-fb16-4eb0-a549-15073322a3a0',
+  enrichCompaniesFrontComponent: '40825f67-a01e-4130-8b61-c5a89932f0f6',
+  enrichCompaniesCommandMenuItem: '650845f6-fb16-4eb0-a549-15073322a3a0',
+  watchCompaniesFrontComponent: '5e00a270-f45a-459f-a57a-e805d796af9d',
+  watchCompaniesCommandMenuItem: '7dbc9c8c-1519-47fc-bc93-65bd71e5f1e5',
+  unwatchCompaniesFrontComponent: 'c347cca7-0a11-40eb-9e0f-6a2c49b104e0',
+  unwatchCompaniesCommandMenuItem: '6de92854-386f-4446-b646-286e9d5522dd',
   companyTabFrontComponent: '3554c3c8-331f-4af7-a83a-2d9b45fbac99',
   companyRecordPageTab: '71e5ffb7-a90c-4fae-9d51-b1db49e6ae93',
   companyRecordPageTabWidget: '47b4c15a-f05d-4faf-9e4c-714e788da428',

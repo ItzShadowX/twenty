@@ -8,18 +8,12 @@ import {
   type CompanyCandidate,
 } from 'src/enrichment/find-companies';
 import { handleFindPeople } from 'src/enrichment/find-people';
-import { testExtraction } from 'src/extraction/test-extraction';
 import { enqueueBackgroundJobs } from 'src/jobs/background-jobs';
-import { queueBackfill } from 'src/jobs/daily-maintenance';
 import { queueCompanyEnrichment } from 'src/jobs/queue-enrichment';
 import {
-  handleCrawl,
   handleCrawlStatus,
   handleEnrichCompany,
   handleHealthCheck,
-  handleMap,
-  handleScrape,
-  handleSearch,
 } from 'src/logic-functions/handlers/firecrawl-handlers';
 import { handleScanCompanyNews } from 'src/monitoring/company-news';
 import {
@@ -29,15 +23,11 @@ import {
   trackPage,
 } from 'src/monitoring/watch-company';
 import {
-  type CrawlInput,
   type CrawlStatusInput,
   type EnrichCompanyInput,
   type FindCompaniesInput,
   type FindPeopleInput,
-  type MapInput,
   type ScanCompanyNewsInput,
-  type ScrapeInput,
-  type SearchInput,
   type TrackPageInput,
   type WatchCompanyInput,
 } from 'src/types/firecrawl.types';
@@ -129,10 +119,7 @@ const watchCompanies = async (params: Record<string, unknown>) => {
   });
 };
 
-const handler = async (
-  event: RoutePayload,
-  context: { workspaceId?: string },
-): Promise<Response> => {
+const handler = async (event: RoutePayload): Promise<Response> => {
   const body = (event.body ?? {}) as FirecrawlExecuteRequest;
   const action = body.action;
   const params = body.params ?? {};
@@ -143,23 +130,9 @@ const handler = async (
 
       return jsonResponse(result, result.success ? 200 : 503);
     }
-    case 'scrape':
-      return resultResponse(
-        await handleScrape(params as unknown as ScrapeInput),
-      );
-    case 'map':
-      return resultResponse(await handleMap(params as unknown as MapInput));
-    case 'crawl':
-      return resultResponse(
-        await handleCrawl(params as unknown as CrawlInput, context),
-      );
     case 'crawl-status':
       return resultResponse(
         await handleCrawlStatus(params as unknown as CrawlStatusInput),
-      );
-    case 'search':
-      return resultResponse(
-        await handleSearch(params as unknown as SearchInput),
       );
     case 'enrich-company':
       return resultResponse(
@@ -231,12 +204,6 @@ const handler = async (
         }),
       );
     }
-    case 'backfill':
-      return resultResponse(await queueBackfill());
-    case 'test-extraction':
-      return resultResponse(
-        await testExtraction(typeof params.url === 'string' ? params.url : ''),
-      );
     default:
       return badRequest(
         `Unsupported Firecrawl action: "${String(action ?? '')}"`,

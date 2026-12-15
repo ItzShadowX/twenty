@@ -13,7 +13,6 @@ import {
   type FirecrawlDocument,
   type FirecrawlJsonFormat,
 } from 'src/types/firecrawl.types';
-import { getAutomationSettings } from 'src/utils/automation-settings';
 import { firecrawlScrape } from 'src/utils/firecrawl-client';
 import { generateWithTimeout } from 'src/utils/generate-with-timeout';
 import { toErrorMessage } from 'src/utils/run-budget';
@@ -67,25 +66,10 @@ const markFirecrawlJsonUnavailable = async (): Promise<void> => {
   }
 };
 
-export const clearFirecrawlJsonUnavailable = async (): Promise<void> => {
-  try {
-    await kv.delete(FIRECRAWL_JSON_UNAVAILABLE_KEY);
-  } catch {
-    // Nothing to clear.
-  }
-};
-
-// Which engine scrapes should ask for: Firecrawl JSON unless settings or a recent failure rule it out.
+// Firecrawl JSON unless a recent failure showed it is not configured.
 export const resolvePreferredEngine =
-  async (): Promise<ResolvedExtractionEngine> => {
-    const { extractionEngine } = getAutomationSettings();
-
-    if (extractionEngine === 'firecrawl' || extractionEngine === 'twenty') {
-      return extractionEngine;
-    }
-
-    return (await isFirecrawlJsonMarkedUnavailable()) ? 'twenty' : 'firecrawl';
-  };
+  async (): Promise<ResolvedExtractionEngine> =>
+    (await isFirecrawlJsonMarkedUnavailable()) ? 'twenty' : 'firecrawl';
 
 export const extractFromText = async ({
   text,
@@ -187,7 +171,6 @@ const scrapePlain = async (
 export const scrapeWithExtraction = async (
   options: ScrapeOptions,
 ): Promise<ScrapeWithExtractionResult> => {
-  const { extractionEngine } = getAutomationSettings();
   const preferredEngine = await resolvePreferredEngine();
   const deadline = isDefined(options.timeoutMs)
     ? Date.now() + options.timeoutMs
@@ -232,15 +215,12 @@ export const scrapeWithExtraction = async (
     if (response.success && response.data) {
       const extracted = parseExtraction(options.schema, response.data.json);
 
-      if (extracted || extractionEngine === 'firecrawl') {
+      if (extracted) {
         return {
           success: true,
           document: response.data,
           extracted,
           engine: 'firecrawl',
-          extractionError: extracted
-            ? undefined
-            : 'Firecrawl returned no JSON. Check the LLM settings of your Firecrawl instance.',
         };
       }
 
@@ -252,10 +232,6 @@ export const scrapeWithExtraction = async (
     jsonError = response.error ?? `Could not scrape ${options.url}`;
   } catch (error) {
     jsonError = toErrorMessage(error);
-  }
-
-  if (extractionEngine === 'firecrawl') {
-    return { success: false, error: jsonError };
   }
 
   const document = await scrapePlain(withRemainingTime());
