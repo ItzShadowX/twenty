@@ -123,7 +123,7 @@ export const parseAndValidateProxyUrlSync = (rawProxyUrl: string): URL => {
 export const validateProxyUrlSsrfOrThrow = async (
   rawProxyUrl: string,
   dnsLookup: typeof dns.lookup = dns.lookup,
-): Promise<URL> => {
+): Promise<{ proxyUrl: URL; resolvedAddress: string }> => {
   const parsed = parseAndValidateProxyUrlSync(rawProxyUrl);
   const hostname = parsed.hostname.replace(/^\[|\]$/g, '');
   const isBlockedIp = getIsBlockedIp(hostname, []);
@@ -164,5 +164,5 @@ export const validateProxyUrlSsrfOrThrow = async (
     }
   }
 
-  return parsed;
+  return { proxyUrl: parsed, resolvedAddress: records[0].address };
 };

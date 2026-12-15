@@ -98,7 +98,7 @@ export const SettingsAccountsMessageChannelDetails = ({
   };
 
   const allowWorkspaceRotation =
-    messageChannel.connectedAccount?.allowWorkspaceRotation ?? true;
+    messageChannel.connectedAccount?.allowWorkspaceRotation ?? false;
 
   const handleAllowWorkspaceRotationToggle = async () => {
     const connectedAccountId = messageChannel.connectedAccount?.id;

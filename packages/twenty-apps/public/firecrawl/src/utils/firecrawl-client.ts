@@ -11,6 +11,7 @@ import {
   type FirecrawlSearchApiResponse,
   type FirecrawlWebhookConfig,
 } from 'src/types/firecrawl.types';
+import { isInternalTargetHostname } from 'src/utils/is-internal-target-hostname';
 
 export const FIRECRAWL_CLOUD_BASE_URL = 'https://api.firecrawl.dev';
 
@@ -75,6 +76,12 @@ export const normalizeTargetUrl = (rawUrl: string): string => {
 
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
     throw new Error(`Unsupported protocol: ${parsed.protocol}`);
+  }
+
+  if (isInternalTargetHostname(parsed.hostname)) {
+    throw new Error(
+      `Refusing to scrape "${parsed.hostname}": private, local and internal addresses are not allowed.`,
+    );
   }
 
   return parsed.toString();

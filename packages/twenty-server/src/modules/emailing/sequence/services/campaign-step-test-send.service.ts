@@ -107,8 +107,10 @@ export class CampaignStepTestSendService {
 
     const resolvedSender = await this.resolveSenderOrThrow({
       workspaceId,
+      userWorkspaceId,
       step,
     });
+
     const spenders = { userWorkspaceId };
     const sender =
       resolvedSender.type === 'EMAIL_GROUP'
@@ -255,9 +257,11 @@ export class CampaignStepTestSendService {
 
   private async resolveSenderOrThrow({
     workspaceId,
+    userWorkspaceId,
     step,
   }: {
     workspaceId: string;
+    userWorkspaceId: string | undefined;
     step: CampaignSendEmailStep;
   }): Promise<TestSender> {
     const { senderType, rotationGroupId, connectedAccountId, fromAddress } =
@@ -274,6 +278,12 @@ export class CampaignStepTestSendService {
       senderType === 'CONNECTED_ACCOUNT' &&
       isNonEmptyString(connectedAccountId)
     ) {
+      await this.lifecycleService.assertConnectedAccountsUsableByCallerOrThrow({
+        workspaceId,
+        userWorkspaceId,
+        connectedAccountIds: [connectedAccountId],
+      });
+
       return { type: 'CONNECTED_ACCOUNT', connectedAccountId };
     }
 
