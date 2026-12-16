@@ -6,10 +6,10 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/ItzShadowX/twenty.git",
+    "url": "git+https://github.com/ShadowX-HQ/twenty.git",
     "directory": "packages/twenty-apps/public/siteone-crawler"
   },
-  "homepage": "https://github.com/ItzShadowX/twenty/tree/main/packages/twenty-apps/public/siteone-crawler#readme",
+  "homepage": "https://github.com/ShadowX-HQ/twenty/tree/main/packages/twenty-apps/public/siteone-crawler#readme",
   "engines": {
     "twenty": ">=2.71.0",
     "node": "^24.5.0 || ^26.5.1",
