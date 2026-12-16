@@ -11,6 +11,7 @@ import {
   FAIR_TICKET_OFFSET,
   URGENT_FAIR_PRIORITY,
 } from 'src/engine/core-modules/message-queue/drivers/fairness/fair-priority.constant';
+import { MESSAGE_QUEUE_WORKER_CONFIG } from 'src/engine/core-modules/message-queue/message-queue-worker-config.constant';
 import { MessageQueue } from 'src/engine/core-modules/message-queue/message-queue.constants';
 import {
   MessageQueueException,
@@ -31,6 +32,8 @@ const mockGetJobCountByTypes = jest.fn();
 const mockTwentyConfigService = { get: jest.fn() };
 const mockAllocateTickets = jest.fn();
 const mockRecordDispatch = jest.fn();
+const mockAcquireGroupSlot = jest.fn().mockResolvedValue(true);
+const mockReleaseGroupSlot = jest.fn().mockResolvedValue(undefined);
 const mockWorkerConstructor = jest
   .fn()
   .mockImplementation(() => ({ on: jest.fn() }));
@@ -52,6 +55,7 @@ jest.mock('bullmq', () => ({
     .fn()
     .mockImplementation((...args: unknown[]) => mockWorkerConstructor(...args)),
   UnrecoverableError: jest.requireActual('bullmq').UnrecoverableError,
+  DelayedError: jest.requireActual('bullmq').DelayedError,
   MetricsTime: { ONE_WEEK: 1 },
   PRIORITY_LIMIT: jest.requireActual('bullmq').PRIORITY_LIMIT,
 }));
@@ -64,6 +68,19 @@ jest.mock(
     FairTicketAllocator: jest.fn().mockImplementation(() => ({
       allocateTickets: mockAllocateTickets,
       recordDispatch: mockRecordDispatch,
+    })),
+  }),
+);
+
+jest.mock(
+  'src/engine/core-modules/message-queue/drivers/fairness/group-concurrency-gate',
+  () => ({
+    ...jest.requireActual(
+      'src/engine/core-modules/message-queue/drivers/fairness/group-concurrency-gate',
+    ),
+    GroupConcurrencyGate: jest.fn().mockImplementation(() => ({
+      acquire: mockAcquireGroupSlot,
+      release: mockReleaseGroupSlot,
     })),
   }),
 );
@@ -507,6 +524,101 @@ describe('BullMQDriver job change events', () => {
       QUEUE_JOB_FAILED_EVENT,
       expect.anything(),
     );
+  });
+});
+
+describe('BullMQDriver application concurrency', () => {
+  const handler = jest.fn();
+  const driver = new BullMQDriver(
+    {} as never,
+    {
+      recordHistogram: jest.fn(),
+      incrementCounterForEvent: jest.fn().mockResolvedValue(undefined),
+    } as never,
+    mockTwentyConfigService as never,
+    {} as never,
+  );
+
+  driver.register(MessageQueue.logicFunctionQueue);
+
+  const runJob = async (opts: Record<string, unknown>) => {
+    jest.clearAllMocks();
+    driver.work(
+      MessageQueue.logicFunctionQueue,
+      handler,
+      MESSAGE_QUEUE_WORKER_CONFIG[MessageQueue.logicFunctionQueue]
+        .workerOptions,
+    );
+    const processor = mockWorkerConstructor.mock.calls[0][1];
+    const moveToDelayed = jest.fn().mockResolvedValue(undefined);
+
+    if (typeof processor !== 'function') {
+      throw new Error('Worker processor was not registered');
+    }
+
+    const run = processor(
+      {
+        id: 'job-1',
+        name: 'job',
+        data: {},
+        opts,
+        timestamp: Date.now(),
+        attemptsStarted: 1,
+        moveToDelayed,
+        updateData: jest.fn(),
+        updateProgress: jest.fn(),
+      },
+      'lock-token',
+    );
+
+    return { run, moveToDelayed };
+  };
+
+  it('runs a job while its application is under the limit and frees the slot after', async () => {
+    mockAcquireGroupSlot.mockResolvedValueOnce(true);
+
+    const { run } = await runJob({
+      concurrencyGroupKey: 'workspace:A:application:H',
+    });
+
+    await run;
+
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(mockAcquireGroupSlot).toHaveBeenCalledWith(
+      expect.objectContaining({
+        groupKey: 'workspace:A:application:H',
+        jobId: 'job-1',
+        maxRunning: 8,
+      }),
+    );
+    expect(mockReleaseGroupSlot).toHaveBeenCalledTimes(1);
+  });
+
+  it('delays a job whose application already uses all its slots', async () => {
+    mockAcquireGroupSlot.mockResolvedValueOnce(false);
+
+    const { run, moveToDelayed } = await runJob({
+      concurrencyGroupKey: 'workspace:A:application:H',
+    });
+
+    await expect(run).rejects.toBeInstanceOf(
+      jest.requireActual('bullmq').DelayedError,
+    );
+    expect(handler).not.toHaveBeenCalled();
+    expect(moveToDelayed).toHaveBeenCalledWith(
+      expect.any(Number),
+      'lock-token',
+    );
+    expect(mockReleaseGroupSlot).not.toHaveBeenCalled();
+  });
+
+  it('does not limit jobs queued before the limit existed', async () => {
+    const { run } = await runJob({});
+
+    await run;
+
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(mockAcquireGroupSlot).not.toHaveBeenCalled();
   });
 });
 

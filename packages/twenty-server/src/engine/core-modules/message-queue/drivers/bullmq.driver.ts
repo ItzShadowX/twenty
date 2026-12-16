@@ -9,6 +9,7 @@ import {
 import { type EventEmitter2 } from '@nestjs/event-emitter';
 import * as Sentry from '@sentry/node';
 import {
+  DelayedError,
   type Job,
   type JobsOptions,
   type JobType,
@@ -47,6 +48,11 @@ import { DEFAULT_JOB_PRIORITY } from 'src/engine/core-modules/message-queue/cons
 import { QUEUE_JOB_CHANGED_EVENT } from 'src/engine/core-modules/message-queue/constants/queue-job-changed-event.constant';
 import { QUEUE_JOB_FAILED_EVENT } from 'src/engine/core-modules/message-queue/constants/queue-job-failed-event.constant';
 import { QUEUE_RETENTION } from 'src/engine/core-modules/message-queue/constants/queue-retention.constants';
+import {
+  GROUP_CONCURRENCY_RENEW_INTERVAL_MS,
+  GROUP_CONCURRENCY_RETRY_DELAY_MS,
+  GroupConcurrencyGate,
+} from 'src/engine/core-modules/message-queue/drivers/fairness/group-concurrency-gate';
 import { FairQueueScheduler } from 'src/engine/core-modules/message-queue/drivers/fairness/fair-queue-scheduler';
 import {
   getChargedGroupKeys,
@@ -66,6 +72,7 @@ import { type QueueJobChangedEvent } from 'src/engine/core-modules/message-queue
 import { type QueueJobFailedEvent } from 'src/engine/core-modules/message-queue/types/queue-job-failed-event.type';
 import { getJobKey } from 'src/engine/core-modules/message-queue/utils/get-job-key.util';
 import { buildQueueJobIdWithSuffix } from 'src/engine/core-modules/message-queue/utils/build-queue-job-id-with-suffix.util';
+import { buildApplicationConcurrencyGroupKey } from 'src/engine/core-modules/message-queue/utils/build-application-concurrency-group-key.util';
 import { buildQueueJobGroupKeys } from 'src/engine/core-modules/message-queue/utils/build-queue-job-group-keys.util';
 import { computeJobSizeBytes } from 'src/engine/core-modules/message-queue/utils/compute-job-size-bytes.util';
 import { runRedisScript } from 'src/engine/core-modules/message-queue/utils/run-redis-script.util';
@@ -87,6 +94,7 @@ export type BullMQDriverOptions = QueueOptions;
 
 type BullMQJobsOptions = JobsOptions & {
   broadcastTo?: QueueJobRecipient;
+  concurrencyGroupKey?: string;
   fairBase?: number;
   memoryGroupKeys?: string[];
   memorySizeBytes?: number;
@@ -112,6 +120,7 @@ export class BullMQDriver
   > = {};
   private workersDrain: Promise<void> | undefined;
   private readonly fairQueueScheduler: FairQueueScheduler;
+  private readonly groupConcurrencyGate: GroupConcurrencyGate;
   private readonly jobSizeLimiter: JobSizeLimiter;
   private readonly jobMemoryLimiter: JobMemoryLimiter;
   private reportedMemoryGroupKeys = new Set<string>();
@@ -130,6 +139,10 @@ export class BullMQDriver
       metricsService,
       getGroupLimiter: (queueName) =>
         MESSAGE_QUEUE_WORKER_CONFIG[queueName].workerOptions.groupLimiter,
+    });
+    this.groupConcurrencyGate = new GroupConcurrencyGate({
+      getClient: (queueName) => this.queueMap[queueName].client,
+      keyPrefix: options.prefix ?? 'bull',
     });
     this.jobSizeLimiter = new JobSizeLimiter(
       metricsService,
@@ -403,74 +416,92 @@ export class BullMQDriver
 
     void this.writeGlobalConcurrency(queueName, options?.globalConcurrency);
 
+    const processJob = async (
+      job: Job,
+      abortSignal: AbortSignal | undefined,
+    ) => {
+      if (isDefined(job.id)) {
+        this.fairQueueScheduler.onJobStarted({ queueName, jobId: job.id });
+      }
+
+      const queueWaitMs = computeJobQueueWaitMs({ job, now: Date.now() });
+
+      if (isDefined(queueWaitMs)) {
+        this.metricsService.recordHistogram({
+          key: MetricsKeys.JobLatencyMs,
+          value: queueWaitMs,
+          unit: 'ms',
+          attributes: { queue: queueName, job_name: job.name },
+          bucketBoundaries: JOB_LATENCY_MS_BUCKET_BOUNDARIES,
+        });
+      }
+
+      // TODO: Correctly support for job.id
+      const timeStart = performance.now();
+      const logContext = buildJobLogContext({
+        jobData: job.data,
+        queueWaitMs,
+      });
+
+      this.logger.log(
+        `Processing job ${job.id} with name ${job.name} on queue ${queueName}${logContext}`,
+      );
+
+      try {
+        await handler({
+          data: job.data,
+          id: job.id ?? '',
+          name: job.name,
+          retryLimit: Math.max(0, (job.opts.attempts ?? 1) - 1),
+          attemptsMade: job.attemptsMade,
+          updateData: (data) => job.updateData(data),
+          updateProgress: (progress) => job.updateProgress(progress),
+          abortSignal,
+        });
+      } catch (error) {
+        if (
+          error instanceof MessageQueueException &&
+          error.code === MessageQueueExceptionCode.JOB_TOO_LARGE
+        ) {
+          throw new UnrecoverableError(error.message);
+        }
+
+        throw error;
+      } finally {
+        this.metricsService.recordHistogram({
+          key: MetricsKeys.JobDurationMs,
+          value: performance.now() - timeStart,
+          unit: 'ms',
+          attributes: { queue: queueName, job_name: job.name },
+          bucketBoundaries: JOB_LATENCY_MS_BUCKET_BOUNDARIES,
+        });
+      }
+
+      const executionTime = performance.now() - timeStart;
+
+      this.logger.log(
+        `Job ${job.id} with name ${job.name} processed on queue ${queueName} in ${executionTime.toFixed(2)}ms${logContext}`,
+      );
+    };
+
     this.workerMap[queueName] = new Worker(
       queueName,
-      async (job, _token, abortSignal) =>
+      async (job, token, abortSignal) =>
         Sentry.withIsolationScope(async () => {
           applyWorkspaceSentryContextFromJobData(job.data);
 
-          if (isDefined(job.id)) {
-            this.fairQueueScheduler.onJobStarted({ queueName, jobId: job.id });
-          }
-
-          const queueWaitMs = computeJobQueueWaitMs({ job, now: Date.now() });
-
-          if (isDefined(queueWaitMs)) {
-            this.metricsService.recordHistogram({
-              key: MetricsKeys.JobLatencyMs,
-              value: queueWaitMs,
-              unit: 'ms',
-              attributes: { queue: queueName, job_name: job.name },
-              bucketBoundaries: JOB_LATENCY_MS_BUCKET_BOUNDARIES,
-            });
-          }
-
-          // TODO: Correctly support for job.id
-          const timeStart = performance.now();
-          const logContext = buildJobLogContext({
-            jobData: job.data,
-            queueWaitMs,
+          const releaseGroupSlot = await this.acquireGroupSlotOrDelay({
+            queueName,
+            job,
+            token,
+            maxRunning: options?.groupConcurrency,
           });
 
-          this.logger.log(
-            `Processing job ${job.id} with name ${job.name} on queue ${queueName}${logContext}`,
-          );
-
           try {
-            await handler({
-              data: job.data,
-              id: job.id ?? '',
-              name: job.name,
-              retryLimit: Math.max(0, (job.opts.attempts ?? 1) - 1),
-              attemptsMade: job.attemptsMade,
-              updateData: (data) => job.updateData(data),
-              updateProgress: (progress) => job.updateProgress(progress),
-              abortSignal,
-            });
-          } catch (error) {
-            if (
-              error instanceof MessageQueueException &&
-              error.code === MessageQueueExceptionCode.JOB_TOO_LARGE
-            ) {
-              throw new UnrecoverableError(error.message);
-            }
-
-            throw error;
+            await processJob(job, abortSignal);
           } finally {
-            this.metricsService.recordHistogram({
-              key: MetricsKeys.JobDurationMs,
-              value: performance.now() - timeStart,
-              unit: 'ms',
-              attributes: { queue: queueName, job_name: job.name },
-              bucketBoundaries: JOB_LATENCY_MS_BUCKET_BOUNDARIES,
-            });
+            await releaseGroupSlot();
           }
-
-          const executionTime = performance.now() - timeStart;
-
-          this.logger.log(
-            `Job ${job.id} with name ${job.name} processed on queue ${queueName} in ${executionTime.toFixed(2)}ms${logContext}`,
-          );
         }),
       workerOptions,
     );
@@ -548,6 +579,67 @@ export class BullMQDriver
         shouldStoreInCache: false,
       });
     });
+  }
+
+  // Holds a job back when its application already runs maxRunning jobs, so one
+  // application's backlog cannot take every worker slot. The job keeps its
+  // priority and is picked up again after a short delay.
+  private async acquireGroupSlotOrDelay({
+    queueName,
+    job,
+    token,
+    maxRunning,
+  }: {
+    queueName: MessageQueue;
+    job: Job;
+    token: string | undefined;
+    maxRunning: number | undefined;
+  }): Promise<() => Promise<void>> {
+    const { concurrencyGroupKey }: BullMQJobsOptions = job.opts;
+
+    if (
+      !isDefined(maxRunning) ||
+      !isNonEmptyString(concurrencyGroupKey) ||
+      !isDefined(job.id) ||
+      !isDefined(token)
+    ) {
+      return async () => {};
+    }
+
+    const slot = {
+      queueName,
+      groupKey: concurrencyGroupKey,
+      jobId: job.id,
+      maxRunning,
+    };
+
+    if (!(await this.groupConcurrencyGate.acquire(slot))) {
+      void this.metricsService.incrementCounterForEvent({
+        key: MetricsKeys.JobGroupConcurrencyDeferred,
+        attributes: { queue: queueName },
+        shouldStoreInCache: false,
+      });
+
+      await job.moveToDelayed(
+        Date.now() +
+          GROUP_CONCURRENCY_RETRY_DELAY_MS +
+          Math.floor(Math.random() * GROUP_CONCURRENCY_RETRY_DELAY_MS),
+        token,
+      );
+
+      throw new DelayedError();
+    }
+
+    const renewal = setInterval(() => {
+      void this.groupConcurrencyGate.acquire(slot);
+    }, GROUP_CONCURRENCY_RENEW_INTERVAL_MS);
+
+    renewal.unref();
+
+    return async () => {
+      clearInterval(renewal);
+      await this.groupConcurrencyGate.release(slot);
+    };
   }
 
   async addCron<T>({
@@ -753,7 +845,11 @@ export class BullMQDriver
       index,
       groupKeys: buildQueueJobGroupKeys({ scope, additionalGroupKeys }),
       sizeBytes: computeJobSizeBytes({ data, options }),
-      options: { ...options, jobId: options.jobId ?? v4() },
+      options: {
+        ...options,
+        jobId: options.jobId ?? v4(),
+        concurrencyGroupKey: buildApplicationConcurrencyGroupKey(scope),
+      },
     }));
 
     this.jobSizeLimiter.checkJobSizesOrThrow({

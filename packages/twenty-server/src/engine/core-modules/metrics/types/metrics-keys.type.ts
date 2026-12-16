@@ -69,6 +69,7 @@ export enum MetricsKeys {
   JobDurationMs = 'job/duration-ms',
   JobFairTagFallback = 'job/fair-tag-fallback',
   JobGroupRatePaced = 'job/group-rate-paced',
+  JobGroupConcurrencyDeferred = 'job/group-concurrency-deferred',
   JobGroupRateLimitFallback = 'job/group-rate-limit-fallback',
   JobMemoryLimitRefused = 'job/memory-limit-refused',
   AiChatTurnLatencyMs = 'ai-chat/turn-latency-ms',

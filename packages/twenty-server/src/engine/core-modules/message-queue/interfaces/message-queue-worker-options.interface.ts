@@ -5,6 +5,7 @@ export interface MessageQueueWorkerOptions {
   globalConcurrency?: number;
   globalLimiter?: MessageQueueLimiter;
   groupLimiter?: MessageQueueLimiter;
+  groupConcurrency?: number;
   lockDuration?: number;
   maxStalledCount?: number;
   boundedShutdownDrain?: boolean;
