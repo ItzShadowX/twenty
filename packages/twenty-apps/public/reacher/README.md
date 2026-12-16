@@ -10,13 +10,13 @@ Results are informational. The app never edits, merges, deletes or unsubscribes 
 - **"Emails needing attention" view** on People: Risky, Invalid and Error records, oldest checks first.
 - **"Verify email" command** on selected records of objects that have the verification fields. Manual checks always call Reacher again.
 - **AI tool and workflow action** "Reacher: Verify email", for a single address or a record.
-- **Settings > Reacher > Settings**: Reacher URL and secret, a connection test, and a switch per object with an email field.
+- **Settings > Reacher > Settings**: every setting below, a connection test, and a switch per object with an email field.
 
 Statuses `Pending` and `Error` are app states: queued, or Reacher could not be reached. Records in Error are retried after a day.
 
 ## Configuration
 
-Set these under Settings > Applications > Reacher. The URL and secret can also be set from the Settings page.
+Set these on the Settings page under Settings > Reacher > Settings.
 
 | Variable | Default | Notes |
 | --- | --- | --- |
@@ -24,13 +24,14 @@ Set these under Settings > Applications > Reacher. The URL and secret can also b
 | `REACHER_API_TOKEN` | empty | Self-hosted `RCH__HEADER_SECRET`, or the hosted API key |
 | `REACHER_API_VERSION` | `v1` | `v1` respects Reacher's throttle. Use `v0` for older images |
 | `REACHER_REQUEST_TIMEOUT_MS` | `60000` | 5000 to 80000 |
-| `REACHER_REQUESTS_PER_MINUTE` | `60` | Keep at or below Reacher's `RCH__THROTTLE__MAX_REQUESTS_PER_MINUTE` |
+| `REACHER_REQUESTS_PER_MINUTE` | `60` | Keep at or below Reacher's `RCH__THROTTLE__MAX_REQUESTS_PER_MINUTE`. `0` turns pacing off |
 | `REACHER_DAILY_LIMIT` | `0` | `0` means no limit. Over a limit, work waits for the next UTC day |
 | `REACHER_VERIFY_ON_CREATE` | `false` | Verify when a record is created with an email |
 | `REACHER_VERIFY_ON_EMAIL_CHANGE` | `false` | Verify again when the email changes |
 | `REACHER_BACKFILL_ENABLED` | `false` | Hourly sweep of records never checked |
 | `REACHER_REVERIFY_AFTER_DAYS` | `90` | `0` turns re-verification off |
 | `REACHER_FRESHNESS_DAYS` | `30` | Automatic checks skip results younger than this |
+| `REACHER_RECORDS_PER_SWEEP` | `2000` | Most records the hourly sweep queues, including ones left pending by an earlier limit |
 
 Automatic verification is off by default. Test the connection and try the command on a few records before turning it on.
 

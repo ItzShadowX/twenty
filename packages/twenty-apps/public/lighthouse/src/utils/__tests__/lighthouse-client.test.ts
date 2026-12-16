@@ -101,20 +101,18 @@ describe('runLighthouse', () => {
   });
 
   it('reports a site that cannot be loaded', async () => {
-    const fetchImplementation = vi
-      .fn()
-      .mockResolvedValue(
-        jsonResponse(
-          {
-            error: {
-              code: 500,
-              message:
-                'Lighthouse returned error: FAILED_DOCUMENT_REQUEST. Lighthouse was unable to reliably load the page you requested.',
-            },
+    const fetchImplementation = vi.fn().mockResolvedValue(
+      jsonResponse(
+        {
+          error: {
+            code: 500,
+            message:
+              'Lighthouse returned error: FAILED_DOCUMENT_REQUEST. Lighthouse was unable to reliably load the page you requested.',
           },
-          500,
-        ),
-      );
+        },
+        500,
+      ),
+    );
 
     const error = await runLighthouse({
       config: DEFAULT_LIGHTHOUSE_CONFIG,
@@ -148,7 +146,7 @@ describe('runLighthouse', () => {
 });
 
 describe('getLighthouseConfig', () => {
-  it('falls back to defaults and clamps numbers', () => {
+  it('falls back to defaults and keeps numbers in range', () => {
     expect(
       getLighthouseConfig({
         LIGHTHOUSE_API_URL: ' ',
@@ -161,9 +159,10 @@ describe('getLighthouseConfig', () => {
       apiUrl: PAGESPEED_API_URL,
       apiKey: undefined,
       strategy: 'DESKTOP',
-      auditsPerMinute: 240,
+      auditsPerMinute: 10000,
       autoAudit: true,
       refreshAfterDays: 0,
+      refreshesPerDay: 200,
     });
   });
 });

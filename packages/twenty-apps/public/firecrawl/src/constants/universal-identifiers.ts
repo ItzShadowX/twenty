@@ -18,6 +18,10 @@ export const FIRECRAWL_VARIABLE_NAMES = {
   discoverPeople: 'FIRECRAWL_DISCOVER_PEOPLE',
   refreshIntervalDays: 'FIRECRAWL_REFRESH_INTERVAL_DAYS',
   webhookBaseUrl: 'FIRECRAWL_WEBHOOK_BASE_URL',
+  enrichmentsPerMinute: 'FIRECRAWL_ENRICHMENTS_PER_MINUTE',
+  refreshesPerDay: 'FIRECRAWL_REFRESHES_PER_DAY',
+  newsScansPerDay: 'FIRECRAWL_NEWS_SCANS_PER_DAY',
+  pageChecksPerDay: 'FIRECRAWL_PAGE_CHECKS_PER_DAY',
 } as const;
 
 export const FIRECRAWL_VARIABLE_IDS = {
@@ -30,6 +34,10 @@ export const FIRECRAWL_VARIABLE_IDS = {
   discoverPeople: '1a09af1b-d14f-4dba-93b5-8ef7abe09bc1',
   refreshIntervalDays: '13a5a8ba-da94-42ea-9196-1eeef42af808',
   webhookBaseUrl: 'ef5ed65c-f805-4cdf-bd57-c484783845ae',
+  enrichmentsPerMinute: '7f3ca131-d263-4dbf-8525-3e9a345adfcb',
+  refreshesPerDay: '11dd46b2-883d-4818-ac10-461ad839afd6',
+  newsScansPerDay: '6c46cd36-7b48-48a5-8ee5-268d936b6616',
+  pageChecksPerDay: '17178c28-f86d-47d3-84ec-51210728dbd1',
 } as const;
 
 export const WEB_SCRAPE_OBJECT_ID = '2a95d3a5-25eb-4c60-9ecc-b9ee52eb3882';

@@ -85,7 +85,9 @@ export const enqueueVerifications = async ({
     seenRecordIds.add(candidate.recordId);
 
     const emails = [
-      ...new Set(candidate.emails.map(normalizeEmail).filter((email) => email !== '')),
+      ...new Set(
+        candidate.emails.map(normalizeEmail).filter((email) => email !== ''),
+      ),
     ];
     const decision = shouldVerify({
       record: candidate.record ?? null,
@@ -128,7 +130,9 @@ export const enqueueVerifications = async ({
     await enqueueJobs({
       logicFunctionUniversalIdentifier: LOGIC_FUNCTION_IDS.verifyRecordEmail,
       jobs: jobsChunk,
-      limiter: { max: config.requestsPerMinute, durationMs: 60_000 },
+      ...(config.requestsPerMinute > 0
+        ? { limiter: { max: config.requestsPerMinute, durationMs: 60_000 } }
+        : {}),
     });
   }
 

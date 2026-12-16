@@ -78,12 +78,19 @@ describe('handleReverifySweep', () => {
     expect(findRecords).toHaveBeenCalledTimes(3);
   });
 
-  it('stops after the page cap', async () => {
+  it('stops at the configured records per sweep', async () => {
     mockBacklog(100_000);
 
     await expect(sweep()).resolves.toMatchObject({
       results: [{ queued: 2_000 }],
     });
+
+    const { results } = await handleReverifySweep({
+      config: { ...DEFAULT_REACHER_CONFIG, recordsPerSweep: 5_000 },
+      now: NOW,
+    });
+
+    expect(results[0].queued).toBe(5_000);
   });
 
   it('stops at the remaining hourly allowance', async () => {

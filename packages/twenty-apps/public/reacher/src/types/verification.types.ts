@@ -111,6 +111,7 @@ export type ReacherConfig = {
   backfillEnabled: boolean;
   reverifyAfterDays: number;
   freshnessDays: number;
+  recordsPerSweep: number;
 };
 
 export type ConnectionHealth = {

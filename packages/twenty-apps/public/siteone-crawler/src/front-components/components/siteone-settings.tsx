@@ -17,6 +17,7 @@ import { themeCssVariables } from 'twenty-ui/theme';
 
 import { SITEONE_VARIABLE_NAMES } from 'src/constants/universal-identifiers';
 import { FrontComponentThemeProvider } from 'src/front-components/components/front-component-theme-provider';
+import { SettingsNumberField } from 'src/front-components/components/settings-number-field';
 import { SettingsOptionCardContent } from 'src/front-components/components/settings-option-card-content';
 import { SettingsOptionCardContentSwitch } from 'src/front-components/components/settings-option-card-content-switch';
 import { StyledSettingsSectionStack } from 'src/front-components/components/styled-settings-section-stack';
@@ -25,7 +26,6 @@ import { saveApplicationVariables } from 'src/front-components/utils/save-applic
 import {
   DEFAULT_SITEONE_API_URL,
   DEFAULT_SITEONE_CONFIG,
-  MAX_MAX_URLS,
   MIN_MAX_URLS,
 } from 'src/utils/siteone-config';
 
@@ -172,7 +172,7 @@ export const SiteOneSettings = () => {
   const handleMaxUrlsBlur = async () => {
     const parsed = Math.round(Number(maxUrls));
     const nextMaxUrls = Number.isFinite(parsed)
-      ? String(Math.min(Math.max(parsed, MIN_MAX_URLS), MAX_MAX_URLS))
+      ? String(Math.max(parsed, MIN_MAX_URLS))
       : savedMaxUrls;
 
     setMaxUrls(nextMaxUrls);
@@ -282,7 +282,7 @@ export const SiteOneSettings = () => {
         <Section.Root>
           <Section.Header
             title="Crawls"
-            description="Companies are crawled again every 30 days by default. Change the interval and pace in the app variables."
+            description="Choose which companies get crawled, how often, and how fast."
           />
           <StyledSettingsSectionStack>
             <Card.Root fullWidth>
@@ -307,9 +307,39 @@ export const SiteOneSettings = () => {
                 onKeyDown={blurOnEnter}
               />
               <Field.Description>
-                {`Pages, images, scripts and styles all count. ${MIN_MAX_URLS} to ${MAX_MAX_URLS}; 300 covers most small business sites.`}
+                {`Pages, images, scripts and styles all count. At least ${MIN_MAX_URLS}; 300 covers most small business sites. The service caps it at its MAX_URLS_LIMIT.`}
               </Field.Description>
             </Field.Root>
+
+            <SettingsNumberField
+              label="Re-crawl after (days)"
+              description="Crawl a company again once its last crawl is this old. 0 turns re-crawls off."
+              variableName={SITEONE_VARIABLE_NAMES.refreshAfterDays}
+              fallback={DEFAULT_SITEONE_CONFIG.refreshAfterDays}
+              min={0}
+              disabled={isSaving}
+              onSave={save}
+            />
+
+            <SettingsNumberField
+              label="Re-crawls per day"
+              description="Most companies the daily refresh queues for a new crawl, oldest first."
+              variableName={SITEONE_VARIABLE_NAMES.refreshesPerDay}
+              fallback={DEFAULT_SITEONE_CONFIG.refreshesPerDay}
+              min={1}
+              disabled={isSaving}
+              onSave={save}
+            />
+
+            <SettingsNumberField
+              label="Crawls started per minute"
+              description="Spaces out queued crawls so the service queue does not overflow. 0 turns pacing off."
+              variableName={SITEONE_VARIABLE_NAMES.crawlsPerMinute}
+              fallback={DEFAULT_SITEONE_CONFIG.crawlsPerMinute}
+              min={0}
+              disabled={isSaving}
+              onSave={save}
+            />
           </StyledSettingsSectionStack>
         </Section.Root>
       </StyledContainer>

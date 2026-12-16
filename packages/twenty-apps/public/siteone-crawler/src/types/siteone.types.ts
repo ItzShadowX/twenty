@@ -5,6 +5,7 @@ export type SiteOneConfig = {
   crawlsPerMinute: number;
   autoAudit: boolean;
   refreshAfterDays: number;
+  refreshesPerDay: number;
 };
 
 export type SiteOneCrawlStatus =

@@ -101,7 +101,9 @@ export const queueCompanyAudits = async (
       jobs: companyIdsChunk.map((companyId) => ({
         payload: { action: 'start', companyId },
       })),
-      limiter: { max: crawlsPerMinute, durationMs: 60_000 },
+      ...(crawlsPerMinute > 0
+        ? { limiter: { max: crawlsPerMinute, durationMs: 60_000 } }
+        : {}),
     });
   }
 

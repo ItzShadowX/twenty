@@ -494,7 +494,11 @@ export class BullMQDriver
             queueName,
             job,
             token,
-            maxRunning: options?.groupConcurrency,
+            maxRunning: isDefined(options?.groupConcurrencyConfigVariable)
+              ? this.twentyConfigService.get(
+                  options.groupConcurrencyConfigVariable,
+                )
+              : undefined,
           });
 
           try {
@@ -599,6 +603,7 @@ export class BullMQDriver
 
     if (
       !isDefined(maxRunning) ||
+      maxRunning <= 0 ||
       !isNonEmptyString(concurrencyGroupKey) ||
       !isDefined(job.id) ||
       !isDefined(token)

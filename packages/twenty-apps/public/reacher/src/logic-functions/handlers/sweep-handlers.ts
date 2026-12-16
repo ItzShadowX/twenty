@@ -39,7 +39,8 @@ import {
 
 const HOUR_MS = 60 * 60 * 1000;
 const CURSOR_OVERLAP_MS = 1000;
-const MAX_PAGES_PER_RUN = 10;
+// Bounds one run; a target with more changes queues another run.
+const CHANGED_RECORD_PAGES_PER_RUN = 10;
 
 type TargetSweepResult = {
   objectNameSingular: string;
@@ -85,7 +86,10 @@ export const handleReverifySweep = async ({
   config?: ReacherConfig;
   now?: number;
 } = {}): Promise<{ results: TargetSweepResult[] }> => {
-  let allowance = await getHourlyAllowance({ config, now });
+  let allowance = Math.min(
+    await getHourlyAllowance({ config, now }),
+    config.recordsPerSweep,
+  );
   const results: TargetSweepResult[] = [];
   const reverifyAfterDays =
     config.reverifyAfterDays > 0
@@ -111,12 +115,8 @@ export const handleReverifySweep = async ({
 
     // Queued records are marked PENDING with a fresh updatedAt and leave the
     // filter, so each page re-reads from the start.
-    for (let page = 0; page < MAX_PAGES_PER_RUN; page += 1) {
+    while (allowance > 0) {
       const limit = Math.min(MAX_JOBS_PER_ENQUEUE, allowance);
-
-      if (limit <= 0) {
-        break;
-      }
 
       const records = await findRecords({
         objectNamePlural: target.objectNamePlural,
@@ -212,7 +212,7 @@ const sweepCustomTarget = async ({
   let startingAfter = cursor.startingAfter;
   let latestUpdatedAt = Date.parse(cursor.since);
 
-  for (let page = 0; page < MAX_PAGES_PER_RUN; page += 1) {
+  for (let page = 0; page < CHANGED_RECORD_PAGES_PER_RUN; page += 1) {
     const { records, hasNextPage, endCursor } = await findRecordsPage({
       objectNamePlural: target.objectNamePlural,
       filter: buildChangedSinceFilter({ target, since: cursor.since }),

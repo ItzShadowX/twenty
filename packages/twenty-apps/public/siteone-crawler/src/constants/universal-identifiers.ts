@@ -15,6 +15,7 @@ export const SITEONE_VARIABLE_NAMES = {
   crawlsPerMinute: 'SITEONE_CRAWLS_PER_MINUTE',
   autoAudit: 'SITEONE_AUTO_AUDIT',
   refreshAfterDays: 'SITEONE_REFRESH_AFTER_DAYS',
+  refreshesPerDay: 'SITEONE_REFRESHES_PER_DAY',
 } as const;
 
 export const SITEONE_VARIABLE_IDS = {
@@ -24,6 +25,7 @@ export const SITEONE_VARIABLE_IDS = {
   crawlsPerMinute: 'ffca49d7-7a5a-479b-b6a5-7e876a917859',
   autoAudit: '3b1fd386-2e5b-431a-83fb-9a60a805c207',
   refreshAfterDays: '74899a63-5b76-4362-b158-c255bc74ee6d',
+  refreshesPerDay: '86e0cc23-d701-4d39-a9e2-537df89c00ce',
 } as const;
 
 export const AUDIT_OBJECT_ID = 'b29a8797-3fcb-4c5e-a134-831ac8524b3c';

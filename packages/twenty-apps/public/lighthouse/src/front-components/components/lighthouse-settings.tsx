@@ -18,11 +18,15 @@ import { themeCssVariables } from 'twenty-ui/theme';
 import { LIGHTHOUSE_VARIABLE_NAMES } from 'src/constants/universal-identifiers';
 import { FrontComponentThemeProvider } from 'src/front-components/components/front-component-theme-provider';
 import { SettingsOptionCardContent } from 'src/front-components/components/settings-option-card-content';
+import { SettingsNumberField } from 'src/front-components/components/settings-number-field';
 import { SettingsOptionCardContentSwitch } from 'src/front-components/components/settings-option-card-content-switch';
 import { StyledSettingsSectionStack } from 'src/front-components/components/styled-settings-section-stack';
 import { executeLighthouseAction } from 'src/front-components/utils/execute-lighthouse-action.util';
 import { saveApplicationVariables } from 'src/front-components/utils/save-application-variables.util';
-import { PAGESPEED_API_URL } from 'src/utils/lighthouse-config';
+import {
+  DEFAULT_LIGHTHOUSE_CONFIG,
+  PAGESPEED_API_URL,
+} from 'src/utils/lighthouse-config';
 
 const RUNNER_URL_EXAMPLE = 'http://lighthouse-runner:8080/runPagespeed';
 
@@ -267,41 +271,73 @@ export const LighthouseSettings = () => {
         <Section.Root>
           <Section.Header
             title="Audits"
-            description="Companies are re-audited every 30 days by default. Change the interval and pace in the app variables."
+            description="Choose which companies get audited, how often, and how fast."
           />
-          <Card.Root fullWidth>
-            <SettingsOptionCardContentSwitch
-              Icon={IconGauge}
-              title="Audit new companies"
-              description="Audit a company website when the company is created or its domain changes."
-              checked={autoAudit}
+          <StyledSettingsSectionStack>
+            <Card.Root fullWidth>
+              <SettingsOptionCardContentSwitch
+                Icon={IconGauge}
+                title="Audit new companies"
+                description="Audit a company website when the company is created or its domain changes."
+                checked={autoAudit}
+                disabled={isSaving}
+                divider
+                onChange={(checked) =>
+                  void handleToggle(
+                    LIGHTHOUSE_VARIABLE_NAMES.autoAudit,
+                    checked,
+                    setAutoAudit,
+                    String(checked),
+                  )
+                }
+              />
+              <SettingsOptionCardContentSwitch
+                Icon={IconDeviceDesktop}
+                title="Audit as desktop"
+                description="Emulate a desktop browser instead of a mid-range phone. Google ranks pages by their mobile version."
+                checked={isDesktop}
+                disabled={isSaving}
+                onChange={(checked) =>
+                  void handleToggle(
+                    LIGHTHOUSE_VARIABLE_NAMES.strategy,
+                    checked,
+                    setIsDesktop,
+                    checked ? 'DESKTOP' : 'MOBILE',
+                  )
+                }
+              />
+            </Card.Root>
+
+            <SettingsNumberField
+              label="Re-audit after (days)"
+              description="Audit a company again once its last audit is this old. 0 turns re-audits off."
+              variableName={LIGHTHOUSE_VARIABLE_NAMES.refreshAfterDays}
+              fallback={DEFAULT_LIGHTHOUSE_CONFIG.refreshAfterDays}
+              min={0}
               disabled={isSaving}
-              divider
-              onChange={(checked) =>
-                void handleToggle(
-                  LIGHTHOUSE_VARIABLE_NAMES.autoAudit,
-                  checked,
-                  setAutoAudit,
-                  String(checked),
-                )
-              }
+              onSave={save}
             />
-            <SettingsOptionCardContentSwitch
-              Icon={IconDeviceDesktop}
-              title="Audit as desktop"
-              description="Emulate a desktop browser instead of a mid-range phone. Google ranks pages by their mobile version."
-              checked={isDesktop}
+
+            <SettingsNumberField
+              label="Re-audits per day"
+              description="Most companies the daily refresh queues for a new audit, oldest first."
+              variableName={LIGHTHOUSE_VARIABLE_NAMES.refreshesPerDay}
+              fallback={DEFAULT_LIGHTHOUSE_CONFIG.refreshesPerDay}
+              min={1}
               disabled={isSaving}
-              onChange={(checked) =>
-                void handleToggle(
-                  LIGHTHOUSE_VARIABLE_NAMES.strategy,
-                  checked,
-                  setIsDesktop,
-                  checked ? 'DESKTOP' : 'MOBILE',
-                )
-              }
+              onSave={save}
             />
-          </Card.Root>
+
+            <SettingsNumberField
+              label="Audits per minute"
+              description="Spaces out queued audits so the runner or API key keeps up. A self-hosted runner audits one page at a time. 0 turns pacing off."
+              variableName={LIGHTHOUSE_VARIABLE_NAMES.auditsPerMinute}
+              fallback={DEFAULT_LIGHTHOUSE_CONFIG.auditsPerMinute}
+              min={0}
+              disabled={isSaving}
+              onSave={save}
+            />
+          </StyledSettingsSectionStack>
         </Section.Root>
       </StyledContainer>
     </FrontComponentThemeProvider>

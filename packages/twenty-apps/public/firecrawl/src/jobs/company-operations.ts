@@ -2,10 +2,8 @@ import {
   type BackgroundJobPayload,
   enqueueBackgroundJobs,
 } from 'src/jobs/background-jobs';
-import {
-  ENRICH_STAGGER_MS,
-  queueCompanyEnrichment,
-} from 'src/jobs/queue-enrichment';
+import { queueCompanyEnrichment } from 'src/jobs/queue-enrichment';
+import { getEnrichStaggerMs } from 'src/utils/automation-settings';
 import {
   type CompanySelectionFilter,
   listCompanyIdsPage,
@@ -13,11 +11,16 @@ import {
 
 export type CompanyOperation = 'enrich' | 'watch' | 'unwatch';
 
-const STAGGER_MS: Record<CompanyOperation, number> = {
-  enrich: ENRICH_STAGGER_MS,
-  // Setting up pages can take most of a minute per company.
-  watch: 5_000,
-  unwatch: 0,
+const getStaggerMs = (operation: CompanyOperation): number => {
+  switch (operation) {
+    case 'enrich':
+      return getEnrichStaggerMs();
+    // Setting up pages can take most of a minute per company.
+    case 'watch':
+      return 5_000;
+    case 'unwatch':
+      return 0;
+  }
 };
 
 // The job queue rejects delays past 7 days, so a page whose turn is further out waits in steps.
@@ -51,7 +54,7 @@ export const queueCompanyOperation = async (
       companyId,
       watch: operation === 'watch',
     })),
-    { delayMs, staggerMs: STAGGER_MS[operation] },
+    { delayMs, staggerMs: getStaggerMs(operation) },
   );
 };
 
@@ -89,7 +92,7 @@ export const queueCompanyOperationPage = async ({
       operation,
       filter,
       after: nextCursor,
-      delayMs: delayMs + companyIds.length * STAGGER_MS[operation],
+      delayMs: delayMs + companyIds.length * getStaggerMs(operation),
     });
   }
 

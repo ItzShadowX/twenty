@@ -541,8 +541,16 @@ describe('BullMQDriver application concurrency', () => {
 
   driver.register(MessageQueue.logicFunctionQueue);
 
-  const runJob = async (opts: Record<string, unknown>) => {
+  const runJob = async (
+    opts: Record<string, unknown>,
+    maxRunningJobsPerApplication = 8,
+  ) => {
     jest.clearAllMocks();
+    mockTwentyConfigService.get.mockImplementation((key: string) =>
+      key === 'LOGIC_FUNCTION_MAX_RUNNING_JOBS_PER_APPLICATION'
+        ? maxRunningJobsPerApplication
+        : undefined,
+    );
     driver.work(
       MessageQueue.logicFunctionQueue,
       handler,
@@ -610,6 +618,18 @@ describe('BullMQDriver application concurrency', () => {
       'lock-token',
     );
     expect(mockReleaseGroupSlot).not.toHaveBeenCalled();
+  });
+
+  it('does not limit jobs when the cap is set to 0', async () => {
+    const { run } = await runJob(
+      { concurrencyGroupKey: 'workspace:A:application:H' },
+      0,
+    );
+
+    await run;
+
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(mockAcquireGroupSlot).not.toHaveBeenCalled();
   });
 
   it('does not limit jobs queued before the limit existed', async () => {

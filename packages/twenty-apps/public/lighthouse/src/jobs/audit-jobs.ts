@@ -41,7 +41,9 @@ export const queueCompanyAudits = async (
       jobs: companyIdsChunk.map((companyId) => ({
         payload: { action: 'audit', companyId },
       })),
-      limiter: { max: auditsPerMinute, durationMs: 60_000 },
+      ...(auditsPerMinute > 0
+        ? { limiter: { max: auditsPerMinute, durationMs: 60_000 } }
+        : {}),
     });
   }
 

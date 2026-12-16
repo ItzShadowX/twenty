@@ -10,7 +10,7 @@ Runs Google Lighthouse on company websites and saves the results on the Company:
 - **"Audit website with Lighthouse" command** on selected companies, including select-all on a view. Audits are queued and paced.
 - **Views** on Companies: "Slow websites" (performance 49 or less) and "Lighthouse audit issues" (failed audits).
 - **AI tool and workflow action** "Lighthouse: Audit Website", for a company or any URL, plus a skill that explains how to use the results in outreach.
-- **Settings > Lighthouse > Settings**: API URL and key, a connection test, and switches for automatic audits and desktop mode.
+- **Settings > Lighthouse > Settings**: every setting below, plus a connection test.
 
 A daily job re-audits companies whose last audit is older than the refresh interval and releases audits stuck for more than a day.
 
@@ -41,16 +41,17 @@ Put it on the same Docker network as Twenty, set the API URL to `http://lighthou
 
 ## Configuration
 
-Set these under Settings > Applications > Lighthouse. URL, key, automatic audits and device can also be set from the Settings page.
+Set these on the Settings page under Settings > Lighthouse > Settings.
 
 | Variable | Default | Notes |
 | --- | --- | --- |
 | `LIGHTHOUSE_API_URL` | PageSpeed Insights v5 | Or the runner's `/runPagespeed` URL |
 | `LIGHTHOUSE_API_KEY` | empty | Google API key, or the runner token |
 | `LIGHTHOUSE_STRATEGY` | `MOBILE` | `MOBILE` or `DESKTOP` |
-| `LIGHTHOUSE_AUDITS_PER_MINUTE` | `6` | Queued audits are paced to this rate. Keep it low for a runner |
+| `LIGHTHOUSE_AUDITS_PER_MINUTE` | `6` | Queued audits are paced to this rate. `0` means no pacing |
 | `LIGHTHOUSE_AUTO_AUDIT` | `false` | Audit when a company is created or its domain changes |
 | `LIGHTHOUSE_REFRESH_AFTER_DAYS` | `30` | `0` turns refresh off |
+| `LIGHTHOUSE_REFRESHES_PER_DAY` | `200` | Most companies the daily refresh queues, oldest first |
 
 ## Development
 

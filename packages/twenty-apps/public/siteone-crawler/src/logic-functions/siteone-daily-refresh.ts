@@ -12,7 +12,6 @@ import {
 import { getSiteOneConfig } from 'src/utils/siteone-config';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const MAX_REFRESHES_PER_DAY = 100;
 // Large selections are paced by the per-minute limit, so only a day-old wait counts as stuck.
 const STUCK_AFTER_MS = DAY_MS;
 const STUCK_MESSAGE = 'The crawl did not finish. Run it again.';
@@ -49,7 +48,7 @@ const releaseStuckAudits = async (now: Date): Promise<number> => {
 };
 
 const refreshStaleAudits = async (now: Date): Promise<number> => {
-  const { refreshAfterDays } = getSiteOneConfig();
+  const { refreshAfterDays, refreshesPerDay } = getSiteOneConfig();
 
   if (refreshAfterDays === 0) {
     return 0;
@@ -61,7 +60,7 @@ const refreshStaleAudits = async (now: Date): Promise<number> => {
   const stale = await listRecords<CompanyRecord>('companies', {
     filter: `and(siteoneStatus[eq]:"COMPLETED",siteoneCrawledAt[lt]:${quoteFilterValue(cutoff)})`,
     orderBy: 'siteoneCrawledAt[AscNullsFirst]',
-    maxRecords: MAX_REFRESHES_PER_DAY,
+    maxRecords: refreshesPerDay,
   });
 
   return queueCompanyAudits(stale.map((company) => company.id));

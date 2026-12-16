@@ -12,8 +12,9 @@ import { MessageQueue } from 'src/engine/core-modules/message-queue/message-queu
 // globalLimiter: optional, max jobs started per durationMs across all workers
 // groupLimiter: optional, max jobs per durationMs for each job group of a
 //   workspace, applied as a delay when the job is added
-// groupConcurrency: optional, max jobs of one application running at once
-//   across all workers; extra jobs wait a few seconds and retry
+// groupConcurrencyConfigVariable: optional, config variable holding the max
+//   jobs of one application running at once across all workers (0 = no cap);
+//   extra jobs wait a few seconds and retry
 // lockDuration: ms a job may run before BullMQ considers it stalled
 // maxStalledCount: times a stalled job is re-queued before failing permanently
 // boundedShutdownDrain: on shutdown, abort still-active jobs after
@@ -26,7 +27,7 @@ export type MessageQueueWorkerConfig = {
       | 'globalConcurrency'
       | 'globalLimiter'
       | 'groupLimiter'
-      | 'groupConcurrency'
+      | 'groupConcurrencyConfigVariable'
     >
   > &
     Pick<
@@ -34,7 +35,7 @@ export type MessageQueueWorkerConfig = {
       | 'globalConcurrency'
       | 'globalLimiter'
       | 'groupLimiter'
-      | 'groupConcurrency'
+      | 'groupConcurrencyConfigVariable'
     >;
 };
 
@@ -225,7 +226,8 @@ export const MESSAGE_QUEUE_WORKER_CONFIG: Record<
   [MessageQueue.logicFunctionQueue]: {
     workerOptions: {
       concurrency: 20,
-      groupConcurrency: 8,
+      groupConcurrencyConfigVariable:
+        'LOGIC_FUNCTION_MAX_RUNNING_JOBS_PER_APPLICATION',
       lockDuration: 30_000,
       maxStalledCount: 1,
       boundedShutdownDrain: false,

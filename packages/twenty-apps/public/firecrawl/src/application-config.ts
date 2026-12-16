@@ -88,6 +88,40 @@ export default defineApplication({
       isSecret: false,
       value: 90,
     },
+    [FIRECRAWL_VARIABLE_NAMES.enrichmentsPerMinute]: {
+      universalIdentifier: FIRECRAWL_VARIABLE_IDS.enrichmentsPerMinute,
+      label: 'Enrichments per minute',
+      description:
+        'Queued enrichments are spaced to stay under this rate. 0 turns pacing off.',
+      type: FieldType.NUMBER,
+      isSecret: false,
+      value: 6,
+    },
+    [FIRECRAWL_VARIABLE_NAMES.refreshesPerDay]: {
+      universalIdentifier: FIRECRAWL_VARIABLE_IDS.refreshesPerDay,
+      label: 'Refreshes per day',
+      description:
+        'Most companies the daily refresh queues for a new enrichment, oldest first.',
+      type: FieldType.NUMBER,
+      isSecret: false,
+      value: 100,
+    },
+    [FIRECRAWL_VARIABLE_NAMES.newsScansPerDay]: {
+      universalIdentifier: FIRECRAWL_VARIABLE_IDS.newsScansPerDay,
+      label: 'News scans per day',
+      description: 'Most watched companies scanned for news each day.',
+      type: FieldType.NUMBER,
+      isSecret: false,
+      value: 50,
+    },
+    [FIRECRAWL_VARIABLE_NAMES.pageChecksPerDay]: {
+      universalIdentifier: FIRECRAWL_VARIABLE_IDS.pageChecksPerDay,
+      label: 'Page checks per day',
+      description: 'Most due tracked pages checked by the daily run.',
+      type: FieldType.NUMBER,
+      isSecret: false,
+      value: 1000,
+    },
     [FIRECRAWL_VARIABLE_NAMES.webhookBaseUrl]: {
       universalIdentifier: FIRECRAWL_VARIABLE_IDS.webhookBaseUrl,
       label: 'Webhook base URL',

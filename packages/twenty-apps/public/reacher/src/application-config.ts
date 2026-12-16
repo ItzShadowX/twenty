@@ -61,7 +61,7 @@ export default defineApplication({
       universalIdentifier: REACHER_VARIABLE_IDS.requestsPerMinute,
       label: 'Verifications per minute',
       description:
-        'Queued verifications are spaced evenly to stay under this rate. Match it to the throttle of your Reacher instance.',
+        'Queued verifications are spaced evenly to stay under this rate. Match it to the throttle of your Reacher instance. 0 turns pacing off.',
       type: FieldType.NUMBER,
       isSecret: false,
       value: DEFAULT_REACHER_CONFIG.requestsPerMinute,
@@ -118,6 +118,15 @@ export default defineApplication({
       type: FieldType.NUMBER,
       isSecret: false,
       value: DEFAULT_REACHER_CONFIG.freshnessDays,
+    },
+    [REACHER_VARIABLE_NAMES.recordsPerSweep]: {
+      universalIdentifier: REACHER_VARIABLE_IDS.recordsPerSweep,
+      label: 'Records queued per hourly sweep',
+      description:
+        'Most records the hourly sweep queues for verification, including ones left pending by an earlier limit.',
+      type: FieldType.NUMBER,
+      isSecret: false,
+      value: DEFAULT_REACHER_CONFIG.recordsPerSweep,
     },
   },
 });
