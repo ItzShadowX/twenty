@@ -8,7 +8,7 @@ export const DEFAULT_REACHER_CONFIG: ReacherConfig = {
   apiVersion: 'v1',
   requestTimeoutMs: 60_000,
   requestsPerMinute: 60,
-  dailyLimit: 10_000,
+  dailyLimit: 0,
   verifyOnCreate: false,
   verifyOnEmailChange: false,
   backfillEnabled: false,

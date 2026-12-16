@@ -70,24 +70,37 @@ export class FairQueueScheduler {
     limiter?: MessageQueueLimiter;
   }): Promise<FairJobOptions[]> {
     const callerDelayMs = delay ?? 0;
-    const [fairJobOptions, pacedDelays] = await Promise.all([
-      this.computeFairJobOptions({
-        queueName,
-        scopes,
-        additionalGroupKeys,
-        delay,
-        staticPriority,
-      }),
+    const pacedDelays =
       staticPriority === URGENT_FAIR_PRIORITY
         ? undefined
-        : this.computePacedDelays({
+        : await this.computePacedDelays({
             queueName,
             scopes,
             limiterGroupKeys,
             callerDelayMs,
             limiter,
-          }),
-    ]);
+          });
+
+    // A job paced into the future takes no fair ticket now, like a caller-delayed
+    // job: ticketing a long paced batch upfront pushes the workspace clock ahead
+    // and starves every other application of that workspace for its duration.
+    const dueNowJobIndexes = scopes.flatMap((_, jobIndex) =>
+      (pacedDelays?.delays[jobIndex] ?? 0) > 0 ? [] : [jobIndex],
+    );
+    const dueNowFairJobOptions = await this.computeFairJobOptions({
+      queueName,
+      scopes: dueNowJobIndexes.map((jobIndex) => scopes[jobIndex]),
+      additionalGroupKeys,
+      delay,
+      staticPriority,
+    });
+    const fairJobOptions: FairJobOptions[] = scopes.map(() => ({
+      priority: staticPriority,
+    }));
+
+    dueNowJobIndexes.forEach((jobIndex, position) => {
+      fairJobOptions[jobIndex] = dueNowFairJobOptions[position];
+    });
 
     return fairJobOptions.map((jobOptions, jobIndex) => {
       const pacedDelayMs = pacedDelays?.delays[jobIndex];
@@ -203,7 +216,7 @@ export class FairQueueScheduler {
       priority: staticPriority,
     }));
 
-    if ((delay ?? 0) > 0) {
+    if ((delay ?? 0) > 0 || scopes.length === 0) {
       return staticJobOptions;
     }
 

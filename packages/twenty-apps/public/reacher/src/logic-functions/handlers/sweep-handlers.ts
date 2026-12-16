@@ -26,10 +26,7 @@ import {
   SWEEP_ORDER_BY,
 } from 'src/utils/record-filters';
 import { DAY_MS } from 'src/utils/should-verify';
-import {
-  getSweepCursor,
-  setSweepCursor,
-} from 'src/utils/sweep-cursor';
+import { getSweepCursor, setSweepCursor } from 'src/utils/sweep-cursor';
 import {
   getCustomTargets,
   getEmailFieldNames,
@@ -96,37 +93,55 @@ export const handleReverifySweep = async ({
       : 0;
 
   for (const target of await getEnabledTargets()) {
-    const limit = Math.min(MAX_JOBS_PER_ENQUEUE, allowance);
+    const result = {
+      objectNameSingular: target.objectNameSingular,
+      queued: 0,
+      skipped: 0,
+    };
+    const filter = buildSweepFilter({
+      target,
+      stalePendingBefore: new Date(now - HOUR_MS).toISOString(),
+      errorRetryBefore: new Date(now - DAY_MS).toISOString(),
+      reverifyBefore:
+        reverifyAfterDays > 0
+          ? new Date(now - reverifyAfterDays * DAY_MS).toISOString()
+          : undefined,
+      includeNeverChecked: config.backfillEnabled,
+    });
 
-    if (limit <= 0) {
-      break;
+    // Queued records are marked PENDING with a fresh updatedAt and leave the
+    // filter, so each page re-reads from the start.
+    for (let page = 0; page < MAX_PAGES_PER_RUN; page += 1) {
+      const limit = Math.min(MAX_JOBS_PER_ENQUEUE, allowance);
+
+      if (limit <= 0) {
+        break;
+      }
+
+      const records = await findRecords({
+        objectNamePlural: target.objectNamePlural,
+        filter,
+        orderBy: SWEEP_ORDER_BY,
+        limit,
+      });
+
+      const { queued, skipped } = await enqueueVerifications({
+        target,
+        config,
+        now,
+        candidates: records.map((record) => toCandidate(record, target)),
+      });
+
+      allowance -= queued;
+      result.queued += queued;
+      result.skipped += skipped;
+
+      if (queued === 0 || records.length < limit) {
+        break;
+      }
     }
 
-    const records = await findRecords({
-      objectNamePlural: target.objectNamePlural,
-      filter: buildSweepFilter({
-        target,
-        stalePendingBefore: new Date(now - HOUR_MS).toISOString(),
-        errorRetryBefore: new Date(now - DAY_MS).toISOString(),
-        reverifyBefore:
-          reverifyAfterDays > 0
-            ? new Date(now - reverifyAfterDays * DAY_MS).toISOString()
-            : undefined,
-        includeNeverChecked: config.backfillEnabled,
-      }),
-      orderBy: SWEEP_ORDER_BY,
-      limit,
-    });
-
-    const { queued, skipped } = await enqueueVerifications({
-      target,
-      config,
-      now,
-      candidates: records.map((record) => toCandidate(record, target)),
-    });
-
-    allowance -= queued;
-    results.push({ objectNameSingular: target.objectNameSingular, queued, skipped });
+    results.push(result);
   }
 
   return { results };

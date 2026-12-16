@@ -25,7 +25,7 @@ Set these under Settings > Applications > Reacher. The URL and secret can also b
 | `REACHER_API_VERSION` | `v1` | `v1` respects Reacher's throttle. Use `v0` for older images |
 | `REACHER_REQUEST_TIMEOUT_MS` | `60000` | 5000 to 80000 |
 | `REACHER_REQUESTS_PER_MINUTE` | `60` | Keep at or below Reacher's `RCH__THROTTLE__MAX_REQUESTS_PER_MINUTE` |
-| `REACHER_DAILY_LIMIT` | `10000` | `0` means no limit. Extra work waits for the next UTC day |
+| `REACHER_DAILY_LIMIT` | `0` | `0` means no limit. Over a limit, work waits for the next UTC day |
 | `REACHER_VERIFY_ON_CREATE` | `false` | Verify when a record is created with an email |
 | `REACHER_VERIFY_ON_EMAIL_CHANGE` | `false` | Verify again when the email changes |
 | `REACHER_BACKFILL_ENABLED` | `false` | Hourly sweep of records never checked |
@@ -66,7 +66,6 @@ reacher:
     RCH__HELLO_NAME: mail.example.com
     RCH__FROM_EMAIL: verify@example.com
     RCH__THROTTLE__MAX_REQUESTS_PER_MINUTE: 60
-    RCH__THROTTLE__MAX_REQUESTS_PER_DAY: 10000
 ```
 
 Put it on the same Docker network as Twenty and use `http://reacher:8080` as the URL and the `RCH__HEADER_SECRET` value as the secret.
