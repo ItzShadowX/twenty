@@ -58,6 +58,8 @@ Set these on the Settings page under Settings > SiteOne Crawler > Settings.
 | `SITEONE_AUTO_AUDIT` | `false` | Crawl when a company is created or its domain changes |
 | `SITEONE_REFRESH_AFTER_DAYS` | `30` | `0` turns refresh off |
 | `SITEONE_REFRESHES_PER_DAY` | `100` | Most companies the daily refresh queues, oldest first |
+| `SITEONE_BUSY_START_ATTEMPTS` | `12` | Start attempts, 10 minutes apart, while the service queue is full |
+| `SITEONE_CRAWL_TIME_LIMIT_MINUTES` | `180` | A longer crawl is cancelled and marked failed |
 
 ## Development
 

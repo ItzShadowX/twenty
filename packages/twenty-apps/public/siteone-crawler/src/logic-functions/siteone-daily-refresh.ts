@@ -12,14 +12,14 @@ import {
 import { getSiteOneConfig } from 'src/utils/siteone-config';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-// Large selections are paced by the per-minute limit, so only a day-old wait counts as stuck.
+// Only started work can be stuck: a QUEUED company may wait days behind a paced backlog.
 const STUCK_AFTER_MS = DAY_MS;
 const STUCK_MESSAGE = 'The crawl did not finish. Run it again.';
 
 const releaseStuckAudits = async (now: Date): Promise<number> => {
   const cutoff = new Date(now.getTime() - STUCK_AFTER_MS).toISOString();
   const stuck = await listRecords<CompanyRecord>('companies', {
-    filter: `and(siteoneStatus[in]:["QUEUED","RUNNING"],updatedAt[lt]:${quoteFilterValue(cutoff)})`,
+    filter: `and(siteoneStatus[eq]:"RUNNING",updatedAt[lt]:${quoteFilterValue(cutoff)})`,
     maxRecords: 1_000,
   });
 

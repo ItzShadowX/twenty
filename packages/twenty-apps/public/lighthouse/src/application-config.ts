@@ -84,5 +84,14 @@ export default defineApplication({
       isSecret: false,
       value: DEFAULT_LIGHTHOUSE_CONFIG.refreshesPerDay,
     },
+    [LIGHTHOUSE_VARIABLE_NAMES.auditAttempts]: {
+      universalIdentifier: LIGHTHOUSE_VARIABLE_IDS.auditAttempts,
+      label: 'Audit attempts',
+      description:
+        'How many times an audit is tried before the company is marked failed. Retries wait 5 minutes longer each time.',
+      type: FieldType.NUMBER,
+      isSecret: false,
+      value: DEFAULT_LIGHTHOUSE_CONFIG.auditAttempts,
+    },
   },
 });

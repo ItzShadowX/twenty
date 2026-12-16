@@ -52,6 +52,7 @@ Set these on the Settings page under Settings > Lighthouse > Settings.
 | `LIGHTHOUSE_AUTO_AUDIT` | `false` | Audit when a company is created or its domain changes |
 | `LIGHTHOUSE_REFRESH_AFTER_DAYS` | `30` | `0` turns refresh off |
 | `LIGHTHOUSE_REFRESHES_PER_DAY` | `200` | Most companies the daily refresh queues, oldest first |
+| `LIGHTHOUSE_AUDIT_ATTEMPTS` | `4` | Tries before a company is marked failed |
 
 ## Development
 

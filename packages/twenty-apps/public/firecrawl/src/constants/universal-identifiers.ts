@@ -22,6 +22,9 @@ export const FIRECRAWL_VARIABLE_NAMES = {
   refreshesPerDay: 'FIRECRAWL_REFRESHES_PER_DAY',
   newsScansPerDay: 'FIRECRAWL_NEWS_SCANS_PER_DAY',
   pageChecksPerDay: 'FIRECRAWL_PAGE_CHECKS_PER_DAY',
+  watchSetupsPerMinute: 'FIRECRAWL_WATCH_SETUPS_PER_MINUTE',
+  newsScansPerMinute: 'FIRECRAWL_NEWS_SCANS_PER_MINUTE',
+  jobTimeLimitMinutes: 'FIRECRAWL_JOB_TIME_LIMIT_MINUTES',
 } as const;
 
 export const FIRECRAWL_VARIABLE_IDS = {
@@ -38,6 +41,9 @@ export const FIRECRAWL_VARIABLE_IDS = {
   refreshesPerDay: '11dd46b2-883d-4818-ac10-461ad839afd6',
   newsScansPerDay: '6c46cd36-7b48-48a5-8ee5-268d936b6616',
   pageChecksPerDay: '17178c28-f86d-47d3-84ec-51210728dbd1',
+  watchSetupsPerMinute: '6698eade-c390-4a46-942a-44ad856eac82',
+  newsScansPerMinute: '500d00c9-c6ab-4464-bcfd-41316ccdfc92',
+  jobTimeLimitMinutes: '6674ab0c-677d-4b6f-a6e2-c0cda16b6fd0',
 } as const;
 
 export const WEB_SCRAPE_OBJECT_ID = '2a95d3a5-25eb-4c60-9ecc-b9ee52eb3882';

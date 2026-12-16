@@ -7,7 +7,7 @@
 - **+30 rich data fields** per Person and Company — seniority, skills, firmographics, funding, socials & more
 - **Run it anywhere** — from the command menu, as a workflow step, or straight from AI chat
 - **Identify website visitors** — turn an IP address into the company behind it
-- **Smart matching** — finds the right profile from a LinkedIn, email, or domain, and only writes confident matches. Set the minimum likelihood in the app settings to adapt matching to your needs
+- **Smart matching** — finds the right profile from a LinkedIn, email, or domain, and only writes confident matches. Set the minimum likelihood on the Settings page to adapt matching to your needs
 
 ## Billing
 
@@ -19,7 +19,7 @@ Pay only for matches, in Twenty credits — **not found and skipped records are 
 
 ## Match requirements
 
-In the app settings, **Required fields for people matches** and **Required fields for company matches** select the output fields a match must contain, using PDL's [`required` parameter](https://docs.peopledatalabs.com/docs/input-parameters-person-enrichment-api#required). Both are empty by default.
+On the Settings page, **Required fields for people matches** and **Required fields for company matches** select the output fields a match must contain, using PDL's [`required` parameter](https://docs.peopledatalabs.com/docs/input-parameters-person-enrichment-api#required). Both are empty by default.
 
 All four enrichment workflow actions also have a **Required fields for a match** input. An empty selection uses the app setting, and any selection replaces it for that action. Refreshing a record that already has a PDL ID skips the requirements.
 

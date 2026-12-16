@@ -157,6 +157,8 @@ describe('getSiteOneConfig', () => {
       autoAudit: true,
       refreshAfterDays: 0,
       refreshesPerDay: 100,
+      busyStartAttempts: 12,
+      crawlTimeLimitMinutes: 180,
     });
   });
 });

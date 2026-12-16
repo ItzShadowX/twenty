@@ -34,9 +34,7 @@ const PAGE_JOB_RETRY_LIMIT = 2;
 const FIRST_POLL_DELAY_MS = 30_000;
 const POLL_DELAY_MS = 60_000;
 // The service caps a crawl at 20 minutes, but crawls can wait in its queue first.
-const MAX_POLL_ATTEMPTS = 180;
 const BUSY_RETRY_DELAY_MS = 10 * 60_000;
-const MAX_START_ATTEMPTS = 12;
 
 const chunk = <TItem>(items: TItem[], size: number): TItem[][] =>
   Array.from({ length: Math.ceil(items.length / size) }, (_, index) =>
@@ -96,15 +94,24 @@ export const queueCompanyAudits = async (
       siteoneError: null,
     });
 
-    await enqueueJobs({
-      logicFunctionUniversalIdentifier: LOGIC_FUNCTION_IDS.processJob,
-      jobs: companyIdsChunk.map((companyId) => ({
-        payload: { action: 'start', companyId },
-      })),
-      ...(crawlsPerMinute > 0
-        ? { limiter: { max: crawlsPerMinute, durationMs: 60_000 } }
-        : {}),
-    });
+    try {
+      await enqueueJobs({
+        logicFunctionUniversalIdentifier: LOGIC_FUNCTION_IDS.processJob,
+        jobs: companyIdsChunk.map((companyId) => ({
+          payload: { action: 'start', companyId },
+        })),
+        ...(crawlsPerMinute > 0
+          ? { limiter: { max: crawlsPerMinute, durationMs: 60_000 } }
+          : {}),
+      });
+    } catch (error) {
+      await updateCompanies(companyIdsChunk, {
+        siteoneStatus: 'FAILED',
+        siteoneError: `The crawl could not be queued: ${toErrorMessage(error)}`,
+      }).catch(() => undefined);
+
+      throw error;
+    }
   }
 
   return uniqueCompanyIds.length;
@@ -150,7 +157,7 @@ export const processStartJob = async ({
         : { outcome: 'crawl-started', crawlId: outcome.crawlId };
     }
     case 'busy':
-      if (attempt >= MAX_START_ATTEMPTS) {
+      if (attempt >= config.busyStartAttempts) {
         await updateCompany(companyId, {
           siteoneStatus: 'FAILED',
           siteoneError: outcome.message,
@@ -181,7 +188,8 @@ export const processPollJob = async ({
   crawlId: string;
   attempt: number;
 }) => {
-  const client = createSiteOneClient(getSiteOneConfig());
+  const config = getSiteOneConfig();
+  const client = createSiteOneClient(config);
   const outcome = await pollCompanyAudit({
     companyId,
     auditId,
@@ -197,7 +205,7 @@ export const processPollJob = async ({
     };
   }
 
-  if (attempt >= MAX_POLL_ATTEMPTS) {
+  if (attempt * POLL_DELAY_MS >= config.crawlTimeLimitMinutes * 60_000) {
     const message = 'The crawl did not finish in time. Run the audit again.';
 
     await client.deleteCrawl(crawlId).catch(() => undefined);

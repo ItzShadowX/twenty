@@ -337,6 +337,16 @@ export const LighthouseSettings = () => {
               disabled={isSaving}
               onSave={save}
             />
+
+            <SettingsNumberField
+              label="Audit attempts"
+              description="How many times an audit is tried before the company is marked failed. Retries wait 5 minutes longer each time."
+              variableName={LIGHTHOUSE_VARIABLE_NAMES.auditAttempts}
+              fallback={DEFAULT_LIGHTHOUSE_CONFIG.auditAttempts}
+              min={1}
+              disabled={isSaving}
+              onSave={save}
+            />
           </StyledSettingsSectionStack>
         </Section.Root>
       </StyledContainer>

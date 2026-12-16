@@ -12,6 +12,8 @@ export const DEFAULT_SITEONE_CONFIG: SiteOneConfig = {
   autoAudit: false,
   refreshAfterDays: 30,
   refreshesPerDay: 100,
+  busyStartAttempts: 12,
+  crawlTimeLimitMinutes: 180,
 };
 
 export const MIN_MAX_URLS = 10;
@@ -79,6 +81,14 @@ export const getSiteOneConfig = (
     refreshesPerDay: readInteger(
       environment[SITEONE_VARIABLE_NAMES.refreshesPerDay],
       { fallback: DEFAULT_SITEONE_CONFIG.refreshesPerDay, min: 1 },
+    ),
+    busyStartAttempts: readInteger(
+      environment[SITEONE_VARIABLE_NAMES.busyStartAttempts],
+      { fallback: DEFAULT_SITEONE_CONFIG.busyStartAttempts, min: 1 },
+    ),
+    crawlTimeLimitMinutes: readInteger(
+      environment[SITEONE_VARIABLE_NAMES.crawlTimeLimitMinutes],
+      { fallback: DEFAULT_SITEONE_CONFIG.crawlTimeLimitMinutes, min: 1 },
     ),
   };
 };

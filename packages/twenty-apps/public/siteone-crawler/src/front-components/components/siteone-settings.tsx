@@ -340,6 +340,26 @@ export const SiteOneSettings = () => {
               disabled={isSaving}
               onSave={save}
             />
+
+            <SettingsNumberField
+              label="Start attempts while busy"
+              description="How many times a crawl is started while the service queue is full, 10 minutes apart, before the company is marked failed."
+              variableName={SITEONE_VARIABLE_NAMES.busyStartAttempts}
+              fallback={DEFAULT_SITEONE_CONFIG.busyStartAttempts}
+              min={1}
+              disabled={isSaving}
+              onSave={save}
+            />
+
+            <SettingsNumberField
+              label="Crawl time limit (minutes)"
+              description="A crawl still running after this long is cancelled and marked failed."
+              variableName={SITEONE_VARIABLE_NAMES.crawlTimeLimitMinutes}
+              fallback={DEFAULT_SITEONE_CONFIG.crawlTimeLimitMinutes}
+              min={1}
+              disabled={isSaving}
+              onSave={save}
+            />
           </StyledSettingsSectionStack>
         </Section.Root>
       </StyledContainer>

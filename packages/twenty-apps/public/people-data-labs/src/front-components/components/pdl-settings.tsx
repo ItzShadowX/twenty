@@ -3,6 +3,7 @@ import { themeCssVariables } from 'twenty-ui/theme';
 
 import { FrontComponentThemeProvider } from 'src/front-components/components/front-component-theme-provider';
 import { PdlApiKeysSection } from 'src/front-components/components/pdl-api-keys-section';
+import { PdlMatchingSection } from 'src/front-components/components/pdl-matching-section';
 
 const StyledContainer = styled.div`
   box-sizing: border-box;
@@ -20,6 +21,7 @@ export const PdlSettings = () => (
   <FrontComponentThemeProvider>
     <StyledContainer>
       <PdlApiKeysSection />
+      <PdlMatchingSection />
     </StyledContainer>
   </FrontComponentThemeProvider>
 );

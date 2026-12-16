@@ -122,6 +122,32 @@ export default defineApplication({
       isSecret: false,
       value: 1000,
     },
+    [FIRECRAWL_VARIABLE_NAMES.watchSetupsPerMinute]: {
+      universalIdentifier: FIRECRAWL_VARIABLE_IDS.watchSetupsPerMinute,
+      label: 'Watch setups per minute',
+      description:
+        'Spaces out queued watch setups. Each can take most of a minute. 0 turns pacing off.',
+      type: FieldType.NUMBER,
+      isSecret: false,
+      value: 12,
+    },
+    [FIRECRAWL_VARIABLE_NAMES.newsScansPerMinute]: {
+      universalIdentifier: FIRECRAWL_VARIABLE_IDS.newsScansPerMinute,
+      label: 'News scans per minute',
+      description: 'Spaces out the daily news scans. 0 turns pacing off.',
+      type: FieldType.NUMBER,
+      isSecret: false,
+      value: 4,
+    },
+    [FIRECRAWL_VARIABLE_NAMES.jobTimeLimitMinutes]: {
+      universalIdentifier: FIRECRAWL_VARIABLE_IDS.jobTimeLimitMinutes,
+      label: 'Crawl time limit (minutes)',
+      description:
+        'A crawl or page check Firecrawl has not finished after this long is marked failed.',
+      type: FieldType.NUMBER,
+      isSecret: false,
+      value: 120,
+    },
     [FIRECRAWL_VARIABLE_NAMES.webhookBaseUrl]: {
       universalIdentifier: FIRECRAWL_VARIABLE_IDS.webhookBaseUrl,
       label: 'Webhook base URL',

@@ -13,6 +13,7 @@ export const DEFAULT_LIGHTHOUSE_CONFIG: LighthouseConfig = {
   autoAudit: false,
   refreshAfterDays: 30,
   refreshesPerDay: 200,
+  auditAttempts: 4,
 };
 
 type Environment = Record<string, string | undefined>;
@@ -87,6 +88,10 @@ export const getLighthouseConfig = (
     refreshesPerDay: readInteger(
       environment[LIGHTHOUSE_VARIABLE_NAMES.refreshesPerDay],
       { fallback: DEFAULT_LIGHTHOUSE_CONFIG.refreshesPerDay, min: 1 },
+    ),
+    auditAttempts: readInteger(
+      environment[LIGHTHOUSE_VARIABLE_NAMES.auditAttempts],
+      { fallback: DEFAULT_LIGHTHOUSE_CONFIG.auditAttempts, min: 1 },
     ),
   };
 };

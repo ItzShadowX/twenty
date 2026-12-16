@@ -10,6 +10,7 @@ import {
   getEnrichStaggerMs,
   getFirecrawlLimit,
   getRefreshIntervalDays,
+  getStaggerMs,
 } from 'src/utils/automation-settings';
 import {
   listActiveTrackedPages,
@@ -24,7 +25,6 @@ import { toErrorMessage } from 'src/utils/run-budget';
 const DAY_MS = 24 * 60 * 60 * 1000;
 const NEWS_SCAN_INTERVAL_MS = 7 * DAY_MS;
 const STUCK_ENRICHMENT_MS = 2 * 60 * 60 * 1000;
-const NEWS_STAGGER_MS = 15_000;
 
 const refreshStaleCompanies = async (now: Date): Promise<number> => {
   const refreshIntervalDays = getRefreshIntervalDays();
@@ -72,7 +72,7 @@ const scanNewsForWatchedCompanies = async (now: Date): Promise<number> => {
     return 0;
   }
 
-  const activePages = await listActiveTrackedPages(5_000);
+  const activePages = await listActiveTrackedPages(Number.MAX_SAFE_INTEGER);
   const companyIds = [
     ...new Set(
       activePages.map((page) => page.companyId).filter(isNonEmptyString),
@@ -103,15 +103,16 @@ const scanNewsForWatchedCompanies = async (now: Date): Promise<number> => {
       action: 'scan-news' as const,
       companyId,
     })),
-    { staggerMs: NEWS_STAGGER_MS },
+    { staggerMs: getStaggerMs('newsScansPerMinute') },
   );
 };
 
 // A run killed by a deploy or timeout would otherwise show "Running" forever.
+// QUEUED is left alone: it may wait days behind a paced backlog.
 const releaseStuckEnrichments = async (now: Date): Promise<number> => {
   const cutoff = new Date(now.getTime() - STUCK_ENRICHMENT_MS).toISOString();
   const stuck = await listRecords<TwentyCompanyRecord>('companies', {
-    filter: `and(firecrawlEnrichmentStatus[in]:["QUEUED","RUNNING"],updatedAt[lt]:${quoteFilterValue(cutoff)})`,
+    filter: `and(firecrawlEnrichmentStatus[eq]:"RUNNING",updatedAt[lt]:${quoteFilterValue(cutoff)})`,
     maxRecords: 500,
   });
 

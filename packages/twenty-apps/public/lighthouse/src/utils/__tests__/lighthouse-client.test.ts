@@ -163,6 +163,7 @@ describe('getLighthouseConfig', () => {
       autoAudit: true,
       refreshAfterDays: 0,
       refreshesPerDay: 200,
+      auditAttempts: 4,
     });
   });
 });

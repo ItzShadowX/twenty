@@ -6,6 +6,8 @@ export type SiteOneConfig = {
   autoAudit: boolean;
   refreshAfterDays: number;
   refreshesPerDay: number;
+  busyStartAttempts: number;
+  crawlTimeLimitMinutes: number;
 };
 
 export type SiteOneCrawlStatus =

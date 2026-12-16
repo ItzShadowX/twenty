@@ -3,7 +3,7 @@ import {
   enqueueBackgroundJobs,
 } from 'src/jobs/background-jobs';
 import { queueCompanyEnrichment } from 'src/jobs/queue-enrichment';
-import { getEnrichStaggerMs } from 'src/utils/automation-settings';
+import { getStaggerMs } from 'src/utils/automation-settings';
 import {
   type CompanySelectionFilter,
   listCompanyIdsPage,
@@ -11,13 +11,12 @@ import {
 
 export type CompanyOperation = 'enrich' | 'watch' | 'unwatch';
 
-const getStaggerMs = (operation: CompanyOperation): number => {
+const getOperationStaggerMs = (operation: CompanyOperation): number => {
   switch (operation) {
     case 'enrich':
-      return getEnrichStaggerMs();
-    // Setting up pages can take most of a minute per company.
+      return getStaggerMs('enrichmentsPerMinute');
     case 'watch':
-      return 5_000;
+      return getStaggerMs('watchSetupsPerMinute');
     case 'unwatch':
       return 0;
   }
@@ -54,7 +53,7 @@ export const queueCompanyOperation = async (
       companyId,
       watch: operation === 'watch',
     })),
-    { delayMs, staggerMs: getStaggerMs(operation) },
+    { delayMs, staggerMs: getOperationStaggerMs(operation) },
   );
 };
 
@@ -92,7 +91,7 @@ export const queueCompanyOperationPage = async ({
       operation,
       filter,
       after: nextCursor,
-      delayMs: delayMs + companyIds.length * getStaggerMs(operation),
+      delayMs: delayMs + companyIds.length * getOperationStaggerMs(operation),
     });
   }
 

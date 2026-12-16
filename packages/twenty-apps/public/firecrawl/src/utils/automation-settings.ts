@@ -19,6 +19,9 @@ export const FIRECRAWL_LIMIT_DEFAULTS = {
   refreshesPerDay: 100,
   newsScansPerDay: 50,
   pageChecksPerDay: 1_000,
+  watchSetupsPerMinute: 12,
+  newsScansPerMinute: 4,
+  jobTimeLimitMinutes: 120,
 } as const;
 
 type FirecrawlLimit = keyof typeof FIRECRAWL_LIMIT_DEFAULTS;
@@ -29,6 +32,9 @@ export const FIRECRAWL_LIMIT_MINIMUMS: Record<FirecrawlLimit, number> = {
   refreshesPerDay: 1,
   newsScansPerDay: 1,
   pageChecksPerDay: 1,
+  watchSetupsPerMinute: 0,
+  newsScansPerMinute: 0,
+  jobTimeLimitMinutes: 1,
 };
 
 export const getFirecrawlLimit = (limit: FirecrawlLimit): number => {
@@ -43,11 +49,16 @@ export const getFirecrawlLimit = (limit: FirecrawlLimit): number => {
 export const getRefreshIntervalDays = (): number =>
   getFirecrawlLimit('refreshIntervalDays');
 
-export const getEnrichStaggerMs = (): number => {
-  const perMinute = getFirecrawlLimit('enrichmentsPerMinute');
+export const getStaggerMs = (
+  limit: 'enrichmentsPerMinute' | 'watchSetupsPerMinute' | 'newsScansPerMinute',
+): number => {
+  const perMinute = getFirecrawlLimit(limit);
 
   return perMinute > 0 ? Math.round(60_000 / perMinute) : 0;
 };
+
+export const getEnrichStaggerMs = (): number =>
+  getStaggerMs('enrichmentsPerMinute');
 
 export const getAutomationSettings = (): FirecrawlAutomationSettings => ({
   autoEnrichOnCreate: readBoolean(

@@ -222,6 +222,33 @@ export const FirecrawlAutomationSection = () => {
           onSave={save}
         />
 
+        <SettingsNumberField
+          label="Watch setups per minute"
+          description="Spaces out queued watch setups. Each can take most of a minute. 0 turns pacing off."
+          variableName={FIRECRAWL_VARIABLE_NAMES.watchSetupsPerMinute}
+          fallback={FIRECRAWL_LIMIT_DEFAULTS.watchSetupsPerMinute}
+          min={FIRECRAWL_LIMIT_MINIMUMS.watchSetupsPerMinute}
+          onSave={save}
+        />
+
+        <SettingsNumberField
+          label="News scans per minute"
+          description="Spaces out the daily news scans. 0 turns pacing off."
+          variableName={FIRECRAWL_VARIABLE_NAMES.newsScansPerMinute}
+          fallback={FIRECRAWL_LIMIT_DEFAULTS.newsScansPerMinute}
+          min={FIRECRAWL_LIMIT_MINIMUMS.newsScansPerMinute}
+          onSave={save}
+        />
+
+        <SettingsNumberField
+          label="Crawl time limit (minutes)"
+          description="A crawl or page check Firecrawl has not finished after this long is marked failed."
+          variableName={FIRECRAWL_VARIABLE_NAMES.jobTimeLimitMinutes}
+          fallback={FIRECRAWL_LIMIT_DEFAULTS.jobTimeLimitMinutes}
+          min={FIRECRAWL_LIMIT_MINIMUMS.jobTimeLimitMinutes}
+          onSave={save}
+        />
+
         <Field.Root>
           <Field.Label>Webhook base URL</Field.Label>
           <Input
