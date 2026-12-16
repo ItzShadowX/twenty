@@ -6,6 +6,7 @@ import { themeCssVariables } from 'twenty-ui/theme';
 import { FrontComponentThemeProvider } from 'src/front-components/components/front-component-theme-provider';
 import { ReacherConnectionSection } from 'src/front-components/components/reacher-connection-section';
 import { ReacherObjectsSection } from 'src/front-components/components/reacher-objects-section';
+import { ReacherVerificationSection } from 'src/front-components/components/reacher-verification-section';
 import { useReacherSettings } from 'src/front-components/hooks/use-reacher-settings';
 
 const StyledContainer = styled.div`
@@ -41,6 +42,7 @@ export const ReacherSettings = () => {
           isChecking={isChecking}
           onCheck={() => void checkHealth()}
         />
+        <ReacherVerificationSection />
         <ReacherObjectsSection
           objects={objects}
           error={objectsError}

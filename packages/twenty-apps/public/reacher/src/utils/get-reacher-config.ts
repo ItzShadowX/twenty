@@ -8,18 +8,18 @@ export const DEFAULT_REACHER_CONFIG: ReacherConfig = {
   apiVersion: 'v1',
   requestTimeoutMs: 60_000,
   requestsPerMinute: 60,
-  dailyLimit: 10_000,
+  dailyLimit: 0,
   verifyOnCreate: false,
   verifyOnEmailChange: false,
   backfillEnabled: false,
   reverifyAfterDays: 90,
   freshnessDays: 30,
+  recordsPerSweep: 2_000,
 };
 
-const MIN_REQUEST_TIMEOUT_MS = 5_000;
+export const MIN_REQUEST_TIMEOUT_MS = 5_000;
 // The worker times out at 90 s and still needs room to read and write the record.
-const MAX_REQUEST_TIMEOUT_MS = 80_000;
-const MAX_REQUESTS_PER_MINUTE = 600;
+export const MAX_REQUEST_TIMEOUT_MS = 80_000;
 
 type Environment = Record<string, string | undefined>;
 
@@ -27,12 +27,12 @@ const readNumber = ({
   rawValue,
   fallback,
   min,
-  max,
+  max = Number.MAX_SAFE_INTEGER,
 }: {
   rawValue: string | undefined;
   fallback: number;
   min: number;
-  max: number;
+  max?: number;
 }): number => {
   const parsed = Number(rawValue);
 
@@ -73,14 +73,12 @@ export const getReacherConfig = (
     requestsPerMinute: readNumber({
       rawValue: environment[REACHER_VARIABLE_NAMES.requestsPerMinute],
       fallback: DEFAULT_REACHER_CONFIG.requestsPerMinute,
-      min: 1,
-      max: MAX_REQUESTS_PER_MINUTE,
+      min: 0,
     }),
     dailyLimit: readNumber({
       rawValue: environment[REACHER_VARIABLE_NAMES.dailyLimit],
       fallback: DEFAULT_REACHER_CONFIG.dailyLimit,
       min: 0,
-      max: Number.MAX_SAFE_INTEGER,
     }),
     verifyOnCreate: readBoolean(
       environment[REACHER_VARIABLE_NAMES.verifyOnCreate],
@@ -98,13 +96,16 @@ export const getReacherConfig = (
       rawValue: environment[REACHER_VARIABLE_NAMES.reverifyAfterDays],
       fallback: DEFAULT_REACHER_CONFIG.reverifyAfterDays,
       min: 0,
-      max: 3650,
     }),
     freshnessDays: readNumber({
       rawValue: environment[REACHER_VARIABLE_NAMES.freshnessDays],
       fallback: DEFAULT_REACHER_CONFIG.freshnessDays,
       min: 0,
-      max: 3650,
+    }),
+    recordsPerSweep: readNumber({
+      rawValue: environment[REACHER_VARIABLE_NAMES.recordsPerSweep],
+      fallback: DEFAULT_REACHER_CONFIG.recordsPerSweep,
+      min: 1,
     }),
   };
 };

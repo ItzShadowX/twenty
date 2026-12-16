@@ -26,10 +26,7 @@ import {
   SWEEP_ORDER_BY,
 } from 'src/utils/record-filters';
 import { DAY_MS } from 'src/utils/should-verify';
-import {
-  getSweepCursor,
-  setSweepCursor,
-} from 'src/utils/sweep-cursor';
+import { getSweepCursor, setSweepCursor } from 'src/utils/sweep-cursor';
 import {
   getCustomTargets,
   getEmailFieldNames,
@@ -42,7 +39,8 @@ import {
 
 const HOUR_MS = 60 * 60 * 1000;
 const CURSOR_OVERLAP_MS = 1000;
-const MAX_PAGES_PER_RUN = 10;
+// Bounds one run; a target with more changes queues another run.
+const CHANGED_RECORD_PAGES_PER_RUN = 10;
 
 type TargetSweepResult = {
   objectNameSingular: string;
@@ -88,7 +86,10 @@ export const handleReverifySweep = async ({
   config?: ReacherConfig;
   now?: number;
 } = {}): Promise<{ results: TargetSweepResult[] }> => {
-  let allowance = await getHourlyAllowance({ config, now });
+  let allowance = Math.min(
+    await getHourlyAllowance({ config, now }),
+    config.recordsPerSweep,
+  );
   const results: TargetSweepResult[] = [];
   const reverifyAfterDays =
     config.reverifyAfterDays > 0
@@ -96,37 +97,51 @@ export const handleReverifySweep = async ({
       : 0;
 
   for (const target of await getEnabledTargets()) {
-    const limit = Math.min(MAX_JOBS_PER_ENQUEUE, allowance);
+    const result = {
+      objectNameSingular: target.objectNameSingular,
+      queued: 0,
+      skipped: 0,
+    };
+    const filter = buildSweepFilter({
+      target,
+      stalePendingBefore: new Date(now - HOUR_MS).toISOString(),
+      errorRetryBefore: new Date(now - DAY_MS).toISOString(),
+      reverifyBefore:
+        reverifyAfterDays > 0
+          ? new Date(now - reverifyAfterDays * DAY_MS).toISOString()
+          : undefined,
+      includeNeverChecked: config.backfillEnabled,
+    });
 
-    if (limit <= 0) {
-      break;
+    // Queued records are marked PENDING with a fresh updatedAt and leave the
+    // filter, so each page re-reads from the start.
+    while (allowance > 0) {
+      const limit = Math.min(MAX_JOBS_PER_ENQUEUE, allowance);
+
+      const records = await findRecords({
+        objectNamePlural: target.objectNamePlural,
+        filter,
+        orderBy: SWEEP_ORDER_BY,
+        limit,
+      });
+
+      const { queued, skipped } = await enqueueVerifications({
+        target,
+        config,
+        now,
+        candidates: records.map((record) => toCandidate(record, target)),
+      });
+
+      allowance -= queued;
+      result.queued += queued;
+      result.skipped += skipped;
+
+      if (queued === 0 || records.length < limit) {
+        break;
+      }
     }
 
-    const records = await findRecords({
-      objectNamePlural: target.objectNamePlural,
-      filter: buildSweepFilter({
-        target,
-        stalePendingBefore: new Date(now - HOUR_MS).toISOString(),
-        errorRetryBefore: new Date(now - DAY_MS).toISOString(),
-        reverifyBefore:
-          reverifyAfterDays > 0
-            ? new Date(now - reverifyAfterDays * DAY_MS).toISOString()
-            : undefined,
-        includeNeverChecked: config.backfillEnabled,
-      }),
-      orderBy: SWEEP_ORDER_BY,
-      limit,
-    });
-
-    const { queued, skipped } = await enqueueVerifications({
-      target,
-      config,
-      now,
-      candidates: records.map((record) => toCandidate(record, target)),
-    });
-
-    allowance -= queued;
-    results.push({ objectNameSingular: target.objectNameSingular, queued, skipped });
+    results.push(result);
   }
 
   return { results };
@@ -197,7 +212,7 @@ const sweepCustomTarget = async ({
   let startingAfter = cursor.startingAfter;
   let latestUpdatedAt = Date.parse(cursor.since);
 
-  for (let page = 0; page < MAX_PAGES_PER_RUN; page += 1) {
+  for (let page = 0; page < CHANGED_RECORD_PAGES_PER_RUN; page += 1) {
     const { records, hasNextPage, endCursor } = await findRecordsPage({
       objectNamePlural: target.objectNamePlural,
       filter: buildChangedSinceFilter({ target, since: cursor.since }),

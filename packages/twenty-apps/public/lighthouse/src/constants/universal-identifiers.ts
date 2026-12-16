@@ -15,6 +15,8 @@ export const LIGHTHOUSE_VARIABLE_NAMES = {
   auditsPerMinute: 'LIGHTHOUSE_AUDITS_PER_MINUTE',
   autoAudit: 'LIGHTHOUSE_AUTO_AUDIT',
   refreshAfterDays: 'LIGHTHOUSE_REFRESH_AFTER_DAYS',
+  refreshesPerDay: 'LIGHTHOUSE_REFRESHES_PER_DAY',
+  auditAttempts: 'LIGHTHOUSE_AUDIT_ATTEMPTS',
 } as const;
 
 export const LIGHTHOUSE_VARIABLE_IDS = {
@@ -24,6 +26,8 @@ export const LIGHTHOUSE_VARIABLE_IDS = {
   auditsPerMinute: 'a63da25b-244a-45d4-8c33-e7ac7bc75e56',
   autoAudit: '6a7c9dd3-e079-4535-bd42-e3948847b18c',
   refreshAfterDays: 'b6397b4a-056e-48a7-8c9b-93dfea78b5c9',
+  refreshesPerDay: 'c3aa847f-b799-4aef-be86-70006688b772',
+  auditAttempts: 'c5026b8a-149b-4cc9-8cf8-adda246be620',
 } as const;
 
 export const AUDIT_OBJECT_ID = 'aa738743-ffe2-4b25-9ef0-0a8ad168fecd';

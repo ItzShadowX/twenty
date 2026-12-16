@@ -11,14 +11,13 @@ import {
 import { getLighthouseConfig } from 'src/utils/lighthouse-config';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const MAX_REFRESHES_PER_DAY = 200;
-// Large selections are paced by the per-minute limit, so only a day-old wait counts as stuck.
+// Only started work can be stuck: a QUEUED company may wait days behind a paced backlog.
 const STUCK_AFTER_MS = DAY_MS;
 
 const releaseStuckAudits = async (now: Date): Promise<number> => {
   const cutoff = new Date(now.getTime() - STUCK_AFTER_MS).toISOString();
   const stuck = await listRecords<CompanyRecord>('companies', {
-    filter: `and(lighthouseStatus[in]:["QUEUED","RUNNING"],updatedAt[lt]:${quoteFilterValue(cutoff)})`,
+    filter: `and(lighthouseStatus[eq]:"RUNNING",updatedAt[lt]:${quoteFilterValue(cutoff)})`,
     maxRecords: 1_000,
   });
 
@@ -34,7 +33,7 @@ const releaseStuckAudits = async (now: Date): Promise<number> => {
 };
 
 const refreshStaleAudits = async (now: Date): Promise<number> => {
-  const { refreshAfterDays } = getLighthouseConfig();
+  const { refreshAfterDays, refreshesPerDay } = getLighthouseConfig();
 
   if (refreshAfterDays === 0) {
     return 0;
@@ -46,7 +45,7 @@ const refreshStaleAudits = async (now: Date): Promise<number> => {
   const stale = await listRecords<CompanyRecord>('companies', {
     filter: `and(lighthouseStatus[eq]:"COMPLETED",lighthouseAuditedAt[lt]:${quoteFilterValue(cutoff)})`,
     orderBy: 'lighthouseAuditedAt[AscNullsFirst]',
-    maxRecords: MAX_REFRESHES_PER_DAY,
+    maxRecords: refreshesPerDay,
   });
 
   return queueCompanyAudits(stale.map((company) => company.id));

@@ -53,7 +53,7 @@ export default defineApplication({
       universalIdentifier: LIGHTHOUSE_VARIABLE_IDS.auditsPerMinute,
       label: 'Audits per minute',
       description:
-        'Queued audits are spaced to stay under this rate. A self-hosted runner audits one page at a time, so keep it low.',
+        'Queued audits are spaced to stay under this rate. A self-hosted runner audits one page at a time, so keep it low. 0 turns pacing off.',
       type: FieldType.NUMBER,
       isSecret: false,
       value: DEFAULT_LIGHTHOUSE_CONFIG.auditsPerMinute,
@@ -74,6 +74,24 @@ export default defineApplication({
       type: FieldType.NUMBER,
       isSecret: false,
       value: DEFAULT_LIGHTHOUSE_CONFIG.refreshAfterDays,
+    },
+    [LIGHTHOUSE_VARIABLE_NAMES.refreshesPerDay]: {
+      universalIdentifier: LIGHTHOUSE_VARIABLE_IDS.refreshesPerDay,
+      label: 'Re-audits per day',
+      description:
+        'Most companies the daily refresh queues for a new audit, oldest first.',
+      type: FieldType.NUMBER,
+      isSecret: false,
+      value: DEFAULT_LIGHTHOUSE_CONFIG.refreshesPerDay,
+    },
+    [LIGHTHOUSE_VARIABLE_NAMES.auditAttempts]: {
+      universalIdentifier: LIGHTHOUSE_VARIABLE_IDS.auditAttempts,
+      label: 'Audit attempts',
+      description:
+        'How many times an audit is tried before the company is marked failed. Retries wait 5 minutes longer each time.',
+      type: FieldType.NUMBER,
+      isSecret: false,
+      value: DEFAULT_LIGHTHOUSE_CONFIG.auditAttempts,
     },
   },
 });

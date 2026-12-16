@@ -3,12 +3,14 @@ import { kv } from 'twenty-sdk/logic-function';
 
 import { markCompaniesQueued } from 'src/enrichment/enrich-company';
 import { enqueueBackgroundJobs } from 'src/jobs/background-jobs';
-import { ENRICH_STAGGER_MS } from 'src/jobs/queue-enrichment';
 import { NEWS_SCAN_KEY_PREFIX } from 'src/monitoring/company-news';
 import { startPageChecks } from 'src/monitoring/page-checks';
 import {
   getAutomationSettings,
+  getEnrichStaggerMs,
+  getFirecrawlLimit,
   getRefreshIntervalDays,
+  getStaggerMs,
 } from 'src/utils/automation-settings';
 import {
   listActiveTrackedPages,
@@ -21,12 +23,8 @@ import {
 import { toErrorMessage } from 'src/utils/run-budget';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const MAX_REFRESHES_PER_DAY = 100;
-const MAX_PAGE_CHECKS_PER_RUN = 1_000;
-const MAX_NEWS_SCANS_PER_DAY = 50;
 const NEWS_SCAN_INTERVAL_MS = 7 * DAY_MS;
 const STUCK_ENRICHMENT_MS = 2 * 60 * 60 * 1000;
-const NEWS_STAGGER_MS = 15_000;
 
 const refreshStaleCompanies = async (now: Date): Promise<number> => {
   const refreshIntervalDays = getRefreshIntervalDays();
@@ -42,7 +40,7 @@ const refreshStaleCompanies = async (now: Date): Promise<number> => {
     // A company that failed recently waits a full interval, so broken sites cannot take every daily slot.
     filter: `and(firecrawlLastScrapedAt[lt]:${quoteFilterValue(cutoff)},domainName.primaryLinkUrl[neq]:"",or(firecrawlEnrichmentStatus[is]:NULL,firecrawlEnrichmentStatus[neq]:"FAILED",updatedAt[lt]:${quoteFilterValue(cutoff)}))`,
     orderBy: 'firecrawlLastScrapedAt[AscNullsLast]',
-    maxRecords: MAX_REFRESHES_PER_DAY,
+    maxRecords: getFirecrawlLimit('refreshesPerDay'),
   });
   const companyIds = companies
     .filter((company) => isNonEmptyString(company.domainName?.primaryLinkUrl))
@@ -52,12 +50,15 @@ const refreshStaleCompanies = async (now: Date): Promise<number> => {
 
   return enqueueBackgroundJobs(
     companyIds.map((companyId) => ({ action: 'enrich' as const, companyId })),
-    { staggerMs: ENRICH_STAGGER_MS },
+    { staggerMs: getEnrichStaggerMs() },
   );
 };
 
 const checkDuePages = async (now: Date, workspaceId?: string) => {
-  const pages = await listDueTrackedPages(now, MAX_PAGE_CHECKS_PER_RUN);
+  const pages = await listDueTrackedPages(
+    now,
+    getFirecrawlLimit('pageChecksPerDay'),
+  );
 
   if (pages.length === 0) {
     return { started: 0, jobIds: [] as string[], errors: [] as string[] };
@@ -71,16 +72,17 @@ const scanNewsForWatchedCompanies = async (now: Date): Promise<number> => {
     return 0;
   }
 
-  const activePages = await listActiveTrackedPages(5_000);
+  const activePages = await listActiveTrackedPages(Number.MAX_SAFE_INTEGER);
   const companyIds = [
     ...new Set(
       activePages.map((page) => page.companyId).filter(isNonEmptyString),
     ),
   ];
+  const newsScansPerDay = getFirecrawlLimit('newsScansPerDay');
   const dueCompanyIds: string[] = [];
 
   for (const companyId of companyIds) {
-    if (dueCompanyIds.length >= MAX_NEWS_SCANS_PER_DAY) {
+    if (dueCompanyIds.length >= newsScansPerDay) {
       break;
     }
 
@@ -101,15 +103,16 @@ const scanNewsForWatchedCompanies = async (now: Date): Promise<number> => {
       action: 'scan-news' as const,
       companyId,
     })),
-    { staggerMs: NEWS_STAGGER_MS },
+    { staggerMs: getStaggerMs('newsScansPerMinute') },
   );
 };
 
 // A run killed by a deploy or timeout would otherwise show "Running" forever.
+// QUEUED is left alone: it may wait days behind a paced backlog.
 const releaseStuckEnrichments = async (now: Date): Promise<number> => {
   const cutoff = new Date(now.getTime() - STUCK_ENRICHMENT_MS).toISOString();
   const stuck = await listRecords<TwentyCompanyRecord>('companies', {
-    filter: `and(firecrawlEnrichmentStatus[in]:["QUEUED","RUNNING"],updatedAt[lt]:${quoteFilterValue(cutoff)})`,
+    filter: `and(firecrawlEnrichmentStatus[eq]:"RUNNING",updatedAt[lt]:${quoteFilterValue(cutoff)})`,
     maxRecords: 500,
   });
 

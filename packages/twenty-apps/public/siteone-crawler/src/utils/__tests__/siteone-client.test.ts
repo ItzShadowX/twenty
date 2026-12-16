@@ -139,7 +139,7 @@ describe('getSiteOneConfig', () => {
     expect(getSiteOneConfig({})).toEqual(DEFAULT_SITEONE_CONFIG);
   });
 
-  it('clamps numbers and trims the URL', () => {
+  it('keeps numbers in range and trims the URL', () => {
     expect(
       getSiteOneConfig({
         SITEONE_API_URL: ' http://crawler:9000/ ',
@@ -152,10 +152,13 @@ describe('getSiteOneConfig', () => {
     ).toEqual({
       apiUrl: 'http://crawler:9000',
       apiToken: 'token',
-      maxUrls: 2000,
-      crawlsPerMinute: 1,
+      maxUrls: 50000,
+      crawlsPerMinute: 0,
       autoAudit: true,
       refreshAfterDays: 0,
+      refreshesPerDay: 100,
+      busyStartAttempts: 12,
+      crawlTimeLimitMinutes: 180,
     });
   });
 });

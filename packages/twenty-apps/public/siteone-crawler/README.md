@@ -12,7 +12,7 @@ Where the Lighthouse app looks closely at one page, this app looks across the wh
 - **"Audit website with SiteOne" command** on selected companies, including select-all on a view.
 - **Views** on Companies: "SEO issues" (SEO score 7 or less), "Broken links" and "SiteOne crawl issues" (failed crawls).
 - **AI tool and workflow action** "SiteOne: Audit Website". With a company it returns the latest saved crawl, or queues one. With a URL it crawls right away and saves nothing. A skill explains how to use the results in outreach.
-- **Settings > SiteOne Crawler > Settings**: service URL and token, a connection test, automatic crawls and URLs per crawl.
+- **Settings > SiteOne Crawler > Settings**: every setting below, plus a connection test.
 
 A daily job re-crawls companies whose last crawl is older than the refresh interval and releases crawls stuck for more than a day.
 
@@ -47,16 +47,19 @@ Put it on the same Docker network as Twenty, set the service URL to `http://site
 
 ## Configuration
 
-Set these under Settings > Applications > SiteOne Crawler. URL, token, automatic crawls and URLs per crawl can also be set from the Settings page.
+Set these on the Settings page under Settings > SiteOne Crawler > Settings.
 
 | Variable | Default | Notes |
 | --- | --- | --- |
 | `SITEONE_API_URL` | `http://siteone-crawler:8080` | Base URL of the service |
 | `SITEONE_API_TOKEN` | empty | `SITEONE_SERVICE_TOKEN` of the service |
-| `SITEONE_MAX_URLS` | `300` | Pages, images, scripts and styles all count. 10 to 2000 |
-| `SITEONE_CRAWLS_PER_MINUTE` | `2` | Queued crawls are started at this rate |
+| `SITEONE_MAX_URLS` | `300` | Pages, images, scripts and styles all count. At least 10; the service caps it at its `MAX_URLS_LIMIT` |
+| `SITEONE_CRAWLS_PER_MINUTE` | `2` | Queued crawls are started at this rate. `0` turns pacing off |
 | `SITEONE_AUTO_AUDIT` | `false` | Crawl when a company is created or its domain changes |
 | `SITEONE_REFRESH_AFTER_DAYS` | `30` | `0` turns refresh off |
+| `SITEONE_REFRESHES_PER_DAY` | `100` | Most companies the daily refresh queues, oldest first |
+| `SITEONE_BUSY_START_ATTEMPTS` | `12` | Start attempts, 10 minutes apart, while the service queue is full |
+| `SITEONE_CRAWL_TIME_LIMIT_MINUTES` | `180` | A longer crawl is cancelled and marked failed |
 
 ## Development
 

@@ -12,16 +12,19 @@ export const DEFAULT_LIGHTHOUSE_CONFIG: LighthouseConfig = {
   auditsPerMinute: 6,
   autoAudit: false,
   refreshAfterDays: 30,
+  refreshesPerDay: 200,
+  auditAttempts: 4,
 };
-
-const MAX_AUDITS_PER_MINUTE = 240;
-const MAX_REFRESH_AFTER_DAYS = 365;
 
 type Environment = Record<string, string | undefined>;
 
 const readInteger = (
   rawValue: string | undefined,
-  { fallback, min, max }: { fallback: number; min: number; max: number },
+  {
+    fallback,
+    min,
+    max = Number.MAX_SAFE_INTEGER,
+  }: { fallback: number; min: number; max?: number },
 ): number => {
   const parsed = Number(rawValue);
 
@@ -68,8 +71,7 @@ export const getLighthouseConfig = (
       environment[LIGHTHOUSE_VARIABLE_NAMES.auditsPerMinute],
       {
         fallback: DEFAULT_LIGHTHOUSE_CONFIG.auditsPerMinute,
-        min: 1,
-        max: MAX_AUDITS_PER_MINUTE,
+        min: 0,
       },
     ),
     autoAudit: readBoolean(
@@ -81,8 +83,15 @@ export const getLighthouseConfig = (
       {
         fallback: DEFAULT_LIGHTHOUSE_CONFIG.refreshAfterDays,
         min: 0,
-        max: MAX_REFRESH_AFTER_DAYS,
       },
+    ),
+    refreshesPerDay: readInteger(
+      environment[LIGHTHOUSE_VARIABLE_NAMES.refreshesPerDay],
+      { fallback: DEFAULT_LIGHTHOUSE_CONFIG.refreshesPerDay, min: 1 },
+    ),
+    auditAttempts: readInteger(
+      environment[LIGHTHOUSE_VARIABLE_NAMES.auditAttempts],
+      { fallback: DEFAULT_LIGHTHOUSE_CONFIG.auditAttempts, min: 1 },
     ),
   };
 };

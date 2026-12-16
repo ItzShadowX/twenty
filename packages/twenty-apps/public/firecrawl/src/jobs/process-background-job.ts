@@ -25,6 +25,7 @@ import {
 } from 'src/monitoring/page-checks';
 import { handleWatchCompany } from 'src/monitoring/watch-company';
 import { type FirecrawlCrawlStatusResponse } from 'src/types/firecrawl.types';
+import { getFirecrawlLimit } from 'src/utils/automation-settings';
 import { updateWebScrapeRecord } from 'src/utils/crm-client';
 import {
   firecrawlGetBatchScrapeStatus,
@@ -36,10 +37,7 @@ import {
 } from 'src/utils/format-helpers';
 import { toErrorMessage } from 'src/utils/run-budget';
 
-const MAX_POLL_ATTEMPTS = 60;
-const MAX_JOB_AGE_MS = 6 * 60 * 60 * 1000;
-
-// Starts at 20s and backs off to 2 minutes, covering about two hours in 60 polls.
+// Starts at 20s and backs off to 2 minutes.
 const pollDelayMs = (attempt: number) =>
   Math.min(20_000 * 1.5 ** Math.min(attempt, 6), 120_000);
 
@@ -159,9 +157,10 @@ const handlePoll = async (jobId: string, attempt: number) => {
   }
 
   const isTooOld =
-    Date.now() - new Date(record.createdAt).getTime() > MAX_JOB_AGE_MS;
+    Date.now() - new Date(record.createdAt).getTime() >
+    getFirecrawlLimit('jobTimeLimitMinutes') * 60_000;
 
-  if (attempt >= MAX_POLL_ATTEMPTS || isTooOld) {
+  if (isTooOld) {
     if (record.kind === 'page-check') {
       await failPageCheckJob(
         record,

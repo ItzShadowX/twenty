@@ -279,6 +279,32 @@ describe('BullMQDriver limiter', () => {
     expect(harness.readDelay({ label: 'P1' })).toBeUndefined();
   });
 
+  it('does not queue other applications behind jobs paced into the future', async () => {
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] });
+
+    const harness = await createFairnessHarness({
+      groupLimiter: GROUP_LIMITER,
+    });
+
+    await harness.enqueueBulk({
+      labels: buildLabels({ prefix: 'H', count: 20 }),
+      workspaceId: 'A',
+      applicationUniversalIdentifier: 'H',
+      groupKey: GROUP_KEY,
+    });
+    await harness.enqueue({
+      label: 'Q1',
+      workspaceId: 'A',
+      applicationUniversalIdentifier: 'Q',
+    });
+
+    expect(harness.readDelay({ label: 'H2' })).toBe(500);
+    expect(harness.readPriority({ label: 'Q1' })).toBe(
+      (harness.readPriority({ label: 'H1' }) ?? 0) + 1,
+    );
+    expect(await harness.processAll()).toEqual(['H1', 'Q1']);
+  });
+
   it('never paces the urgent lane', async () => {
     const harness = await createFairnessHarness({
       groupLimiter: GROUP_LIMITER,

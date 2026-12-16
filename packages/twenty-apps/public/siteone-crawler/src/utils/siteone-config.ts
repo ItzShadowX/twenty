@@ -11,18 +11,22 @@ export const DEFAULT_SITEONE_CONFIG: SiteOneConfig = {
   crawlsPerMinute: 2,
   autoAudit: false,
   refreshAfterDays: 30,
+  refreshesPerDay: 100,
+  busyStartAttempts: 12,
+  crawlTimeLimitMinutes: 180,
 };
 
 export const MIN_MAX_URLS = 10;
-export const MAX_MAX_URLS = 2000;
-const MAX_CRAWLS_PER_MINUTE = 60;
-const MAX_REFRESH_AFTER_DAYS = 365;
 
 type Environment = Record<string, string | undefined>;
 
 const readInteger = (
   rawValue: string | undefined,
-  { fallback, min, max }: { fallback: number; min: number; max: number },
+  {
+    fallback,
+    min,
+    max = Number.MAX_SAFE_INTEGER,
+  }: { fallback: number; min: number; max?: number },
 ): number => {
   const parsed = Number(rawValue);
 
@@ -55,14 +59,12 @@ export const getSiteOneConfig = (
     maxUrls: readInteger(environment[SITEONE_VARIABLE_NAMES.maxUrls], {
       fallback: DEFAULT_SITEONE_CONFIG.maxUrls,
       min: MIN_MAX_URLS,
-      max: MAX_MAX_URLS,
     }),
     crawlsPerMinute: readInteger(
       environment[SITEONE_VARIABLE_NAMES.crawlsPerMinute],
       {
         fallback: DEFAULT_SITEONE_CONFIG.crawlsPerMinute,
-        min: 1,
-        max: MAX_CRAWLS_PER_MINUTE,
+        min: 0,
       },
     ),
     autoAudit: readBoolean(
@@ -74,8 +76,19 @@ export const getSiteOneConfig = (
       {
         fallback: DEFAULT_SITEONE_CONFIG.refreshAfterDays,
         min: 0,
-        max: MAX_REFRESH_AFTER_DAYS,
       },
+    ),
+    refreshesPerDay: readInteger(
+      environment[SITEONE_VARIABLE_NAMES.refreshesPerDay],
+      { fallback: DEFAULT_SITEONE_CONFIG.refreshesPerDay, min: 1 },
+    ),
+    busyStartAttempts: readInteger(
+      environment[SITEONE_VARIABLE_NAMES.busyStartAttempts],
+      { fallback: DEFAULT_SITEONE_CONFIG.busyStartAttempts, min: 1 },
+    ),
+    crawlTimeLimitMinutes: readInteger(
+      environment[SITEONE_VARIABLE_NAMES.crawlTimeLimitMinutes],
+      { fallback: DEFAULT_SITEONE_CONFIG.crawlTimeLimitMinutes, min: 1 },
     ),
   };
 };

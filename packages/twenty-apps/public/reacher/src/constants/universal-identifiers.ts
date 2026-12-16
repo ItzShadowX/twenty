@@ -20,6 +20,7 @@ export const REACHER_VARIABLE_NAMES = {
   backfillEnabled: 'REACHER_BACKFILL_ENABLED',
   reverifyAfterDays: 'REACHER_REVERIFY_AFTER_DAYS',
   freshnessDays: 'REACHER_FRESHNESS_DAYS',
+  recordsPerSweep: 'REACHER_RECORDS_PER_SWEEP',
 } as const;
 
 export const REACHER_VARIABLE_IDS = {
@@ -34,6 +35,7 @@ export const REACHER_VARIABLE_IDS = {
   backfillEnabled: '63de545e-5925-4114-8765-0f4026af8187',
   reverifyAfterDays: 'd3c4146d-ab1a-4d02-b02c-0c83020fbd0b',
   freshnessDays: 'ddb2a3ab-3334-40e5-b78e-4fe3d1f2879e',
+  recordsPerSweep: 'd71fd227-53fa-477d-85ae-a3ca913203ca',
 } as const;
 
 export const PERSON_FIELD_IDS = {

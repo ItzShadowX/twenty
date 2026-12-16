@@ -16,7 +16,6 @@ export type AuditJobPayload =
 const MAX_JOBS_PER_CALL = 200;
 const PAGE_JOB_RETRY_LIMIT = 2;
 const RETRY_DELAY_MS = 5 * 60_000;
-const MAX_AUDIT_ATTEMPTS = 4;
 
 const chunk = <TItem>(items: TItem[], size: number): TItem[][] =>
   Array.from({ length: Math.ceil(items.length / size) }, (_, index) =>
@@ -36,13 +35,24 @@ export const queueCompanyAudits = async (
       lighthouseError: null,
     });
 
-    await enqueueJobs({
-      logicFunctionUniversalIdentifier: LOGIC_FUNCTION_IDS.processJob,
-      jobs: companyIdsChunk.map((companyId) => ({
-        payload: { action: 'audit', companyId },
-      })),
-      limiter: { max: auditsPerMinute, durationMs: 60_000 },
-    });
+    try {
+      await enqueueJobs({
+        logicFunctionUniversalIdentifier: LOGIC_FUNCTION_IDS.processJob,
+        jobs: companyIdsChunk.map((companyId) => ({
+          payload: { action: 'audit', companyId },
+        })),
+        ...(auditsPerMinute > 0
+          ? { limiter: { max: auditsPerMinute, durationMs: 60_000 } }
+          : {}),
+      });
+    } catch (error) {
+      await updateCompanies(companyIdsChunk, {
+        lighthouseStatus: 'FAILED',
+        lighthouseError: `The audit could not be queued: ${toErrorMessage(error)}`,
+      }).catch(() => undefined);
+
+      throw error;
+    }
   }
 
   return uniqueCompanyIds.length;
@@ -68,7 +78,7 @@ export const processAuditJob = async ({
 }) => {
   const result = await auditCompany({
     companyId,
-    canRetry: attempt < MAX_AUDIT_ATTEMPTS,
+    canRetry: attempt < getLighthouseConfig().auditAttempts,
   });
 
   if (result.success) {

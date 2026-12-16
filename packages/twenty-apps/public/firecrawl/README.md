@@ -5,7 +5,7 @@ Turns company websites into CRM data, powered by Firecrawl Cloud or a self-hoste
 ## What it does
 
 - **Company profiles.** Reads the homepage and key pages (about, pricing, contact, careers) and fills structured Company fields: summary, industry, business model, pricing model and starting price, products, target customers, founding year, headcount, headquarters, contact emails and phone, tech stack and open roles. Empty LinkedIn, X, employees and address fields are filled too.
-- **Automatic enrichment.** New companies are enriched when created or when their domain changes. Profiles older than 90 days are refreshed daily.
+- **Automatic enrichment.** New companies are enriched when created or when their domain changes. Profiles older than the refresh interval (90 days by default) are refreshed daily.
 - **Website monitoring.** Watch a company to track its pricing, careers, news, blog and changelog pages. Meaningful changes become **Web Signal** records on the company timeline, judged by AI with rule-based fallbacks. Watched companies also get a weekly news scan for funding, launches, leadership changes, partnerships and acquisitions. High importance signals can create a task for the account owner.
 - **People discovery.** Adds the people listed on team and leadership pages as contacts, with title, LinkedIn and a guessed email when the address pattern is known.
 - **Prospecting.** Find companies from a description (**⌘K → Find companies with Firecrawl** on Companies) or lookalikes of an existing company, then add the ones you want.
@@ -15,7 +15,7 @@ Turns company websites into CRM data, powered by Firecrawl Cloud or a self-hoste
 - **Company → Firecrawl tab**: profile, signals, monitoring, people and lookalikes, recent runs.
 - **Companies → select records**: **Enrich with Firecrawl**, **Watch with Firecrawl** and **Stop watching with Firecrawl** act on many companies at once. Work is queued and runs in the background.
 - **Web Signals** in the navigation, plus the **Tracked Pages** object.
-- **Settings → Firecrawl → Settings**: connection and automation.
+- **Settings → Firecrawl → Settings**: connection, automation, pace, refresh and daily volumes, and the webhook URL.
 
 ## AI tools and workflow actions
 
@@ -34,7 +34,7 @@ Structured fields come from an LLM. The app tries Firecrawl JSON mode first and 
 
 ### Webhooks
 
-Crawls and page checks report back through a webhook. Firecrawl Cloud needs Twenty on a public HTTPS URL. A self-hosted Firecrawl uses `SERVER_INTERNAL_URL` when it is set on the Twenty server. When no webhook can be delivered the app polls Firecrawl instead, so everything still works, only slower.
+Crawls and page checks report back through a webhook. Firecrawl Cloud needs Twenty on a public HTTPS URL. A self-hosted Firecrawl uses `SERVER_INTERNAL_URL` when it is set on the Twenty server. To use another origin, set the webhook base URL on the Settings page. When no webhook can be delivered the app polls Firecrawl instead, so everything still works, only slower.
 
 ### Server
 

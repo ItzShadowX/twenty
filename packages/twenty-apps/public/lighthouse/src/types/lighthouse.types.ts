@@ -10,6 +10,8 @@ export type LighthouseConfig = {
   auditsPerMinute: number;
   autoAudit: boolean;
   refreshAfterDays: number;
+  refreshesPerDay: number;
+  auditAttempts: number;
 };
 
 export type LighthouseAuditRef = {

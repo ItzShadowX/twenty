@@ -814,6 +814,17 @@ export class ConfigVariables {
   @ConfigVariablesMetadata({
     group: ConfigVariablesGroup.LOGIC_FUNCTION_CONFIG,
     description:
+      'Maximum background jobs of one application running at once across all workers, so one app cannot take every logic function worker slot. 0 means no cap',
+    type: ConfigVariableType.NUMBER,
+  })
+  @CastToPositiveNumber()
+  @IsInt()
+  @Min(0)
+  LOGIC_FUNCTION_MAX_RUNNING_JOBS_PER_APPLICATION = 8;
+
+  @ConfigVariablesMetadata({
+    group: ConfigVariablesGroup.LOGIC_FUNCTION_CONFIG,
+    description:
       'Maximum number of child processes the local driver runs at once in each server or worker process. Further executions wait for a free slot',
     type: ConfigVariableType.NUMBER,
     isEnvOnly: true,
