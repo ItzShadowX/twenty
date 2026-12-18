@@ -19,9 +19,12 @@ export class SendEmailService {
     private readonly sentMessagePersistenceService: SentMessagePersistenceService,
   ) {}
 
-  async sendComposedEmail(data: ComposedEmail): Promise<SendMessageResult> {
+  async sendComposedEmail(
+    data: ComposedEmail,
+    deliveryReportEnvelopeId?: string,
+  ): Promise<SendMessageResult> {
     return this.messageOutboundService.sendMessage(
-      this.toSendMessageInput(data),
+      { ...this.toSendMessageInput(data), deliveryReportEnvelopeId },
       data.connectedAccount,
     );
   }

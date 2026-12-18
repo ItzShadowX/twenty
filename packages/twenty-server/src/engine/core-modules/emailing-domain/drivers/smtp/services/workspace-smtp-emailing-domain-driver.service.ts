@@ -18,6 +18,7 @@ import { UnsubscribeContentService } from 'src/engine/core-modules/emailing-doma
 import { applyReplacementTags } from 'src/engine/core-modules/emailing-domain/utils/apply-replacement-tags.util';
 import { TwentyConfigService } from 'src/engine/core-modules/twenty-config/twenty-config.service';
 import { SmtpClientProvider } from 'src/modules/messaging/message-import-manager/drivers/smtp/providers/smtp-client.provider';
+import { buildDeliveryReportRequest } from 'src/engine/core-modules/emailing-domain/drivers/smtp/utils/build-delivery-report-request.util';
 import { extractMessageIdFromBuffer } from 'src/modules/messaging/message-outbound-manager/utils/extract-message-id-from-buffer.util';
 
 @Injectable()
@@ -44,7 +45,12 @@ export class WorkspaceSmtpEmailingDomainDriver implements EmailingDomainDriverIn
     );
 
     try {
+      const reportRequest = buildDeliveryReportRequest(
+        input.deliveryReportEnvelopeId,
+        input.domain,
+      );
       const rawMessage = await this.compileRawMessage({
+        messageId: reportRequest.messageId,
         from: emailToSend.from,
         to: emailToSend.to,
         cc: emailToSend.cc,
@@ -63,6 +69,7 @@ export class WorkspaceSmtpEmailingDomainDriver implements EmailingDomainDriverIn
         cc: emailToSend.cc,
         bcc: emailToSend.bcc,
         raw: rawMessage,
+        dsn: reportRequest.dsn,
       });
 
       const extractedMessageId = extractMessageIdFromBuffer(rawMessage);
@@ -263,6 +270,7 @@ export class WorkspaceSmtpEmailingDomainDriver implements EmailingDomainDriverIn
   }
 
   private async compileRawMessage({
+    messageId,
     from,
     to,
     cc,
@@ -274,6 +282,7 @@ export class WorkspaceSmtpEmailingDomainDriver implements EmailingDomainDriverIn
     attachments,
     headers,
   }: {
+    messageId?: string;
     from: string;
     to: string[];
     cc?: string[];
@@ -294,6 +303,7 @@ export class WorkspaceSmtpEmailingDomainDriver implements EmailingDomainDriverIn
     }
 
     const composer = new MailComposer({
+      messageId,
       from,
       to,
       ...(cc && cc.length > 0 ? { cc } : {}),

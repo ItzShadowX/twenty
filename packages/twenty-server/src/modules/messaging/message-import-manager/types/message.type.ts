@@ -1,5 +1,6 @@
 import { type ActorMetadata } from 'twenty-shared/types';
 
+import { type DeliveryStatusReport } from 'src/modules/messaging/message-import-manager/types/delivery-status-report.type';
 import { type MessageDirection } from 'src/modules/messaging/common/enums/message-direction.enum';
 import { type MessageParticipantWorkspaceEntity } from 'src/modules/messaging/common/standard-objects/message-participant.workspace-entity';
 import { type MessageWorkspaceEntity } from 'src/modules/messaging/common/standard-objects/message.workspace-entity';
@@ -30,6 +31,7 @@ export type Message = Omit<
   attachmentFiles?: MessageAttachmentFile[];
   labelIds?: string[];
   messageHeaders?: MessageHeader[];
+  deliveryStatusReport?: DeliveryStatusReport;
 };
 
 export type MessageAttachmentFile = {

@@ -1,5 +1,8 @@
 import { Injectable, Optional } from '@nestjs/common';
 
+import { isDefined } from 'twenty-shared/utils';
+import { IsNull } from 'typeorm';
+
 import { WorkspaceOrmManager } from 'src/engine/twenty-orm/workspace-orm.manager';
 import { CampaignDeliveryWorkspaceEntity } from 'src/modules/emailing/standard-objects/campaign-delivery.workspace-entity';
 import { buildSystemAuthContext } from 'src/engine/twenty-orm/utils/build-system-auth-context.util';
@@ -9,7 +12,6 @@ import { MessageCampaignStatisticsService } from 'src/modules/emailing/services/
 import { CampaignEngagementSignalService } from 'src/modules/emailing/sequence/services/campaign-engagement-signal.service';
 import { CAMPAIGN_PROVIDER_OUTCOME } from 'src/engine/core-modules/emailing-domain/constants/campaign-provider-outcome.constant';
 import { CommunicationRotationService } from 'src/engine/metadata-modules/communication-rotation-group/services/communication-rotation.service';
-import { isDefined } from 'twenty-shared/utils';
 
 @Injectable()
 export class MessageCampaignDeliveryFeedbackService {
@@ -22,28 +24,26 @@ export class MessageCampaignDeliveryFeedbackService {
     private readonly communicationRotationService?: CommunicationRotationService,
   ) {}
 
-  async recordProviderOutcomeByProviderMessageId({
+  // Returns false when the outcome was already recorded, so a report that is
+  // read twice neither moves the timestamp nor repeats the side effects.
+  async recordProviderOutcome({
     workspaceId,
-    providerMessageId,
+    deliveryId,
     outcome,
+    occurredAt,
   }: {
     workspaceId: string;
-    providerMessageId: string;
+    deliveryId: string;
     outcome: CampaignProviderOutcome;
-  }): Promise<void> {
-    const update = buildCampaignDeliveryOutcomeUpdate({
-      outcome,
-      occurredAt: new Date(),
-    });
+    occurredAt: Date;
+  }): Promise<boolean> {
+    const update = buildCampaignDeliveryOutcomeUpdate({ outcome, occurredAt });
+    const [outcomeColumn] = Object.keys(update);
 
-    if (Object.keys(update).length === 0) {
-      return;
+    if (!isDefined(outcomeColumn)) {
+      return false;
     }
 
-    // Matched and stamped in one statement rather than a lookup followed by an
-    // update: providerMessageId is unique per workspace, so this settles the
-    // same single row, halves the queries a webhook costs, and closes the
-    // window where the row could change between the two.
     const {
       generatedMaps: [updatedDelivery],
     } = await this.workspaceOrmManager.executeInWorkspaceContext(async () => {
@@ -52,13 +52,16 @@ export class MessageCampaignDeliveryFeedbackService {
           CampaignDeliveryWorkspaceEntity,
           { shouldSkipEventEmission: true },
         );
-      return campaignDeliveryRepository.update({ providerMessageId }, update, {
-        columnsToReturn: ['id', 'campaignId', 'senderKey'],
-      });
+
+      return campaignDeliveryRepository.update(
+        { id: deliveryId, [outcomeColumn]: IsNull() },
+        update,
+        { columnsToReturn: ['id', 'campaignId', 'senderKey'] },
+      );
     }, buildSystemAuthContext(workspaceId));
 
     if (!isDefined(updatedDelivery)) {
-      return;
+      return false;
     }
 
     if (outcome === CAMPAIGN_PROVIDER_OUTCOME.BOUNCED) {
@@ -91,5 +94,7 @@ export class MessageCampaignDeliveryFeedbackService {
       workspaceId,
       campaignId: updatedDelivery.campaignId,
     });
+
+    return true;
   }
 }

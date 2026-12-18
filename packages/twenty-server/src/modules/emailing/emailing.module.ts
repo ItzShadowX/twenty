@@ -50,6 +50,9 @@ import { EmailBillingService } from 'src/modules/emailing/services/email-billing
 import { EmailingDomainSenderService } from 'src/modules/emailing/services/emailing-domain-sender.service';
 import { MessageCampaignStatisticsService } from 'src/modules/emailing/services/message-campaign-statistics.service';
 import { MessageListMemberCampaignStatusService } from 'src/modules/emailing/services/message-list-member-campaign-status.service';
+import { CampaignDeliveryReportAuditService } from 'src/modules/emailing/services/campaign-delivery-report-audit.service';
+import { CampaignDeliveryStatusReportService } from 'src/modules/emailing/services/campaign-delivery-status-report.service';
+import { ProcessCampaignDeliveryStatusReportsJob } from 'src/modules/emailing/jobs/process-campaign-delivery-status-reports.job';
 import { MessageCampaignDeliveryFeedbackService } from 'src/modules/emailing/services/message-campaign-delivery-feedback.service';
 import { CampaignSendSlotService } from 'src/modules/emailing/services/campaign-send-slot.service';
 import { MessageListDuplicationService } from 'src/modules/emailing/services/message-list-duplication.service';
@@ -142,6 +145,9 @@ import { WorkflowRunModule } from 'src/modules/workflow/workflow-runner/workflow
     EmailBillingService,
     CampaignSendSlotService,
     MessageCampaignDeliveryFeedbackService,
+    CampaignDeliveryStatusReportService,
+    CampaignDeliveryReportAuditService,
+    ProcessCampaignDeliveryStatusReportsJob,
     MessageCampaignStatisticsService,
     MessageListMemberCampaignStatusService,
     MessageSuppressionService,
@@ -212,6 +218,7 @@ import { WorkflowRunModule } from 'src/modules/workflow/workflow-runner/workflow
   exports: [
     AddPeopleToMessageListService,
     EmailingDomainSenderService,
+    CampaignDeliveryReportAuditService,
     MessageCampaignDeliveryFeedbackService,
     MessageCampaignStatisticsService,
     MessageListMemberCampaignStatusService,

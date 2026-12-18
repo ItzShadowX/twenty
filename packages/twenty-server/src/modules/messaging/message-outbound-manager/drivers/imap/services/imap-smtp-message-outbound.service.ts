@@ -3,10 +3,11 @@ import { InjectRepository } from '@nestjs/typeorm';
 
 import MailComposer from 'nodemailer/lib/mail-composer';
 import { isNonEmptyString } from '@sniptt/guards';
-import { isDefined } from 'twenty-shared/utils';
+import { getDomainFromEmail, isDefined } from 'twenty-shared/utils';
 import { Repository } from 'typeorm';
 
 import { type MessageOutboundDriver } from 'src/modules/messaging/message-outbound-manager/interfaces/message-outbound-driver.interface';
+import { buildDeliveryReportRequest } from 'src/engine/core-modules/emailing-domain/drivers/smtp/utils/build-delivery-report-request.util';
 
 import { MessageChannelEntity } from 'src/engine/metadata-modules/message-channel/entities/message-channel.entity';
 import { MessageFolderEntity } from 'src/engine/metadata-modules/message-folder/entities/message-folder.entity';
@@ -77,7 +78,15 @@ export class ImapSmtpMessageOutboundService implements MessageOutboundDriver {
       fromName: messageChannel?.displayName ?? connectionParameters?.name,
     });
 
-    const messageBuffer = await this.compileRawMessage(from, sendMessageInput);
+    const reportRequest = buildDeliveryReportRequest(
+      sendMessageInput.deliveryReportEnvelopeId,
+      getDomainFromEmail(handle) ?? 'localhost',
+    );
+    const messageBuffer = await this.compileRawMessage(
+      from,
+      sendMessageInput,
+      reportRequest.messageId,
+    );
 
     await smtpClient.sendMail({
       from,
@@ -85,6 +94,7 @@ export class ImapSmtpMessageOutboundService implements MessageOutboundDriver {
       cc: sendMessageInput.cc,
       bcc: sendMessageInput.bcc,
       raw: messageBuffer,
+      dsn: reportRequest.dsn,
     });
 
     if (isDefined(connectionParameters?.IMAP)) {
@@ -249,10 +259,12 @@ export class ImapSmtpMessageOutboundService implements MessageOutboundDriver {
   private async compileRawMessage(
     from: string,
     sendMessageInput: SendMessageInput,
+    messageId?: string,
   ): Promise<Buffer> {
-    const mail = new MailComposer(
-      toMailComposerOptions(from, sendMessageInput),
-    );
+    const mail = new MailComposer({
+      ...toMailComposerOptions(from, sendMessageInput),
+      messageId,
+    });
 
     return mail.compile().build();
   }

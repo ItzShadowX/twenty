@@ -77,7 +77,7 @@ export class MessageCampaignStatisticsService {
           `SELECT
         "state",
         COUNT(*) AS "total",
-        COUNT("deliveredAt") AS "deliveredCount",
+        COUNT(*) FILTER (WHERE "deliveredAt" IS NOT NULL AND "bouncedAt" IS NULL) AS "deliveredCount",
         COUNT("bouncedAt") AS "bouncedCount",
         COUNT("complainedAt") AS "complainedCount",
         COUNT(*) FILTER (WHERE "rejectedAt" IS NOT NULL OR "renderingFailedAt" IS NOT NULL) AS "providerFailedCount"

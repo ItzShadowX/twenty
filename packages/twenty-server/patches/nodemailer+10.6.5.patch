@@ -1,0 +1,42 @@
+diff --git a/dist/cjs/smtp-connection/index.js b/dist/cjs/smtp-connection/index.js
+--- a/dist/cjs/smtp-connection/index.js
++++ b/dist/cjs/smtp-connection/index.js
+@@ -1295,4 +1295,17 @@
+     _setEnvelope(envelope, callback) {
++        // Stalwart advertises DSN only after authentication. Query once before
++        // the first report request, leaving ordinary SMTP sessions unchanged.
++        if (envelope?.dsn && this.authenticated && !this._checkedDsnAfterAuth && !this._supportedExtensions.includes('DSN')) {
++            this._checkedDsnAfterAuth = true;
++            this._responseActions.push(reply => {
++                if (/^250[ -]DSN(?:\s|$)/im.test(reply)) {
++                    this._supportedExtensions.push('DSN');
++                }
++                this._setEnvelope(envelope, callback);
++            });
++            this._sendCommand('EHLO ' + this.name);
++            return;
++        }
+         const args = [];
+         let useSmtpUtf8 = false;
+         this._envelope = (envelope || {});
+diff --git a/dist/esm/smtp-connection/index.js b/dist/esm/smtp-connection/index.js
+--- a/dist/esm/smtp-connection/index.js
++++ b/dist/esm/smtp-connection/index.js
+@@ -1257,4 +1257,17 @@
+     _setEnvelope(envelope, callback) {
++        // Stalwart advertises DSN only after authentication. Query once before
++        // the first report request, leaving ordinary SMTP sessions unchanged.
++        if (envelope?.dsn && this.authenticated && !this._checkedDsnAfterAuth && !this._supportedExtensions.includes('DSN')) {
++            this._checkedDsnAfterAuth = true;
++            this._responseActions.push(reply => {
++                if (/^250[ -]DSN(?:\s|$)/im.test(reply)) {
++                    this._supportedExtensions.push('DSN');
++                }
++                this._setEnvelope(envelope, callback);
++            });
++            this._sendCommand('EHLO ' + this.name);
++            return;
++        }
+         const args = [];
+         let useSmtpUtf8 = false;
+         this._envelope = (envelope || {});

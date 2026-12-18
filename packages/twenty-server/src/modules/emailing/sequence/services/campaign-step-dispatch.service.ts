@@ -851,7 +851,10 @@ export class CampaignStepDispatchService {
     let sendResult: Awaited<ReturnType<SendEmailService['sendComposedEmail']>>;
 
     try {
-      sendResult = await this.sendEmailService.sendComposedEmail(composedData);
+      sendResult = await this.sendEmailService.sendComposedEmail(
+        composedData,
+        deliveryId,
+      );
     } catch (error) {
       const errorMessage =
         error instanceof Error ? error.message : String(error);
@@ -1048,6 +1051,7 @@ export class CampaignStepDispatchService {
           text: content.text,
           sendKind: 'MARKETING',
           unsubscribeTopicId: step.settings.unsubscribeTopicId ?? undefined,
+          deliveryReportEnvelopeId: deliveryId,
           headers: buildOutboundThreadingHeaders({
             threadExternalId,
             inReplyTo,

@@ -16,6 +16,7 @@ import { type MessageWithParticipants } from 'src/modules/messaging/message-impo
 import { extractAddressesFromParsedEmail } from 'src/modules/messaging/message-import-manager/utils/extract-addresses-from-parsed-email.util';
 import { extractMessageTextWithoutQuotedHistory } from 'src/modules/messaging/message-import-manager/utils/extract-message-text-without-quoted-history.util';
 import { extractParticipantsFromParsedEmail } from 'src/modules/messaging/message-import-manager/utils/extract-participants-from-parsed-email.util';
+import { parseDeliveryStatusReport } from 'src/modules/messaging/message-import-manager/utils/parse-delivery-status-report.util';
 import { extractThreadIdFromParsedEmail } from 'src/modules/messaging/message-import-manager/utils/extract-thread-id-from-parsed-email.util';
 import { sanitizeString } from 'src/modules/messaging/message-import-manager/utils/sanitize-string.util';
 
@@ -198,6 +199,7 @@ export class ImapGetMessagesService {
         name: key,
         value,
       })),
+      deliveryStatusReport: parseDeliveryStatusReport(parsed) ?? undefined,
     };
   }
 }
