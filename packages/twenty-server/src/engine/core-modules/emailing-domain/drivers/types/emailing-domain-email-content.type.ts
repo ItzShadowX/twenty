@@ -15,4 +15,5 @@ export type EmailingDomainEmailContent = {
   attachments?: EmailingDomainAttachment[];
   headers?: EmailingDomainHeader[];
   unsubscribeTopicId?: string;
+  deliveryReportEnvelopeId?: string;
 };

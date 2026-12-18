@@ -2119,6 +2119,7 @@ export class CampaignSequenceLifecycleService {
               'stepId',
               'state',
               'deliveredAt',
+              'bouncedAt',
               'openedAt',
               'clickedAt',
               'repliedAt',
@@ -2224,7 +2225,7 @@ export class CampaignSequenceLifecycleService {
           metric.skippedCount += 1;
         }
 
-        if (isDefined(delivery.deliveredAt)) {
+        if (isDefined(delivery.deliveredAt) && !isDefined(delivery.bouncedAt)) {
           metric.deliveredCount += 1;
         }
 

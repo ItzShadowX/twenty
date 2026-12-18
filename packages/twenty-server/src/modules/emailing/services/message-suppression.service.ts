@@ -360,6 +360,7 @@ export class MessageSuppressionService {
 
     if (
       reason !== MessageSuppressionReason.TRACKING &&
+      reason !== MessageSuppressionReason.BOUNCE &&
       isDefined(this.moduleRef)
     ) {
       const signalService = this.moduleRef.get<CampaignEngagementSignalService>(

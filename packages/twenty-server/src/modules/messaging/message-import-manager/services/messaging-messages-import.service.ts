@@ -7,6 +7,10 @@ import { Repository } from 'typeorm';
 import { InjectCacheStorage } from 'src/engine/core-modules/cache-storage/decorators/cache-storage.decorator';
 import { CacheStorageService } from 'src/engine/core-modules/cache-storage/services/cache-storage.service';
 import { CacheStorageNamespace } from 'src/engine/core-modules/cache-storage/types/cache-storage-namespace.enum';
+import { CAMPAIGN_JOB_RETRY_LIMIT } from 'src/engine/core-modules/emailing-domain/constants/campaign-job-retry-limit.constant';
+import { InjectMessageQueue } from 'src/engine/core-modules/message-queue/decorators/message-queue.decorator';
+import { MessageQueue } from 'src/engine/core-modules/message-queue/message-queue.constants';
+import { MessageQueueService } from 'src/engine/core-modules/message-queue/services/message-queue.service';
 import { TwentyConfigService } from 'src/engine/core-modules/twenty-config/twenty-config.service';
 import { UserWorkspaceEntity } from 'src/engine/core-modules/user-workspace/user-workspace.entity';
 import { WorkspaceInternalImportService } from 'src/engine/core-modules/workspace/services/workspace-internal-import.service';
@@ -15,6 +19,8 @@ import { MessageChannelEntity } from 'src/engine/metadata-modules/message-channe
 import { WorkspaceOrmManager } from 'src/engine/twenty-orm/workspace-orm.manager';
 import { buildSystemAuthContext } from 'src/engine/twenty-orm/utils/build-system-auth-context.util';
 import { BlocklistRepository } from 'src/modules/blocklist/repositories/blocklist.repository';
+import { PROCESS_CAMPAIGN_DELIVERY_STATUS_REPORTS_JOB } from 'src/modules/emailing/constants/process-campaign-delivery-status-reports-job.constant';
+import { type ProcessCampaignDeliveryStatusReportsJobData } from 'src/modules/emailing/types/process-campaign-delivery-status-reports-job-data.type';
 import { EmailAliasManagerService } from 'src/modules/connected-account/email-alias-manager/services/email-alias-manager.service';
 import { MessageChannelSyncStatusService } from 'src/modules/messaging/common/services/message-channel-sync-status.service';
 import {
@@ -27,6 +33,7 @@ import {
   MessageImportSyncStep,
 } from 'src/modules/messaging/message-import-manager/services/messaging-import-exception-handler.service';
 import { MessagingSaveMessagesAndEnqueueContactCreationService } from 'src/modules/messaging/message-import-manager/services/messaging-save-messages-and-enqueue-contact-creation.service';
+import { type MessageWithParticipants } from 'src/modules/messaging/message-import-manager/types/message.type';
 import { filterEmails } from 'src/modules/messaging/message-import-manager/utils/filter-emails.util';
 import { MessagingMonitoringService } from 'src/modules/messaging/monitoring/services/messaging-monitoring.service';
 import { type WorkspaceMemberWorkspaceEntity } from 'src/modules/workspace-member/standard-objects/workspace-member.workspace-entity';
@@ -53,6 +60,8 @@ export class MessagingMessagesImportService {
     private readonly userWorkspaceRepository: Repository<UserWorkspaceEntity>,
     private readonly workspaceInternalImportService: WorkspaceInternalImportService,
     private readonly twentyConfigService: TwentyConfigService,
+    @InjectMessageQueue(MessageQueue.campaignEngagementQueue)
+    private readonly campaignEngagementQueueService: MessageQueueService,
   ) {}
 
   async processMessageBatchImport(
@@ -116,12 +125,23 @@ export class MessagingMessagesImportService {
             );
           }
 
-          const allMessages =
+          const fetchedMessages =
             await this.messagingGetMessagesService.getMessages(
               messageIdsToFetch,
               connectedAccount,
               messageChannel,
             );
+
+          await this.enqueueDeliveryStatusReports({
+            messages: fetchedMessages,
+            mailboxHandle: messageChannel.handle,
+            connectedAccountId: connectedAccount.id,
+            workspaceId,
+          });
+
+          const allMessages = fetchedMessages.filter(
+            (message) => !isDefined(message.deliveryStatusReport),
+          );
 
           const messageFolders = messageChannel.messageFolders ?? [];
           const foldersWithExternalId = messageFolders.filter(
@@ -282,5 +302,44 @@ export class MessagingMessagesImportService {
       connectedAccountId: messageChannel.connectedAccountId,
       messageChannelId: messageChannel.id,
     });
+  }
+
+  private async enqueueDeliveryStatusReports({
+    messages,
+    mailboxHandle,
+    connectedAccountId,
+    workspaceId,
+  }: {
+    messages: MessageWithParticipants[];
+    mailboxHandle: string | null;
+    connectedAccountId: string;
+    workspaceId: string;
+  }): Promise<void> {
+    const reports = messages.flatMap((message) =>
+      isDefined(message.deliveryStatusReport)
+        ? [
+            {
+              ...message.deliveryStatusReport,
+              reportedAt: isDefined(message.receivedAt)
+                ? new Date(message.receivedAt).toISOString()
+                : null,
+            },
+          ]
+        : [],
+    );
+
+    if (reports.length === 0 || !isDefined(mailboxHandle)) {
+      return;
+    }
+
+    await this.campaignEngagementQueueService.add<ProcessCampaignDeliveryStatusReportsJobData>(
+      PROCESS_CAMPAIGN_DELIVERY_STATUS_REPORTS_JOB,
+      { workspaceId, mailboxHandle, connectedAccountId, reports },
+      {
+        isWorkspaceJob: true,
+        workspaceId,
+        retryLimit: CAMPAIGN_JOB_RETRY_LIMIT,
+      },
+    );
   }
 }

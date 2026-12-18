@@ -65,6 +65,50 @@ describe('WorkspaceSmtpEmailingDomainDriver', () => {
       expect(result.headerMessageId).toBeTruthy();
     });
 
+    it('asks the server for delivery reports tagged with the envelope id when one is given', async () => {
+      const result = await driver.sendEmail({
+        workspaceId: 'ws-1',
+        domain: 'example.com',
+        connectedAccountId: 'acc-1',
+        sendKind: 'MARKETING',
+        from: 'support@example.com',
+        to: ['alice@customer.com'],
+        subject: 'Hello',
+        text: 'Body',
+        deliveryReportEnvelopeId: 'delivery-1',
+      });
+      expect(result.headerMessageId).toMatch(
+        /^<dsn\.[a-f0-9-]+@example\.com>$/,
+      );
+
+      expect(sendMail).toHaveBeenCalledWith(
+        expect.objectContaining({
+          dsn: {
+            id: 'delivery-1',
+            return: 'headers',
+            notify: ['SUCCESS', 'FAILURE', 'DELAY'],
+          },
+        }),
+      );
+    });
+
+    it('requests no delivery reports without an envelope id', async () => {
+      await driver.sendEmail({
+        workspaceId: 'ws-1',
+        domain: 'example.com',
+        connectedAccountId: 'acc-1',
+        sendKind: 'TRANSACTIONAL',
+        from: 'support@example.com',
+        to: ['alice@customer.com'],
+        subject: 'Hello',
+        text: 'Body',
+      });
+
+      expect(sendMail).toHaveBeenCalledWith(
+        expect.objectContaining({ dsn: undefined }),
+      );
+    });
+
     it('maps SMTP auth failures to CONFIGURATION_ERROR and still closes transporter', async () => {
       sendMail.mockRejectedValueOnce(
         Object.assign(new Error('Invalid login'), {

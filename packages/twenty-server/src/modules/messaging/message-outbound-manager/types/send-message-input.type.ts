@@ -19,4 +19,5 @@ export type SendMessageInput = {
   threadExternalId?: string;
   references?: string[];
   headers?: EmailingDomainHeader[];
+  deliveryReportEnvelopeId?: string;
 };

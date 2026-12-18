@@ -35849,10 +35849,17 @@ __metadata:
   languageName: node
   linkType: hard
 
-"nodemailer@npm:^10.4.1":
+"nodemailer@npm:10.6.5":
   version: 10.6.5
   resolution: "nodemailer@npm:10.6.5"
   checksum: 10c0/9831a33885b4fad6abb62a5c7468682b57053478987d2a505a3b1409eae071f0d4b97268f78453a2592f109fb8f7d58aa295c0e9124d4dbbc11dd9332fcb115f
+  languageName: node
+  linkType: hard
+
+"nodemailer@patch:nodemailer@10.6.5#./patches/nodemailer+10.6.5.patch::locator=twenty-server%40workspace%3Apackages%2Ftwenty-server":
+  version: 10.6.5
+  resolution: "nodemailer@patch:nodemailer@npm%3A10.6.5#./patches/nodemailer+10.6.5.patch::version=10.6.5&hash=51518e&locator=twenty-server%40workspace%3Apackages%2Ftwenty-server"
+  checksum: 10c0/77c09caeaaf7a08e65aa17c4a76688453b6cd5ddd800a564ba6d971c1e1e61fb85f753f4afab8ccf6f25fac85d8e2818d5ba3f5ad67542415e322f644479aace
   languageName: node
   linkType: hard
 
@@ -44293,7 +44300,7 @@ __metadata:
     nest-commander: "npm:^3.21.0"
     node-fetch: "npm:^2.7.0"
     node-ical: "npm:^0.21.0"
-    nodemailer: "npm:^10.4.1"
+    nodemailer: "patch:nodemailer@10.6.5#./patches/nodemailer+10.6.5.patch"
     openapi-types: "npm:12.1.3"
     openid-client: "npm:^5.7.0"
     otplib: "npm:^12.0.1"
